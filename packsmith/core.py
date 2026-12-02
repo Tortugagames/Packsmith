@@ -1,0 +1,263 @@
+"""Local instance management. No third-party dependencies."""
+from __future__ import annotations
+import os, re, json, hashlib, shutil, tempfile, uuid, zipfile, tomllib, difflib
+from pathlib import Path
+from dataclasses import dataclass
+from datetime import datetime
+
+APP_DIR = Path(os.environ.get('LOCALAPPDATA') or Path.home()/'.local/share')/'Packsmith'
+TEXT_ROOTS = {'config','defaultconfigs','kubejs','scripts','resourcepacks','shaderpacks'}
+TEXT_EXT = {'.cfg','.conf','.toml','.json','.json5','.js','.zs','.snbt','.txt','.properties','.yaml','.yml','.mcmeta','.lang','.ini','.csv','.xml','.md'}
+ASSET_ROOTS = {'mods','resourcepacks','shaderpacks'}
+MAX_TEXT = 1024*1024
+
+def atomic_write(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix='.packsmith-',dir=path.parent)
+    try:
+        with os.fdopen(fd,'wb') as f: f.write(data); f.flush(); os.fsync(f.fileno())
+        os.replace(name,path)
+    finally:
+        if os.path.exists(name): os.unlink(name)
+
+def digest(data): return hashlib.sha256(data).hexdigest() if data is not None else None
+
+def filehash(path):
+    if not path.exists(): return None
+    h=hashlib.sha256()
+    with path.open('rb') as f:
+        for chunk in iter(lambda:f.read(1024*1024),b''): h.update(chunk)
+    return h.hexdigest()
+
+def read_json(path, default=None):
+    try: return json.loads(path.read_text(encoding='utf-8-sig'))
+    except (OSError,ValueError): return default
+
+def settings(): return read_json(APP_DIR/'settings.json',{}) or {}
+def save_settings(data): atomic_write(APP_DIR/'settings.json',json.dumps(data,ensure_ascii=False,indent=2).encode())
+
+def discover():
+    home=Path.home(); roaming=Path(os.environ.get('APPDATA',home/'.config')); local=Path(os.environ.get('LOCALAPPDATA',home/'.local/share'))
+    bases=[roaming/'.minecraft',home/'.minecraft',roaming/'PrismLauncher'/'instances',roaming/'MultiMC'/'instances',local/'ModrinthApp'/'profiles',roaming/'com.modrinth.theseus'/'profiles',home/'curseforge'/'minecraft'/'Instances',home/'Documents'/'Curse'/'Minecraft'/'Instances',home/'.local/share/PrismLauncher/instances',home/'.local/share/ModrinthApp/profiles']
+    found=set()
+    for base in bases:
+        if not base.is_dir(): continue
+        for p in [base,*[x for x in base.iterdir() if x.is_dir()]]:
+            for q in (p,p/'.minecraft',p/'minecraft'):
+                if (q/'mods').is_dir() or (q/'options.txt').is_file(): found.add(str(q.resolve()))
+    return sorted(found,key=str.casefold)
+
+def remember_instance(cfg, root, version, loader):
+    """Keep manually selected instances and their loader/version separately."""
+    path=str(Path(root).resolve())
+    profiles=cfg.get('instances',{})
+    if not isinstance(profiles,dict): profiles={}
+    profiles[path]={'version':version,'loader':loader}
+    cfg['instances']=profiles
+
+def known_instances(cfg):
+    profiles=cfg.get('instances',{})
+    recent=list(profiles) if isinstance(profiles,dict) else []
+    if cfg.get('root'): recent.append(cfg['root'])
+    return sorted(set(discover())|{p for p in recent if isinstance(p,str) and Path(p).is_dir()},key=str.casefold)
+
+def detect(root):
+    root=Path(root); ver=''; loader=''
+    for p in (root,root.parent):
+        m=read_json(p/'manifest.json',{}) or {}; mc=m.get('minecraft',{})
+        if isinstance(mc,dict):
+            ver=ver or mc.get('version','')
+            for l in mc.get('modLoaders',[]):
+                loader=loader or str(l.get('id','')).split('-')[0]
+        m=read_json(p/'mmc-pack.json',{}) or {}
+        for c in m.get('components',[]):
+            uid=c.get('uid','')
+            if uid=='net.minecraft': ver=ver or c.get('version','')
+            if uid in {'net.minecraftforge','net.neoforged','net.fabricmc.fabric-loader','org.quiltmc.quilt-loader'}: loader=loader or {'net.minecraftforge':'forge','net.neoforged':'neoforge','net.fabricmc.fabric-loader':'fabric','org.quiltmc.quilt-loader':'quilt'}[uid]
+        m=read_json(p/'profile.json',{}) or {}
+        ver=ver or m.get('game_version',''); loader=loader or m.get('loader','')
+    return str(ver or ''),str(loader or '').lower()
+
+@dataclass
+class Change:
+    path: str
+    data: bytes|None
+    before: str|None
+    reason: str
+
+class Workspace:
+    def __init__(self,root,backup_root=None):
+        self.root=Path(root).expanduser().resolve(strict=True)
+        if not self.root.is_dir(): raise ValueError('Kein Ordner.')
+        self.backups=Path(backup_root or APP_DIR/'backups')/hashlib.sha256(str(self.root).encode()).hexdigest()[:16]
+        self.pending={}
+    def path(self, rel, *, write=False, text=False):
+        rel=str(rel).replace('\\','/'); parts=rel.split('/')
+        if not rel or any(p in ('','.','..') or ':' in p or p.endswith((' ','.')) for p in parts): raise ValueError('Ungültiger relativer Pfad.')
+        if any(p.startswith('.') or p.lower().split('.')[0] in {'con','prn','aux','nul',*(f'com{i}' for i in range(1,10)),*(f'lpt{i}' for i in range(1,10))} for p in parts): raise ValueError('Gesperrter Pfad.')
+        p=self.root.joinpath(*parts)
+        for a in [p,*p.parents]:
+            if a==self.root: break
+            if a.is_symlink() or (hasattr(a,'is_junction') and a.is_junction()): raise ValueError('Links/Junctions sind gesperrt.')
+        if not p.resolve().is_relative_to(self.root): raise ValueError('Außerhalb der Instanz.')
+        if write:
+            if len(parts)<2 or parts[0] not in TEXT_ROOTS|ASSET_ROOTS: raise ValueError('Schreibzugriff nur auf Mods, Configs, Scripts und Packs.')
+            if text and (parts[0] not in TEXT_ROOTS or p.suffix.lower() not in TEXT_EXT): raise ValueError('Nicht unterstützte Textdatei.')
+            if not text and (parts[0] not in ASSET_ROOTS or not p.name.lower().endswith(('.jar','.jar.disabled','.zip','.zip.disabled'))): raise ValueError('Nicht unterstütztes Binärformat.')
+        else:
+            if parts[0] not in TEXT_ROOTS|{'logs','crash-reports'}: raise ValueError('Lesezugriff auf diesen Pfad nicht erlaubt.')
+            if p.suffix.lower() not in TEXT_EXT|{'.log'}: raise ValueError('Nicht unterstützte Textdatei.')
+        return p
+    def list_text(self,folder='',limit=400):
+        roots=[folder] if folder else sorted(TEXT_ROOTS|{'logs','crash-reports'})
+        out=[]
+        for r in roots:
+            if r not in TEXT_ROOTS|{'logs','crash-reports'}: raise ValueError('Unbekannter Ordner.')
+            for p in (self.root/r).rglob('*'):
+                if p.is_file() and p.suffix.lower() in TEXT_EXT|{'.log'}:
+                    rel=p.relative_to(self.root).as_posix()
+                    try: self.path(rel)
+                    except ValueError: continue
+                    out.append(rel)
+                    if len(out)>=limit: return sorted(out)
+        return sorted(out)
+    def read(self,rel,limit=60000,tail=False):
+        p=self.path(rel)
+        with p.open('rb') as f:
+            if tail: f.seek(max(0,p.stat().st_size-limit))
+            data=f.read(limit+1)
+        return data[:limit].decode('utf-8',errors='replace')+ ('\n[gekürzt]' if len(data)>limit else '')
+    def stage_text(self,rel,content,reason='Textänderung'):
+        if not isinstance(content,str): raise ValueError('Inhalt muss Text sein.')
+        data=content.encode('utf-8'); p=self.path(rel,write=True,text=True)
+        if len(data)>MAX_TEXT: raise ValueError('Textdatei zu groß.')
+        if p.suffix=='.json': json.loads(content)
+        if p.suffix=='.toml': tomllib.loads(content)
+        self._stage(rel,data,reason,p)
+    def stage_asset(self,rel,data,reason):
+        p=self.path(rel,write=True)
+        if data is not None:
+            if not isinstance(data,bytes) or not zipfile.is_zipfile(__import__('io').BytesIO(data)): raise ValueError('Kein gültiges JAR/ZIP-Archiv.')
+        self._stage(rel,data,reason,p)
+    def _stage(self,rel,data,reason,p):
+        rel=p.relative_to(self.root).as_posix(); before=self.pending[rel].before if rel in self.pending else filehash(p)
+        if before==digest(data): self.pending.pop(rel,None); return
+        self.pending[rel]=Change(rel,data,before,str(reason))
+    def toggle(self,name):
+        if '/' in name or '\\' in name: raise ValueError('Nur Dateiname.')
+        src=f'mods/{name}'; p=self.path(src,write=True)
+        dest=src[:-9] if name.endswith('.disabled') else src+'.disabled'
+        d=self.path(dest,write=True)
+        if d.exists() or dest in self.pending or src in self.pending: raise ValueError('Ziel existiert oder Änderung bereits vorgemerkt.')
+        data=p.read_bytes(); self.stage_asset(dest,data,'Mod umschalten'); self.stage_asset(src,None,'Mod umschalten')
+    def preview(self):
+        out=[]
+        for c in self.pending.values():
+            out.append(f'{c.path} — {c.reason}')
+            p=self.path(c.path,write=True,text=Path(c.path).suffix.lower() in TEXT_EXT)
+            if c.data is not None and p.suffix.lower() in TEXT_EXT:
+                old=p.read_text(encoding='utf-8',errors='replace') if p.exists() and p.stat().st_size<=MAX_TEXT else ''
+                diff=''.join(difflib.unified_diff(old.splitlines(True),c.data.decode().splitlines(True),fromfile='vorher',tofile='nachher'))
+                out.append(diff or '(kein Zeilendiff)')
+            else: out.append('Entfernen (gesichert)' if c.data is None else f'{len(c.data):,} Bytes, SHA-256 {digest(c.data)[:16]}…')
+        return '\n\n'.join(out) or 'Keine vorgemerkten Änderungen.'
+    def apply(self):
+        if not self.pending: raise ValueError('Keine Änderungen.')
+        changes=list(self.pending.values()); record=[]
+        for c in changes:
+            p=self.path(c.path,write=True,text=Path(c.path).suffix.lower() in TEXT_EXT)
+            if filehash(p)!=c.before: raise ValueError(f'Datei extern geändert: {c.path}. Plan verwerfen und neu erstellen.')
+        dest=self.backups/(datetime.now().strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:8]); dest.mkdir(parents=True)
+        for i,c in enumerate(changes):
+            p=self.root/c.path
+            if c.before is not None: shutil.copy2(p,dest/f'{i}.bak')
+            record.append({'path':c.path,'before':c.before,'after':digest(c.data),'backup':f'{i}.bak'})
+        manifest={'root':str(self.root),'status':'prepared','changes':record}
+        atomic_write(dest/'manifest.json',json.dumps(manifest,indent=2).encode())
+        done=[]
+        try:
+            for i,c in enumerate(changes):
+                p=self.path(c.path,write=True,text=Path(c.path).suffix.lower() in TEXT_EXT)
+                if filehash(p)!=c.before: raise ValueError(f'Externe Änderung: {c.path}')
+                if c.data is None: p.unlink()
+                else: atomic_write(p,c.data)
+                done.append(i)
+            manifest['status']='applied'; atomic_write(dest/'manifest.json',json.dumps(manifest,indent=2).encode())
+        except Exception:
+            for i in reversed(done): self._restore_one(dest,record[i])
+            manifest['status']='rolled_back'; atomic_write(dest/'manifest.json',json.dumps(manifest,indent=2).encode()); raise
+        self.pending.clear(); return dest.name
+    def _restore_one(self,folder,rec):
+        p=self.path(rec['path'],write=True,text=Path(rec['path']).suffix.lower() in TEXT_EXT)
+        if rec['before'] is None: p.unlink(missing_ok=True)
+        else:
+            b=folder/rec['backup']
+            if filehash(b)!=rec['before']: raise ValueError('Backup-Prüfsumme stimmt nicht.')
+            atomic_write(p,b.read_bytes())
+    def history(self):
+        return [(p.name,(read_json(p/'manifest.json',{}) or {}).get('status','?')) for p in sorted(self.backups.glob('*'),reverse=True) if p.is_dir()]
+    def restore(self,name):
+        if self.pending: raise ValueError('Zuerst vorgemerkte Änderungen verwerfen/anwenden.')
+        if name not in {n for n,s in self.history() if s in ('applied','prepared')}: raise ValueError('Ungültiges Backup.')
+        folder=self.backups/name; m=read_json(folder/'manifest.json',{})
+        if m['root']!=str(self.root): raise ValueError('Andere Instanz.')
+        for rec in m['changes']:
+            p=self.path(rec['path'],write=True,text=Path(rec['path']).suffix.lower() in TEXT_EXT)
+            current=filehash(p)
+            if current not in (rec['before'],rec['after']): raise ValueError(f'Seitdem geändert: {rec["path"]}. Wiederherstellung abgebrochen.')
+            if rec['before'] is not None and filehash(folder/rec['backup'])!=rec['before']: raise ValueError('Backup beschädigt.')
+        for rec in reversed(m['changes']): self._restore_one(folder,rec)
+        m['status']='restored'; atomic_write(folder/'manifest.json',json.dumps(m,indent=2).encode())
+
+def jar_info(p):
+    info={'file':p.name,'enabled':not p.name.endswith('.disabled'),'ids':[],'version':'','loader':'?','requires':[],'issue':''}
+    try:
+        with zipfile.ZipFile(p) as z:
+            def read(n):
+                if z.getinfo(n).file_size>512*1024: raise ValueError('Metadaten zu groß')
+                return z.read(n).decode('utf-8',errors='replace')
+            names=set(z.namelist())
+            if 'fabric.mod.json' in names:
+                m=json.loads(read('fabric.mod.json')); info.update(ids=[m['id']],version=str(m.get('version','')),loader='fabric',requires=list(m.get('depends',{})))
+            elif 'quilt.mod.json' in names:
+                m=json.loads(read('quilt.mod.json')).get('quilt_loader',{}); info.update(ids=[m.get('id','')],version=str(m.get('version','')),loader='quilt',requires=[x.get('id') for x in m.get('depends',[]) if isinstance(x,dict) and x.get('id')])
+            elif names&{'META-INF/neoforge.mods.toml','META-INF/mods.toml'}:
+                n='META-INF/neoforge.mods.toml' if 'META-INF/neoforge.mods.toml' in names else 'META-INF/mods.toml'; m=tomllib.loads(read(n)); mods=m.get('mods',[])
+                info.update(ids=[x['modId'] for x in mods],version=', '.join(str(x.get('version','')) for x in mods),loader='neoforge' if 'neoforge' in n else 'forge',requires=[x['modId'] for d in m.get('dependencies',{}).values() for x in d if x.get('mandatory') is True or x.get('type')=='required'])
+            elif 'mcmod.info' in names:
+                m=json.loads(read('mcmod.info')); mods=m if isinstance(m,list) else m.get('modList',[]); info.update(ids=[x.get('modid','') for x in mods],version=', '.join(str(x.get('version','')) for x in mods),loader='forge')
+    except Exception as e: info['issue']=str(e)
+    return info
+
+def inventory(root):
+    return [jar_info(p) for p in sorted((Path(root)/'mods').glob('*'),key=lambda p:p.name.lower()) if p.is_file() and p.name.lower().endswith(('.jar','.jar.disabled')) and not p.is_symlink()]
+
+def diagnose(root,loader=''):
+    mods=inventory(root); active=[m for m in mods if m['enabled']]; ids={}; warnings=[]
+    for m in active:
+        for mid in m['ids']: ids.setdefault(mid,[]).append(m['file'])
+        if m['issue']: warnings.append(f'Metadaten/Archiv: {m["file"]}: {m["issue"]}')
+        if loader and m['loader']!='?' and m['loader']!=loader and not (loader=='quilt' and m['loader']=='fabric'): warnings.append(f'Loader prüfen: {m["file"]} ({m["loader"]}, Instanz {loader})')
+    for mid,files in ids.items():
+        if len(files)>1: warnings.append(f'Doppelte Mod-ID {mid}: '+', '.join(files))
+    ignore={'minecraft','java','forge','neoforge','fabricloader','quilt_loader','fabric-loader'}
+    for m in active:
+        for dep in set(m['requires'])-ids.keys()-ignore: warnings.append(f'Abhängigkeit prüfen: {m["file"]} → {dep} (kann eingebettet/virtuell sein)')
+    return warnings
+
+def log_report(text):
+    patterns=[('Mixin-Konflikt',r'MixinApplyError|MixinTransformerError|InvalidMixinException|InjectionError'),('Fehlende Klasse/Abhängigkeit',r'NoClassDefFoundError|ClassNotFoundException|MissingModsException|requires .* currently'),('Java-Version',r'UnsupportedClassVersionError'),('Speicher',r'OutOfMemoryError|Could not reserve enough space'),('Versions-/API-Konflikt',r'NoSuchMethodError|NoSuchFieldError|IncompatibleClassChangeError'),('Grafik/Rendering',r'GL_INVALID|OpenGL Error|Rendering overlay|Rendering screen'),('Mod-Ladefehler',r'ModLoadingException|ModResolutionException|DuplicateModsFoundException')]
+    out=[]
+    for name,pat in patterns:
+        hits=[line.strip()[:500] for line in text.splitlines() if re.search(pat,line,re.I)]
+        if hits: out.append(name+'\n  '+'\n  '.join(dict.fromkeys(hits[-5:])))
+    causes=[line.strip()[:500] for line in text.splitlines() if 'Caused by:' in line]
+    if causes: out.append('Ursachenkette\n  '+'\n  '.join(causes[-12:]))
+    return '\n\n'.join(out) or 'Keine bekannten Fehlermuster gefunden. Das beweist nicht, dass die Instanz fehlerfrei ist.'
+
+def redact(text):
+    text=re.sub(r'(?i)((?:access.?token|api.?key|authorization|password|session.?id|client.?token)\s*[=:]\s*["\']?)([^\s,;"\']+)',r'\1[REDACTED]',text)
+    text=re.sub(r'(?i)(--(?:accessToken|clientToken|password|uuid)\s+)(\S+)',r'\1[REDACTED]',text)
+    text=re.sub(r'(?i)\bBearer\s+[A-Za-z0-9._~+/-]+','Bearer [REDACTED]',text)
+    text=re.sub(r'\bsk-[A-Za-z0-9_-]{12,}\b','[REDACTED]',text)
+    return text.replace(str(Path.home()),'[HOME]')

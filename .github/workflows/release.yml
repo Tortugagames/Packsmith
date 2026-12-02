@@ -1,6 +1,9 @@
 name: Build and publish Packsmith
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['packsmith/__init__.py']
 permissions:
   contents: read
 concurrency:
@@ -9,15 +12,25 @@ concurrency:
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        if: runner.os == 'Windows'
         with:
           python-version: '3.12'
-      - run: python -m unittest discover -s tests -v
+      - name: Install Tk on Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y python3-tk
+      - name: Windows tests
+        if: runner.os == 'Windows'
+        run: python -m unittest discover -s tests -v
+      - name: Linux tests
+        if: runner.os == 'Linux'
+        run: /usr/bin/python3 -m unittest discover -s tests -v
   publish:
     if: github.ref == 'refs/heads/main'
     needs: test
@@ -38,4 +51,8 @@ jobs:
         run: |
           set -euo pipefail
           version=$(python -c 'from packsmith import __version__; print(__version__)')
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo 'Release already exists; not overwriting.'
+            exit 0
+          fi
           gh release create "v$version" "dist/Packsmith-$version.zip" "dist/Packsmith-$version.zip.sha256" --target "$GITHUB_SHA" --title "Packsmith $version" --generate-notes

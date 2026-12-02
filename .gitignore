@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+dist/
+.env
+settings.json
+chats/
+backups/
+usage.json
+app.lock
+*.log
