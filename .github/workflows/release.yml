@@ -1,0 +1,41 @@
+name: Build and publish Packsmith
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: packsmith-release
+  cancel-in-progress: false
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -v
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build distribution
+        run: python build_release.py
+      - name: Publish stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(python -c 'from packsmith import __version__; print(__version__)')
+          gh release create "v$version" "dist/Packsmith-$version.zip" "dist/Packsmith-$version.zip.sha256" --target "$GITHUB_SHA" --title "Packsmith $version" --generate-notes
