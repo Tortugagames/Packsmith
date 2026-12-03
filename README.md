@@ -1,6 +1,6 @@
 # Packsmith · Minecraft Studio
 
-Eine lokale, deutschsprachige Desktop-Anwendung zur Verwaltung und KI-gestützten Bearbeitung von Minecraft-Modpacks. Version 1.4.0. Der Quellcode ist vollständig enthalten. Keine Installation von Python-Paketen nötig, keine Cloud-Anmeldung für die lokalen Funktionen.
+Eine lokale, deutschsprachige Desktop-Anwendung zur Verwaltung und KI-gestützten Bearbeitung von Minecraft-Modpacks. Version 1.5.0. Der Quellcode ist vollständig enthalten. Keine Installation von Python-Paketen nötig, keine Cloud-Anmeldung für die lokalen Funktionen.
 
 ## Schnellstart unter Windows
 
@@ -156,3 +156,7 @@ Offizielle API-Referenzen:
 - https://platform.openai.com/docs/api-reference/chat
 
 Version 1.1.0 ergänzt acht automatisierte Tests für Versionsvergleich, Repository-Eingabe, simulierte GitHub-Antworten und Download-Hashes, Archivschutz, Installation, Rollback, Schutz unverwalteter Dateien und Chat-Persistenz. Alle 24 Tests bestanden unter Linux.
+
+## 1.5.0 – Review & Wissen
+
+Änderungskarten mit Modnamen, Quellen, lokalen PNG-Icons, Details, Mehrfachauswahl, selektivem Verwerfen und Anwenden. Zusammengehörige Installationen und Mod-Umschaltungen bleiben atomar. Chat-Aktionsbuttons bestätigen die exakte aktuelle Vorschau. Minecraft und Launcher vor dem Anwenden schließen. Verlaufskarten lesen vorhandene Backup-Manifeste; alte Backups ohne Metadaten zeigen Dateinamen. Projektinfos und Galerielinks, offizielle Dokumentationen (KubeJS, CraftTweaker, FTB Quests, Forge, NeoForge, Fabric, Quilt, Datapacks), Performance- und Technikhinweise sowie öffentliche GitHub-Issue-Suche. Externe Recherche ist versionsabhängig und keine Kompatibilitätsgarantie. Reddit: nur Suchlinks, keine automatisierte Massenerfassung ohne Reddit-Freigabe. Icons sind best effort (PNG, begrenzter Cache); andere Formate zeigen Ersatzsymbol. Keine zusätzliche KI-Abrechnung.

@@ -10,7 +10,8 @@ from . import __version__, updater
 from .chats import Chats
 from . import credentials
 from .chatgpt import Session, USAGE
-from . import desktop
+from . import desktop, knowledge
+import urllib.parse
 
 class App(tk.Tk):
     def __init__(self):
@@ -20,7 +21,7 @@ class App(tk.Tk):
         self.theme=tk.StringVar(value=self.cfg.get('theme') if self.cfg.get('theme') in ('Ivory','Forest') else 'Ivory'); self.scale=tk.StringVar(value=str(self.cfg.get('font',11)))
         self.session=Session(); self.account_status=tk.StringVar(value=self.session.label()); self.model=tk.StringVar(value=self.cfg.get('chatgpt_model','')); self.cfkey=tk.StringVar(); self.key_status=tk.StringVar(); self.secret_entries=[]; self.load_keys()
         self.update_repo=tk.StringVar(value=updater.DEFAULT_REPO); self.share=tk.BooleanVar(value=False); self.status=tk.StringVar(value='Bereit'); self.pending_label=tk.StringVar(value='Keine Änderungen'); self.launch_cmd=tk.StringVar(value=self.cfg.get('launch_cmd',''))
-        self.style=ttk.Style(self); self.style.theme_use('clam'); self.textwidgets=[]; self.trees=[]; self.buttons=[]; self.page_names={}; self.nav_buttons={}; self.apply_theme(); self.build(); self.apply_theme()
+        self.marked=set(); self.review_images=[]; self.history_images=[]; self.chat_media=[]; self.offered=None; self.style=ttk.Style(self); self.style.theme_use('clam'); self.textwidgets=[]; self.trees=[]; self.buttons=[]; self.page_names={}; self.nav_buttons={}; self.apply_theme(); self.build(); self.apply_theme()
         self.after(80,self.poll); self.protocol('WM_DELETE_WINDOW',self.close)
         self.bind('<Control-o>',lambda e:self.pick_root()); self.bind('<Control-r>',lambda e:self.refresh()); self.bind('<Control-Return>',lambda e:self.send() if self.nb.index('current')==0 else None); self.bind('<Control-Shift-p>',lambda e:self.nb.select(self.review_tab)); self.nb.enable_traversal()
         for i in range(len(self.nb.tabs())): self.bind(f'<Alt-Key-{i+1}>',lambda e,n=i:self.nb.select(n))
@@ -116,7 +117,7 @@ class App(tk.Tk):
             f=ttk.Frame(self.nb,padding=(4,7)); self.nb.add(f,text=name); b=ttk.Button(self.nav,text=name,command=lambda:self.nb.select(f),style='Nav.TButton'); b.pack(fill='x',pady=3); self.nav_buttons[str(f)]=b; return f
         self.chat_tab=p=page('Assistent')
         r=self.row(p); self.label(r,'Assistent','Section.TLabel').pack(side='left'); self.btn(r,'+ Neuer Chat',self.new_chat).pack(side='right'); self.btn(r,'Chats',self.chat_history).pack(side='right',padx=8)
-        self.chat=self.text(p,readonly=True); self.render_chat()
+        self.chat=self.text(p,readonly=True); self.chat_actions=ttk.Frame(p); self.chat_actions.pack(fill='x',pady=(7,0)); self.render_chat()
         self.quick=ttk.Frame(p); self.quick.pack(fill='x',pady=(8,0))
         for label,prompt in [('Mods finden','Suche passende Mods für mein Modpack.'),('Performance','Analysiere mein Modpack und schlage Performance-Verbesserungen vor.'),('Fehler beheben','Analysiere die Modliste und die letzten Logs auf Fehler.'),('Quests','Prüfe mein Modpack und schlage eine passende Questline vor.')]:
             self.btn(self.quick,label,lambda v=prompt:self.suggest_prompt(v)).pack(side='left',padx=(0,6))
@@ -124,8 +125,13 @@ class App(tk.Tk):
         r=self.row(p); self.share_check=ttk.Checkbutton(r,text='Dateizugriff für KI',variable=self.share,command=self.change_share); self.share_check.pack(side='left'); self.buttons.append(self.share_check); self.label(r,'Strg + Enter','Muted.TLabel').pack(side='right'); ttk.Label(r,textvariable=self.account_status,style='Muted.TLabel').pack(side='left',padx=10); self.btn(r,'Nutzung',lambda:webbrowser.open(USAGE),lock=False).pack(side='right',padx=8)
         p=page('Mods'); self.section(p,'Installierte Mods'); r=self.row(p); self.filter=tk.StringVar(); ttk.Entry(r,textvariable=self.filter).pack(side='left',fill='x',expand=True); self.filter.trace_add('write',lambda *a:self.filter_mods()); self.btn(r,'Neu laden',self.refresh).pack(side='left',padx=6); self.btn(r,'Umschalten',self.toggle).pack(side='left'); self.btn(r,'Entfernen',self.remove_mod).pack(side='left',padx=6); self.btn(r,'Import…',self.import_jar).pack(side='left'); self.btn(r,'Export…',self.export_mods).pack(side='left',padx=6); self.modtree=self.tree(p,['Datei','Mod-ID','Version','Loader','Status'],[300,170,110,90,90]);
         p=page('Dateien'); self.section(p,'Dateien'); r=self.row(p); self.btn(r,'Dateien laden',self.refresh_files).pack(side='left'); self.btn(r,'Öffnen',self.open_file).pack(side='left',padx=6); self.btn(r,'Neue Datei…',self.new_file).pack(side='left'); self.btn(r,'Vormerken',self.stage_editor,True).pack(side='right'); self.filevar=tk.StringVar(); ttk.Combobox(p,textvariable=self.filevar,values=[],state='normal').pack(fill='x',pady=(0,8)); self.filecombo=p.winfo_children()[-1]; self.editor=self.text(p,wrap='none'); self.editorpath=None; self.editor_before=None
-        self.review_tab=p=page('Änderungen'); self.section(p,'Änderungen überprüfen'); r=self.row(p); self.btn(r,'Aktualisieren',self.review).pack(side='left'); self.btn(r,'Alles verwerfen',self.discard).pack(side='left',padx=6); self.btn(r,'Anwenden & sichern',self.apply_changes,True).pack(side='right'); self.preview=self.text(p,readonly=True,wrap='none')
-        p=page('Verlauf'); self.section(p,'Modpack-Backups'); r=self.row(p); self.btn(r,'Neu laden',self.history).pack(side='left'); self.btn(r,'Backup-Ordner öffnen',self.backup_folder).pack(side='left',padx=6); self.btn(r,'Wiederherstellen',self.restore,True).pack(side='right'); self.backuptree=self.tree(p,['Zeit / ID','Status'],[470,180])
+        self.review_tab=p=page('Änderungen'); self.section(p,'Änderungen überprüfen'); r=self.row(p)
+        self.btn(r,'☐ Alle',self.mark_all).pack(side='left'); self.btn(r,'Auswahl aufheben',self.unmark_all).pack(side='left',padx=4)
+        self.btn(r,'🗑 Auswahl verwerfen',self.discard_selected).pack(side='left',padx=4)
+        self.btn(r,'Anwenden & sichern',self.apply_changes,True).pack(side='right'); self.btn(r,'Auswahl anwenden',self.apply_selected).pack(side='right',padx=4)
+        r=self.row(p); self.review_filter=tk.StringVar(value='Alle'); self.filterbox=ttk.Combobox(r,textvariable=self.review_filter,values=['Alle','Mods','Configs / Scripts','Downloads','Entfernen'],state='readonly',width=18); self.filterbox.pack(side='left'); self.filterbox.bind('<<ComboboxSelected>>',lambda e:self.review()); self.mark_label=tk.StringVar(); ttk.Label(r,textvariable=self.mark_label,style='Muted.TLabel').pack(side='left',padx=12)
+        self.review_canvas,self.review_cards=self.card_area(p)
+        self.history_tab=p=page('Verlauf'); self.section(p,'Verlauf'); r=self.row(p); self.btn(r,'Backup-Ordner öffnen',self.backup_folder).pack(side='right'); self.history_canvas,self.history_cards=self.card_area(p)
         self.settings_tab=p=page('Einstellungen')
         self.sub=ttk.Notebook(p); self.sub.pack(fill='both',expand=True)
         def subpage(name):
@@ -164,6 +170,7 @@ class App(tk.Tk):
         selected=self.nb.select()
         for name,button in self.nav_buttons.items():button.configure(style='Selected.Nav.TButton' if name==selected else 'Nav.TButton')
         if selected==str(self.review_tab) and not self.busy:self.review()
+        if selected==str(self.history_tab) and not self.busy:self.history()
     def suggest_prompt(self,text):
         if self.busy:return
         self.nb.select(self.chat_tab)
@@ -280,7 +287,7 @@ class App(tk.Tk):
         for legacy in ('base','model','budget'):self.cfg.pop(legacy,None)
         if self.ws: remember_instance(self.cfg,self.ws.root,self.version.get(),self.loader.get())
         save_settings(self.cfg); self.status.set('Einstellungen gespeichert.')
-    def change_theme(self): self.apply_theme(); self.save()
+    def change_theme(self): self.apply_theme(); self.save(); self.review(); self.history(); self.render_chat_actions()
     def pick_root(self):
         if self.busy:return
         p=filedialog.askdirectory(title='Minecraft-Instanzordner auswählen');
@@ -294,7 +301,7 @@ class App(tk.Tk):
         if (p/'minecraft').is_dir() and not (p/'mods').is_dir():p=p/'minecraft'
         if not p.is_dir():raise ValueError('Instanzordner nicht gefunden.')
         if not any((p/n).exists() for n in ('mods','config','options.txt','logs','versions')) and not messagebox.askyesno('Ordner prüfen','Keine typische Minecraft-Struktur gefunden. Trotzdem öffnen?'):return
-        self.ws=Workspace(p); self.rootvar.set(str(self.ws.root)); self.sync_share(); v,l=detect(p)
+        self.marked.clear(); self.offered=None; self.chat_media=[]; self.ws=Workspace(p); self.rootvar.set(str(self.ws.root)); self.sync_share(); v,l=detect(p)
         if not initial:
             profiles=self.cfg.get('instances',{}); profile=profiles.get(str(self.ws.root),{}) if isinstance(profiles,dict) else {}
             self.version.set(profile.get('version') or v); saved_loader=profile.get('loader') or l; self.loader.set(saved_loader if saved_loader in ('forge','neoforge','fabric','quilt') else '')
@@ -379,35 +386,162 @@ class App(tk.Tk):
             if filehash(w.path(path,write=True,text=True))!=self.editor_before:raise ValueError('Datei hat sich extern geändert. Erneut öffnen.')
             w.stage_text(path,self.editor.get('1.0','end-1c'),'Manuelle Textbearbeitung'); self.review(); self.nb.select(self.review_tab)
         self.safe(f)
+    def card_area(self,parent):
+        outer=ttk.Frame(parent);outer.pack(fill='both',expand=True)
+        canvas=tk.Canvas(outer,bg=self.bg,highlightthickness=0);scroll=ttk.Scrollbar(outer,command=canvas.yview);canvas.configure(yscrollcommand=scroll.set)
+        scroll.pack(side='right',fill='y');canvas.pack(side='left',fill='both',expand=True)
+        inner=ttk.Frame(canvas);window=canvas.create_window(0,0,window=inner,anchor='nw')
+        inner.bind('<Configure>',lambda e:canvas.configure(scrollregion=canvas.bbox('all')))
+        canvas.bind('<Configure>',lambda e:canvas.itemconfigure(window,width=e.width))
+        def wheel(e):
+            canvas.yview_scroll(-1 if e.delta>0 or getattr(e,'num',0)==4 else 1,'units')
+        def attach(widget):
+            widget.bind('<MouseWheel>',wheel);widget.bind('<Button-4>',wheel);widget.bind('<Button-5>',wheel)
+        attach(canvas);attach(inner);inner._attach_wheel=attach
+        return canvas,inner
+    def clear_cards(self,parent):
+        for child in parent.winfo_children():child.destroy()
+        self.buttons[:]=[b for b in self.buttons if b.winfo_exists()]
+    def card(self,parent):
+        c=ttk.Frame(parent,style='Card.TFrame',padding=12);c.pack(fill='x',pady=(0,8))
+        if hasattr(parent,'_attach_wheel'):parent._attach_wheel(c)
+        return c
+    def picture(self,parent,meta,images,fallback='◆'):
+        # Network downloads happen in the assistant worker; rendering uses cached PNGs only.
+        url=meta.get('icon_url')
+        img=None
+        if isinstance(url,str) and url:
+            p=APP_DIR/'mod-icons'/(hashlib.sha256(url.encode()).hexdigest()+'.png')
+            try:
+                if p.is_file():
+                    img=tk.PhotoImage(file=str(p));factor=max(1,(max(img.width(),img.height())+39)//40)
+                    if factor>1:img=img.subsample(factor)
+                    images.append(img)
+            except tk.TclError:img=None
+        label=ttk.Label(parent,image=img,style='Card.TLabel') if img else ttk.Label(parent,text=fallback,style='Card.TLabel',width=3)
+        label.pack(side='left',padx=(0,10));return label
+    def change_info(self,c):
+        meta=c.meta or {}; name=meta.get('name') or Path(c.path).name
+        action=meta.get('action') or ('Entfernen' if c.data is None else 'Hinzufügen' if c.before is None else 'Bearbeiten')
+        kind='Mod' if c.path.startswith('mods/') else 'Resourcepack' if c.path.startswith('resourcepacks/') else 'Shader' if c.path.startswith('shaderpacks/') else 'Datei'
+        return name,kind,action,meta
     def review(self):
         if self.busy:return
-        n=len(self.ws.pending) if self.ws else 0; self.pending_label.set(f'{n} Dateiänderungen vorgemerkt' if n else 'Keine Änderungen'); self.nb.tab(self.review_tab,text=f'Änderungen ({n})' if n else 'Änderungen'); self.nav_buttons[str(self.review_tab)].configure(text=f'Änderungen ({n})' if n else 'Änderungen'); self.safe(lambda:self.settext(self.preview,self.ws.preview() if self.ws else 'Keine Instanz.'))
+        pending=self.ws.pending if self.ws else {}
+        self.marked.intersection_update(pending);n=len(pending)
+        self.pending_label.set(f'{n} Dateiänderungen vorgemerkt' if n else 'Keine Änderungen')
+        self.nb.tab(self.review_tab,text=f'Änderungen ({n})' if n else 'Änderungen');self.nav_buttons[str(self.review_tab)].configure(text=f'Änderungen ({n})' if n else 'Änderungen')
+        self.mark_label.set(f'{len(self.marked)} von {n} markiert')
+        self.clear_cards(self.review_cards);self.review_images=[];self.review_canvas.configure(bg=self.bg)
+        if not pending:self.label(self.review_cards,'Alles aufgeräumt. Keine vorgemerkten Änderungen.','Muted.TLabel').pack(anchor='w',pady=16)
+        mode=self.review_filter.get()
+        for path,c in pending.items():
+            name,kind,action,meta=self.change_info(c)
+            if mode=='Mods' and kind!='Mod' or mode=='Configs / Scripts' and kind!='Datei' or mode=='Downloads' and (not meta.get('provider') or c.data is None) or mode=='Entfernen' and c.data is not None:continue
+            card=self.card(self.review_cards);row=ttk.Frame(card,style='Card.TFrame');row.pack(fill='x')
+            self.btn(row,'☒' if path in self.marked else '☐',lambda p=path:self.mark_change(p)).pack(side='left',padx=(0,8))
+            self.picture(row,meta,self.review_images,'−' if action=='Entfernen' else '+' if action=='Hinzufügen' else '≡')
+            body=ttk.Frame(row,style='Card.TFrame');body.pack(side='left',fill='x',expand=True)
+            ttk.Label(body,text=str(name)[:120],style='Card.TLabel',wraplength=390,font=('Segoe UI' if sys.platform=='win32' else 'DejaVu Sans',max(10,min(20,int(self.scale.get()))),'bold')).pack(anchor='w')
+            ttk.Label(body,text=f"{kind} · {action} · Vorgemerkt"+(' · '+str(meta['provider']) if meta.get('provider') else ''),style='Card.TLabel').pack(anchor='w')
+            if meta.get('version'):ttk.Label(body,text=str(meta['version'])[:100],style='Card.TLabel').pack(anchor='w')
+            if meta.get('description'):ttk.Label(body,text=str(meta['description'])[:150],style='Card.TLabel',wraplength=430).pack(anchor='w')
+            if c.group:ttk.Label(body,text='Zusammengehöriger Vorgang',style='Card.TLabel').pack(anchor='w')
+            self.btn(row,'Details',lambda p=path:self.safe(lambda:self.change_dialog(p))).pack(side='right',padx=3)
+            self.btn(row,'×',lambda p=path:self.discard_paths([p])).pack(side='right',padx=3)
+            self.btn(row,'✓',lambda p=path:self.apply_paths([p])).pack(side='right',padx=3)
+            if hasattr(self.review_cards,'_attach_wheel'):
+                for widget in (row,body,*body.winfo_children()):self.review_cards._attach_wheel(widget)
+        self.render_chat_actions()
+    def mark_change(self,path):
+        if self.busy or not self.ws:return
+        group=self.ws.expanded_selection([path])
+        if group<=self.marked:self.marked-=group
+        else:self.marked|=group
+        self.review()
+    def mark_all(self):
+        if self.ws and not self.busy:self.marked=set(self.ws.pending);self.review()
+    def unmark_all(self):
+        if not self.busy:self.marked.clear();self.review()
+    def discard_paths(self,paths):
+        if self.busy:return
+        def f():
+            w=self.require(); selected=w.expanded_selection(paths)
+            if not selected:return
+            if messagebox.askyesno('Verwerfen',f'{len(selected)} vorgemerkte Dateiänderungen verwerfen?',parent=self):
+                w.discard_selected(selected);self.offered=None;self.review()
+        self.safe(f)
+    def discard_selected(self):self.discard_paths(self.marked)
     def discard(self):
+        if self.ws:self.discard_paths(list(self.ws.pending))
+    def drop_change(self):self.discard_selected()
+    def change_dialog(self,path):
+        c=self.require().pending[path];name,kind,action,meta=self.change_info(c)
+        self.details_window(name,f'{kind} · {action}\n{path}\n{c.reason}\n\n'+self.ws.change_details(path),meta)
+    def details_window(self,title,content,meta=None):
+        d=tk.Toplevel(self);d.title(str(title)[:100]);d.geometry('780x520')
+        self.section(d,str(title)[:120])
+        t=tk.Text(d,wrap='word',bg=self.panel,fg=self.fg,padx=12,pady=10);scroll=ttk.Scrollbar(d,command=t.yview);t.configure(yscrollcommand=scroll.set);scroll.pack(side='right',fill='y');t.pack(fill='both',expand=True);t.insert('1.0',self.clean(content));t.configure(state='disabled')
+        if meta:
+            for label,url in [('Mod-Seite',meta.get('url')),*[(f'Bild {i+1}',u) for i,u in enumerate(meta.get('gallery') or [])][:8]]:
+                if self.public_media_url(url):self.btn(d,label,lambda v=url:webbrowser.open(v),lock=False).pack(side='left',padx=4,pady=5)
+    @staticmethod
+    def public_media_url(url):
+        if not isinstance(url,str):return False
+        u=urllib.parse.urlsplit(url)
+        return u.scheme=='https' and u.netloc in {'modrinth.com','www.modrinth.com','curseforge.com','www.curseforge.com','cdn.modrinth.com','media.forgecdn.net','mediafilez.forgecdn.net'}
+    def snapshot(self):
+        return tuple(sorted((p,c.before,digest(c.data),c.group) for p,c in self.ws.pending.items())) if self.ws else ()
+    def apply_selected(self):self.apply_paths(self.marked)
+    def apply_changes(self):self.apply_paths(None)
+    def apply_paths(self,paths=None,approved=None):
+        if self.busy:return
         def f():
-            w=self.require();
-            if messagebox.askyesno('Änderungen verwerfen','Alle vorgemerkten Änderungen verwerfen?'):w.pending.clear(); self.review()
-        self.safe(f)
-    def drop_change(self):
-        def f():
-            w=self.require(); self.choose_dialog('Änderung verwerfen',[(p,p) for p in w.pending],lambda p:(w.pending.pop(p),self.review()))
-        self.safe(f)
-    def apply_changes(self):
-        def f():
-            w=self.require();
-            if not w.pending:raise ValueError('Keine vorgemerkten Änderungen.')
+            w=self.require()
+            selected=set(w.pending) if paths is None else w.expanded_selection(paths)
+            if not selected:raise ValueError('Keine Änderungen ausgewählt.')
             if self.proc and self.proc.poll() is None:raise ValueError('Der gestartete Launcher-Prozess läuft noch. Vor Änderungen schließen.')
-            if messagebox.askyesno('Dateien ändern',f'{len(w.pending)} Dateien ändern? Minecraft und Launcher müssen geschlossen sein.\n\nMods und Skripte können ausführbaren Code enthalten. Prüfe die Quellen und Vorschau.'):self.task('Backup und Änderungen…',w.apply,lambda n:(self.status.set('Gesichert: '+n),self.history(),self.refresh()))
+            if approved is not None and approved!=self.snapshot():raise ValueError('Vorschau hat sich geändert. Bitte erneut prüfen.')
+            if approved is not None or messagebox.askyesno('Dateien ändern',f'{len(selected)} Dateien ändern? Minecraft und Launcher müssen geschlossen sein. Mods und Skripte können ausführbaren Code enthalten.',parent=self):
+                self.offered=None
+                self.task('Backup und Änderungen…',lambda:w.apply(selected),lambda n:(self.status.set('Gesichert: '+n),self.history(),self.refresh()))
         self.safe(f)
     def history(self):
-        if self.ws and not self.busy:self.hist=self.ws.history(); self.filltree(self.backuptree,self.hist)
+        if self.busy:return
+        self.clear_cards(self.history_cards);self.history_images=[];self.history_canvas.configure(bg=self.bg)
+        self.hist=self.ws.history() if self.ws else []
+        if not self.hist:self.label(self.history_cards,'Noch keine angewendeten Änderungen.','Muted.TLabel').pack(anchor='w',pady=16)
+        for name,status in self.hist:
+            m=read_json(self.ws.backups/name/'manifest.json',{}) or {};changes=m.get('changes',[]);card=self.card(self.history_cards)
+            row=ttk.Frame(card,style='Card.TFrame');row.pack(fill='x')
+            meta=(changes[0].get('meta') or {}) if changes else {}
+            self.picture(row,meta,self.history_images,'✓' if status=='applied' else '↶')
+            body=ttk.Frame(row,style='Card.TFrame');body.pack(side='left',fill='x',expand=True)
+            title=', '.join(dict.fromkeys(str((c.get('meta') or {}).get('name') or Path(c.get('path','')).name) for c in changes)) or 'Backup'
+            ttk.Label(body,text=title[:150],style='Card.TLabel',wraplength=440,font=('TkDefaultFont',11,'bold')).pack(anchor='w')
+            when=name[:8];clock=name[9:15]
+            if len(when)==8 and len(clock)==6:when=f'{when[6:8]}.{when[4:6]}.{when[:4]} · {clock[:2]}:{clock[2:4]}'
+            status_text={'applied':'Angewendet','restored':'Rückgängig gemacht','rolled_back':'Fehler – zurückgesetzt','prepared':'Wiederherstellung möglich'}.get(status,status)
+            ttk.Label(body,text=f'{when} · {status_text} · {len(changes)} Dateien',style='Card.TLabel').pack(anchor='w')
+            self.btn(row,'Details',lambda n=name:self.safe(lambda:self.history_details(n))).pack(side='right',padx=4)
+            if status in ('applied','prepared'):self.btn(row,'↶ Rückgängig',lambda n=name:self.restore(n)).pack(side='right',padx=4)
+    def history_details(self,name):
+        m=read_json(self.require().backups/name/'manifest.json',{}) or {}
+        lines=[]
+        for c in m.get('changes',[]):
+            meta=c.get('meta') or {};action=meta.get('action') or ('Entfernt' if c.get('after') is None else 'Hinzugefügt' if c.get('before') is None else 'Bearbeitet')
+            lines.append(f"{action} · {meta.get('name') or Path(c['path']).name}\n{c['path']}\n{c.get('reason','')}")
+        self.details_window('Änderungsdetails','\n\n'.join(lines))
     def backup_folder(self):
         def f():
             p=self.require().backups;p.mkdir(parents=True,exist_ok=True); os.startfile(p) if sys.platform=='win32' else subprocess.Popen(['open' if sys.platform=='darwin' else 'xdg-open',str(p)])
         self.safe(f)
-    def restore(self):
+    def restore(self,name=None):
+        if self.busy or not name:return
         def f():
-            w=self.require(); n=self.hist[self.sel(self.backuptree)][0];
-            if messagebox.askyesno('Backup wiederherstellen','Minecraft und Launcher schließen. Ausgewählten Zustand zurücksetzen?'):self.task('Backup wird wiederhergestellt…',lambda:w.restore(n),lambda v:(self.history(),self.refresh()))
+            w=self.require()
+            if self.proc and self.proc.poll() is None:raise ValueError('Minecraft zuerst schließen.')
+            if messagebox.askyesno('Rückgängig','Minecraft und Launcher schließen. Diesen Vorgang zurücksetzen?',parent=self):self.task('Backup wird wiederhergestellt…',lambda:w.restore(name),lambda v:(self.history(),self.refresh()))
         self.safe(f)
     def copy(self,t):self.clipboard_clear(); self.clipboard_append(t); self.status.set('Kopiert.')
     def new_chat(self):
@@ -415,7 +549,7 @@ class App(tk.Tk):
     def _new_chat(self):
         self.require();
         if not self.chats:raise ValueError('Chatverlauf nicht verfügbar.')
-        self.chats.new(); self.assistant=None; self.render_chat()
+        self.chats.new(); self.assistant=None; self.offered=None; self.chat_media=[]; self.render_chat(); self.render_chat_actions()
     def load_chats(self):
         try: self.chats=Chats(self.ws.root); self.render_chat()
         except Exception as e:
@@ -438,9 +572,27 @@ class App(tk.Tk):
             self.choose_dialog('Gespeicherte Chats',self.chats.choices(),self.select_chat)
         self.safe(f)
     def select_chat(self,id):
-        self.require(); self.chats.select(id); self.assistant=None; self.render_chat()
+        self.require(); self.chats.select(id); self.assistant=None; self.offered=None; self.chat_media=[]; self.render_chat(); self.render_chat_actions()
     def got_answer(self,answer):
-        self.chats.append('assistant',self.clean(answer)); self.render_chat()
+        self.chats.append('assistant',self.clean(answer))
+        self.chat_media=list(getattr(self.assistant,'media',[]))[-4:]
+        self.offered=self.snapshot() if self.snapshot()!=getattr(self,'before_request',()) and self.snapshot() else None
+        self.render_chat();self.render_chat_actions()
+    def render_chat_actions(self):
+        if not hasattr(self,'chat_actions') or self.busy:return
+        self.clear_cards(self.chat_actions);self.chat_images=[]
+        for meta in self.chat_media:
+            row=ttk.Frame(self.chat_actions,style='Card.TFrame',padding=6);row.pack(fill='x',pady=2)
+            self.picture(row,meta,self.chat_images)
+            ttk.Label(row,text=str(meta.get('name') or 'Mod')[:80],style='Card.TLabel').pack(side='left')
+            self.btn(row,'Bilder & Infos',lambda m=meta:self.details_window(m.get('name') or 'Mod',str(m.get('description') or ''),m)).pack(side='right')
+        if self.offered and self.offered==self.snapshot():
+            count=len(self.offered)
+            self.label(self.chat_actions,f'{count} vorgemerkte Dateiänderungen anwenden? Minecraft und Launcher vorher schließen.','Muted.TLabel').pack(anchor='w')
+            row=ttk.Frame(self.chat_actions);row.pack(fill='x',pady=4)
+            self.btn(row,'Ja, anwenden & sichern',lambda snap=self.offered:self.apply_paths(approved=snap),True).pack(side='left')
+            self.btn(row,'Erst überprüfen',lambda:self.nb.select(self.review_tab)).pack(side='left',padx=7)
+
     def send(self):
         if self.busy:return
         def f():
@@ -456,6 +608,7 @@ class App(tk.Tk):
             if not model:raise ValueError('Unter Einstellungen → KI & Quellen ein ChatGPT-Modell auswählen.')
             if not self.chats:raise ValueError('Chatverlauf nicht verfügbar.')
             self.ensure_share()
+            self.before_request=self.snapshot();self.offered=None;self.chat_media=[];self.render_chat_actions()
             a=Assistant(w,c,self.session,model,self.share.get());self.assistant=a
             a.history=self.chats.context();self.chats.append('user',p);self.prompt.delete('1.0','end');self.render_chat();self.task('ChatGPT antwortet…',lambda:a.ask(p,lambda s:self.events.put(('progress',None,s))),self.got_answer)
         self.safe(f)

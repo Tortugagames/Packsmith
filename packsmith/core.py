@@ -84,6 +84,8 @@ class Change:
     data: bytes|None
     before: str|None
     reason: str
+    group: str = ''
+    meta: dict|None = None
 
 class Workspace:
     def __init__(self,root,backup_root=None):
@@ -142,7 +144,8 @@ class Workspace:
     def _stage(self,rel,data,reason,p):
         rel=p.relative_to(self.root).as_posix(); before=self.pending[rel].before if rel in self.pending else filehash(p)
         if before==digest(data): self.pending.pop(rel,None); return
-        self.pending[rel]=Change(rel,data,before,str(reason))
+        previous=self.pending.get(rel)
+        self.pending[rel]=Change(rel,data,before,str(reason),previous.group if previous else '',previous.meta if previous else None)
     def toggle(self,name):
         if '/' in name or '\\' in name: raise ValueError('Nur Dateiname.')
         src=f'mods/{name}'; p=self.path(src,write=True)
@@ -150,6 +153,25 @@ class Workspace:
         d=self.path(dest,write=True)
         if d.exists() or dest in self.pending or src in self.pending: raise ValueError('Ziel existiert oder Änderung bereits vorgemerkt.')
         data=p.read_bytes(); self.stage_asset(dest,data,'Mod umschalten'); self.stage_asset(src,None,'Mod umschalten')
+        group=uuid.uuid4().hex
+        for path in (src,dest):
+            self.pending[path].group=group
+            self.pending[path].meta={'name':name.removesuffix('.disabled'),'action':'Aktivieren' if name.endswith('.disabled') else 'Deaktivieren'}
+    def expanded_selection(self,paths):
+        selected=set(paths)&self.pending.keys()
+        groups={self.pending[p].group for p in selected if self.pending[p].group}
+        return {p for p,c in self.pending.items() if p in selected or (c.group and c.group in groups)}
+    def discard_selected(self,paths):
+        selected=self.expanded_selection(paths)
+        for p in selected:self.pending.pop(p)
+        return len(selected)
+    def change_details(self,path):
+        c=self.pending[path]
+        p=self.path(c.path,write=True,text=Path(c.path).suffix.lower() in TEXT_EXT)
+        if c.data is not None and p.suffix.lower() in TEXT_EXT:
+            old=p.read_text(encoding='utf-8',errors='replace') if p.exists() and p.stat().st_size<=MAX_TEXT else ''
+            return ''.join(difflib.unified_diff(old.splitlines(True),c.data.decode().splitlines(True),fromfile='vorher',tofile='nachher')) or '(kein Zeilendiff)'
+        return 'Entfernen (gesichert)' if c.data is None else f'{len(c.data):,} Bytes, SHA-256 {digest(c.data)}'
     def preview(self):
         out=[]
         for c in self.pending.values():
@@ -161,9 +183,10 @@ class Workspace:
                 out.append(diff or '(kein Zeilendiff)')
             else: out.append('Entfernen (gesichert)' if c.data is None else f'{len(c.data):,} Bytes, SHA-256 {digest(c.data)[:16]}…')
         return '\n\n'.join(out) or 'Keine vorgemerkten Änderungen.'
-    def apply(self):
-        if not self.pending: raise ValueError('Keine Änderungen.')
-        changes=list(self.pending.values()); record=[]
+    def apply(self,paths=None):
+        selected=set(self.pending) if paths is None else self.expanded_selection(paths)
+        if not selected: raise ValueError('Keine Änderungen.')
+        changes=[c for p,c in self.pending.items() if p in selected]; record=[]
         for c in changes:
             p=self.path(c.path,write=True,text=Path(c.path).suffix.lower() in TEXT_EXT)
             if filehash(p)!=c.before: raise ValueError(f'Datei extern geändert: {c.path}. Plan verwerfen und neu erstellen.')
@@ -171,7 +194,7 @@ class Workspace:
         for i,c in enumerate(changes):
             p=self.root/c.path
             if c.before is not None: shutil.copy2(p,dest/f'{i}.bak')
-            record.append({'path':c.path,'before':c.before,'after':digest(c.data),'backup':f'{i}.bak'})
+            record.append({'path':c.path,'before':c.before,'after':digest(c.data),'backup':f'{i}.bak','reason':c.reason,'meta':c.meta or {},'group':c.group})
         manifest={'root':str(self.root),'status':'prepared','changes':record}
         atomic_write(dest/'manifest.json',json.dumps(manifest,indent=2).encode())
         done=[]
@@ -186,7 +209,8 @@ class Workspace:
         except Exception:
             for i in reversed(done): self._restore_one(dest,record[i])
             manifest['status']='rolled_back'; atomic_write(dest/'manifest.json',json.dumps(manifest,indent=2).encode()); raise
-        self.pending.clear(); return dest.name
+        for p in selected:self.pending.pop(p,None)
+        return dest.name
     def _restore_one(self,folder,rec):
         p=self.path(rec['path'],write=True,text=Path(rec['path']).suffix.lower() in TEXT_EXT)
         if rec['before'] is None: p.unlink(missing_ok=True)
