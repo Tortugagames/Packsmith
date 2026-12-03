@@ -65,7 +65,8 @@ class RecoveryTests(unittest.TestCase):
     def test_failed_validation_rolls_back(self):
         self.first('1.6.1')
         original=(self.root/r.MANIFEST).read_bytes()
-        with self.assertRaisesRegex(RuntimeError,'^simulated
+        with self.assertRaisesRegex(RuntimeError,'^simulated$'):
+            r.install(self.root,bundle('1.7.1',extra={'packsmith/design.py':b'# new'}),validate=lambda _:(_ for _ in ()).throw(RuntimeError('simulated')))
         self.assertEqual((self.root/r.MANIFEST).read_bytes(),original)
         self.assertFalse((self.root/'packsmith/design.py').exists())
         self.assertFalse(r.transaction_path(self.root).exists())
