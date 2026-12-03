@@ -4,7 +4,7 @@ Eine lokale, deutschsprachige Desktop-Anwendung zur Verwaltung und KI-gestützte
 
 ## Aktueller Projektstand und Entwicklung
 
-**Stabile Version: 1.7.5 (Stand 2026-12-03).** Die folgenden Dokumente sind der aktuelle Einstieg; ältere README-Abschnitte enthalten historische UI- und Update-Beschreibungen, die durch spätere Versionen ersetzt wurden.
+**Stabile Version: 1.8.0 (Stand 2026-12-03).** Die folgenden Dokumente sind der aktuelle Einstieg; ältere README-Abschnitte enthalten historische UI- und Update-Beschreibungen, die durch spätere Versionen ersetzt wurden.
 
 - [AGENTS.md](AGENTS.md) – Entwicklungsvorgaben und verbindliches Release-Gate
 - [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) – Architektur, Bedienung und Datengrenzen
@@ -210,7 +210,7 @@ Sichtbar gerundete, kompaktere Schaltflächen mit expliziten Eckfarben, abgerund
 
 Mod-Metadaten werden anhand von Dateigröße, Zeitstempeln und Dateiidentität zwischengespeichert (maximal 4096 Arbeitsspeichereinträge und acht lokale Instanzcaches). Neue, entfernte, umbenannte oder geänderte Dateien werden berücksichtigt; Neu laden/Ctrl+R erzwingt die erneute Analyse. Cache ist kein kryptografischer Integritätsnachweis. Chat und Modliste werden im Worker geladen, lokale Modlogos bei sichtbarer Modseite im Worker extrahiert, Tk-Bilder begrenzt wiederverwendet. Markieren aktualisiert vorhandene Buttons; Suche wartet 180 ms nach der letzten Eingabe. Versteckte Änderungs-/Verlaufskarten werden erst beim Öffnen erzeugt. Chat hängt Nachrichten inkrementell an, sofern Seitenanfang, Breite, Theme und Schrift unverändert bleiben; sonst regulärer Neuaufbau. Animierter eigener Grasblock ersetzt die allgemeine Statusanzeige, mit einem Timer nur während Aufgaben. KI, Datenformat und Recovery unverändert. Benchmarks verwenden synthetische Modarchive und Nachrichten; Ergebnisse erscheinen in den CI-Protokollen. Keine Aussage über die Geschwindigkeit des KI-Dienstes.
 
-## 1.8.0 – Prism Studio (Release-Kandidat)
+## 1.8.0 – Prism Studio
 
 Neuer Workspace „Modpacks“ mit Prism-Übersicht, automatisch erkannten bzw. manuell konfigurierten Launcher-/Daten-/Instanzpfaden und Unterstützung für portable Installationen. Bestehende Instanzen öffnen, starten und neue/geänderte Test-Logs auswerten. Kein Zugriff auf Microsoft-Konten oder Launcher-Zugangsdaten.
 
@@ -224,3 +224,5 @@ Neuer Workspace „Modpacks“ mit Prism-Übersicht, automatisch erkannten bzw. 
 Grenzen: 16 gewünschte Projekte, 50 Installationsdateien, 160 MiB je Download und 1 GiB insgesamt; keine vollständige Constraint-/Mixin-/Client-Server-Auflösung, keine automatische Launcher-Installation, keine Kontodatenübernahme, keine Bearbeitung vorhandener Launcher-Konfigurationen. Unbekannte bzw. inkompatible Projekt-Slugs müssen angepasst werden. Prism-Format und Startargumente anhand offizieller Dokumentation und Metadaten geprüft; echte Launcher-/Minecraft-Starts und reale Kontoanmeldung erfordern praktische Tests.
 
 Quellen: https://prismlauncher.org/wiki/getting-started/data-location/ ; https://prismlauncher.org/wiki/getting-started/command-line-interface/ ; https://github.com/PrismLauncher/meta-launcher ; https://github.com/PrismLauncher/PrismLauncher/blob/develop/launcher/minecraft/MinecraftInstance.cpp ; https://developers.openai.com/api/reference/resources/responses/methods/create .
+
+Verifiziert: [Release 1.8.0](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.0), [CI 47183982113](https://github.com/Tortugagames/Packsmith/actions/runs/47183982113). Windows 112 bestanden/1 übersprungen; Linux 110 bestanden/3 übersprungen; alle elf neuen Prism-Tests bestanden. Netzwerk- und Launcher-Aufrufe simuliert, Dateisystem- und Tkinter-GUI-Tests ausgeführt. ZIP, Prüfsummen und Recovery-Assets hochgeladen. Reale Prism-/Minecraft-Starts auf Nutzer-PC noch offen.

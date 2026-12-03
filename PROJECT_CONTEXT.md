@@ -1,12 +1,12 @@
 # Packsmith – Projektkontext und Architektur
 
-Stand: 2026-12-03. Zuletzt verifizierter veröffentlichter Stand: Packsmith 1.7.5, Recovery 1.0.0. Repository: Tortugagames/Packsmith. Release-Stand bei jedem neuen Auftrag erneut prüfen. Diese Dokumentation ist ein technischer Einstieg, kein Ersatz für den Quellcode.
+Stand: 2026-12-03. Zuletzt verifizierter veröffentlichter Stand: Packsmith 1.8.0, Recovery 1.0.0. Repository: Tortugagames/Packsmith. Release-Stand bei jedem neuen Auftrag erneut prüfen. Diese Dokumentation ist ein technischer Einstieg, kein Ersatz für den Quellcode.
 
 ## Ziel
 Eine lokale deutschsprachige Minecraft-Modpack-Studio-Anwendung für Windows, mit einfacher KI-gestützter Modverwaltung, Fehleranalyse, Rezept-/Config-/Quest-Erstellung, kontrollierten Änderungen und Backups. Das Projekt ist unabhängig von Modbot.gg. Keine zusätzlichen KI-Kosten über das vorhandene ChatGPT-Plankontingent hinaus; keine unnötigen Abhängigkeiten. Die UI soll modern, weich, ruhig und performant sein.
 
 ## Aktuelle Bedienung
-Fünf Hauptbereiche: Assistent, Mods, Änderungen, Verlauf, Einstellungen. Einstellungen: KI & Quellen sowie Darstellung. Minecraft-Version und Loader werden aus Instanzmetadaten bzw. expliziten Logangaben erkannt; unbekannt bleibt unbekannt. Bestehende Prism-Instanzen können geöffnet werden; automatische Erstellung und vollständige Launcher-Integration sind noch nicht umgesetzt.
+Sechs Hauptbereiche: Modpacks (Prism Studio), Assistent, Mods, Änderungen, Verlauf, Einstellungen. Einstellungen: KI & Quellen sowie Darstellung. Minecraft-Version und Loader werden aus Instanzmetadaten bzw. expliziten Logangaben erkannt; unbekannt bleibt unbekannt. Prism-Instanzen können geöffnet, aus einem bestätigten Plan neu erstellt und gestartet werden; Test-Logs werden lokal ausgewertet.
 - Chat pro Instanz, mehrere benennbare/löschbare Sessions, Live-Antworten, Kopieren, Tabellen/Code, Modellauswahl im Chat, Stoppen, bewusstes erneutes Senden, wachsende Eingabe, Dateiauswahl (max. vier Anhänge, 6 MiB gesamt).
 - Initial letzte 16 Nachrichten darstellen; ältere nachladen. Auto-Follow nur wenn am unteren Ende. Gesendete Nachrichten nicht bearbeiten. Native Windows-Drag-and-drop standardmäßig deaktiviert.
 - Mods: Metadaten, Suche, 40 Karten pro Seite, Mehrfachauswahl, Vormerken von Installation/Umschaltung/Entfernung. Modrinth und optional CurseForge; optionale Modrinth-Bildsuche nach Zustimmung über SHA-1.
@@ -43,7 +43,7 @@ Fünf Hauptbereiche: Assistent, Mods, Änderungen, Verlauf, Einstellungen. Einst
 - Plananbindung: Scope chatgpt.tokens.use.direct; Nutzer bestätigt deaktivierte Credit-Nutzung im Konto. Keine alternative kostenpflichtige KI-Schnittstelle. Modellverfügbarkeit und Websuche kontoabhängig. Anmeldedaten niemals in Prompts. Externe Dokumentation/Community-Beiträge sind keine geprüften Kompatibilitätsgarantien.
 - Anhänge nur nach Zustimmung übertragen; Rohdaten nicht dauerhaft im Chatverlauf gespeichert.
 
-## Prism Studio 1.8.0 (Implementierung, Release-Verifikation ausstehend)
+## Prism Studio 1.8.0 (veröffentlicht)
 - packsmith/prism.py: Erkennung/Verbindungsprüfung, gemeinsame Mod-/Loader-Versionen, Installationsplan, isolierte Instanzerstellung, CLI-Start und Log-Vergleich.
 - packsmith/prism_ui.py: neue Modpacks-Übersicht, 20 Karten pro Seite, manuelle Verbindungsdaten, KI-Konzept und Modrinth-Suche, bestätigungspflichtige Erstellung, Bearbeiten/Starten/Test-Logs. Alle bisherigen Tabs bleiben. Neue Pfade in lokalen Einstellungen, keine Prism-Kontodaten.
 - Ein expliziter KI-Konzeptaufruf nutzt unverändert Session.response und das ausgewählte Modell, ohne Werkzeuge oder lokale Dateidaten. Slugs werden erst danach im Katalog bestätigt. Erstellungsplan ist unabhängig von vorhandener Instanz; Änderungen an Eingabefeldern verwerfen dessen Freigabestatus.
@@ -57,5 +57,5 @@ Stabile ZIPs und SHA-256-Dateien liegen in GitHub Releases. Recovery 1.0.0 lädt
 Sicherer Start ab 1.7.1: gespeicherte Instanz nicht automatisch laden, schlichte Darstellung. Vor 1.4.0 separate KI-API; Recovery blockiert deren Start. 1.7.0 bekannter Startfehler.
 
 ## Verifikation und Übergabe
-Letzte bestätigte Pipeline: https://github.com/Tortugagames/Packsmith/actions/runs/47046829628 — 102 Tests je Plattform, Windows 101 bestanden/1 übersprungen; Linux 99 bestanden/3 übersprungen. Publish erfolgreich. Release: https://github.com/Tortugagames/Packsmith/releases/tag/v1.7.5. Performance-Benchmarks in CHANGELOG.md. Nutzer bestätigte 1.7.4 und den vorherigen Recovery-Wechsel; 1.7.5 noch nicht ausdrücklich auf dem Nutzer-PC bestätigt.
+Letzte bestätigte Pipeline: https://github.com/Tortugagames/Packsmith/actions/runs/47183982113 — 113 Tests je Plattform, Windows 112 bestanden/1 übersprungen; Linux 110 bestanden/3 übersprungen. Elf neue Prism-Tests je Plattform bestanden. Publish erfolgreich; vier Release-Assets hochgeladen. Release: https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.0. Netzwerk-/Launcher-Aufrufe simuliert, isolierte Dateisystem- und Tkinter-GUI-Tests real ausgeführt. Praktischer Prism-/Minecraft-Start und Nutzerbestätigung für 1.8.0 noch offen. Nutzer bestätigte 1.7.4 und den vorherigen Recovery-Wechsel; 1.7.5 noch nicht ausdrücklich bestätigt. Performance-Benchmarks in CHANGELOG.md.
 Testkommando: python -m unittest discover -s tests -v (unter Linux GUI mit xvfb-run). Release-Build: python build_release.py. Die vollständige CI prüft auch echte historische Release-Archive. Bei neuem Chat AGENTS.md beachten, aktuelle Releases/Head erneut abrufen.

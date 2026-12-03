@@ -1,6 +1,6 @@
 # Packsmith – bekannte Fehler und Einschränkungen
 
-Stand 2026-12-03, Version 1.7.5 veröffentlicht. Historische Fehler sind nicht automatisch aktuelle Fehler.
+Stand 2026-12-03, Version 1.8.0 veröffentlicht. Historische Fehler sind nicht automatisch aktuelle Fehler.
 
 | Betroffene Version | Symptom | Status / Vorgehen |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ Stand 2026-12-03, Version 1.7.5 veröffentlicht. Historische Fehler sind nicht a
 - Websuche und Modelle abhängig vom Konto und der Schnittstelle. Keine automatisch bezahlten Fallbacks. 429 nicht automatisch wiederholen.
 - Metadaten-Cache basiert auf Dateiattributen; bei Verdacht auf veraltete Angaben Neu laden/Ctrl+R. Keine kryptografische Dateiidentität durch Cache garantiert.
 - Recovery-SHA-256 schützt gegen beschädigte Downloads, nicht gegen ein kompromittiertes Repository. Importtest ist kein kompletter GUI-Test. Downgrade kann neuere Datenformate anders interpretieren. Versionen vor 1.4.0 nicht über Recovery starten.
-- 1.8.0 Release-Kandidat: Prism-Integration implementiert, echte Launcher-/Minecraft-Starts und Kontoanmeldung noch nicht praktisch verifiziert. Benutzerdefinierte Qt-INI-Pfadkodierungen bzw. Flatpak ohne direkte Programmdatei können manuelle Einrichtung erfordern; widersprüchliche Instanzordner blockieren Start/Erstellung. Noch kein vollständiger Constraint-/Mixin-Resolver oder Minecraft-Laufzeittest. Keine komplette Welt- oder Instanzsicherung durch Datei-Backups.
+- 1.8.0: Prism-Integration veröffentlicht; elf neue Regressionstests je Plattform erfolgreich, echte Launcher-/Minecraft-Starts und Kontoanmeldung noch nicht praktisch verifiziert. Benutzerdefinierte Qt-INI-Pfadkodierungen bzw. Flatpak ohne direkte Programmdatei können manuelle Einrichtung erfordern; widersprüchliche Instanzordner blockieren Start/Erstellung. Noch kein vollständiger Constraint-/Mixin-Resolver oder Minecraft-Laufzeittest. Keine komplette Welt- oder Instanzsicherung durch Datei-Backups.
 - 1.8.0: Automatische Empfehlung auf gemeinsame veröffentlichte Modrinth-Releases und Prism-Metadaten begrenzt; bei Abhängigkeitskonflikten Version/Loader oder Modauswahl explizit anpassen. CurseForge benötigt explizite Auswahl. Unterbrochene finale Bereitstellung kann einen unvollständigen neuen Ordner hinterlassen, der nicht blind gelöscht wird.
 
 ## Fehlerdiagnose
@@ -27,3 +27,5 @@ Stand 2026-12-03, Version 1.7.5 veröffentlicht. Historische Fehler sind nicht a
 - Startproblem: Packsmith schließen, Recovery separat starten, Integrität prüfen, ggf. sicheren Start oder letzte funktionierende Version wählen. Persönliche Daten nicht löschen.
 - Updateproblem: Release und Prüfsumme über Recovery prüfen. Keine manuellen Versions-Overlays als Standardlösung.
 - CI-Fehler: tatsächliche Joblogs und exakten Commit prüfen, Fehler korrigieren, vollständige Matrix erneut ausführen; siehe AGENTS.md.
+
+- Prism-Teststart: Launcher-Prozess kann an einen bestehenden Prism-Prozess delegieren. Ein Prozessende ist kein Nachweis dafür, dass Minecraft geschlossen ist; vor Änderungen muss der Nutzer Minecraft und Prism vollständig schließen. Test-Log-Baseline gilt für den aktuellen Packsmith-Programmstart. Das separate KI-Konzept ist ein einzelner bestätigter Modellaufruf ohne automatische Folgeaufrufe und nutzt die allgemeine Arbeitsanzeige (kein eigener Stoppen-Button). Keine echte Launcher-Laufzeitprüfung in der CI.

@@ -7,8 +7,8 @@ Stand 2026-12-03. Keine Termine oder Versionsnummern als verbindliche Zusage ver
 - 1.7.3/1.7.4: Chat Studio und Soft Studio mit sichtbaren Rundungen und Kompatibilitätsmodus.
 - 1.7.5: Performance-Optimierungen, Cache, inkrementelle UI und Minecraft-Grasblock-Ladeanimation. CI und Veröffentlichung bestätigt; praktische 1.7.5-Bestätigung noch offen.
 
-## Prism Launcher (1.8.0 freigegeben, Implementierung erfolgt; CI/Release noch prüfen)
-Freigabe erteilt: neue Übersicht mit Erkennung, Auswahl, Erstellen, Starten und Test-Logs. Umsetzung enthält Planprüfung (Modrinth, optional CurseForge), KI-Konzept über bestehenden Plan, eindeutige neue Ordner und lokale Logdiagnose. Offizielle CLI und Metadaten geprüft. Reale Prism-/Minecraft-Tests bleiben offen; automatisierte Regressionstests mit isolierter Instanz und simuliertem Launcher/Netzwerk. Kein automatischer Launcher-/Java-/Minecraft-Download durch Packsmith und keine Kontenübernahme.
+## Prism Launcher (1.8.0 veröffentlicht; reale Prism-/Minecraft-Tests offen)
+Freigabe erteilt: neue Übersicht mit Erkennung, Auswahl, Erstellen, Starten und Test-Logs. Umsetzung enthält Planprüfung (Modrinth, optional CurseForge), KI-Konzept über bestehenden Plan, eindeutige neue Ordner und lokale Logdiagnose. Offizielle CLI und Metadaten geprüft. Reale Prism-/Minecraft-Tests bleiben offen; elf neue Regressionstests mit isolierter Instanz, realer Tkinter-GUI und simuliertem Launcher/Netzwerk bestanden auf Windows und Linux. Kein automatischer Launcher-/Java-/Minecraft-Download durch Packsmith und keine Kontenübernahme.
 
 ## Weitere sinnvolle, noch nicht umgesetzte Ideen
 - Eigenständige Update-Prüfung innerhalb von Recovery, mit verifiziertem Download, Rollback und eigener Versionsnummer. Heute kann Packsmith eine neuere Recovery-Kopie mitliefern.
