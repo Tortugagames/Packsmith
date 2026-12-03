@@ -4,7 +4,7 @@ Eine lokale, deutschsprachige Desktop-Anwendung zur Verwaltung und KI-gestützte
 
 ## Aktueller Projektstand und Entwicklung
 
-**Stabile Version: 1.8.1 (Stand 2026-12-03).** Die folgenden Dokumente sind der aktuelle Einstieg; ältere README-Abschnitte enthalten historische UI- und Update-Beschreibungen, die durch spätere Versionen ersetzt wurden.
+**Stabile Version: 1.8.2 (Stand 2026-12-03).** Die folgenden Dokumente sind der aktuelle Einstieg; ältere README-Abschnitte enthalten historische UI- und Update-Beschreibungen, die durch spätere Versionen ersetzt wurden.
 
 - [AGENTS.md](AGENTS.md) – Entwicklungsvorgaben und verbindliches Release-Gate
 - [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) – Architektur, Bedienung und Datengrenzen
@@ -237,10 +237,12 @@ Verifiziert: [Release 1.8.0](https://github.com/Tortugagames/Packsmith/releases/
 
 Verifikation: [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47190813590) · [Release 1.8.1](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.1). Windows 117 bestanden/1 übersprungen; Linux 115 bestanden/3 übersprungen (je 118 Tests). Alle fünf neuen Regressionstests bestanden je Plattform; Publish erfolgreich und alle vier Assets als hochgeladen verifiziert. Reale Darstellung auf Nutzer-PC, echte CDN-Abrufe und KI-Antworten noch nicht praktisch geprüft.
 
-## 1.8.2 – Workspace & Usability (Release-Kandidat)
+## 1.8.2 – Workspace & Usability
 
 - Studio-Navigation: Modpacks, Erstellen, Einstellungen; Assistent, Mods, Änderungen und Verlauf sind im geöffneten Modpack sichtbar. Manuelle Ordner können weiterhin über Modpacks geöffnet werden. Vorhandene Instanzen und Chatdaten bleiben erhalten. Startansicht ist die Modpack-Übersicht.
 - Erstellen: gerundeter Konzeptchat, Modauswahl mit Karten und optionalen Logos, Minecraft-Versionsliste aus Prism, erweiterte Loader-/Projekt-ID-Felder, separate Planprüfung. Entwürfe (Formular, Chat und ungesendeter Text) werden lokal nach kurzer Eingabepause gespeichert. Planfreigaben werden nicht gespeichert; nach Neustart erneut prüfen. Entwurf löschen setzt nach Bestätigung alle Felder und den Chat zurück, löscht keine existierende Instanz.
-- Planprüfung: pro Mod Name, Anbieter und Status; unbekannte Projekte werden nicht still ersetzt. HTTP-Fehler nennen den betroffenen Dienst, fehlerhafte Abhängigkeiten das Projekt. Keine Installation mit fehlerhaftem Plan. Technische Kennungen optional für CurseForge. Originale 404-Anfrage des Nutzers nicht bekannt; reale öffentliche Katalogprüfung und Regressionstests vorgesehen.
+- Planprüfung: pro Mod Name, Anbieter und Status; unbekannte Projekte werden nicht still ersetzt. HTTP-Fehler nennen den betroffenen Dienst, fehlerhafte Abhängigkeiten das Projekt. Keine Installation mit fehlerhaftem Plan. Technische Kennungen optional für CurseForge. Originale 404-Anfrage des Nutzers nicht bekannt; reale öffentliche Katalogprüfung und Regressionstests bestanden.
 - Größere Buttons, stärker gerundete Karten, alle sieben Themes. Lokale Grafikdarstellung in der nativen Chatfläche: chart (Balken), pie (Ring), line (Linie) als begrenzte Grafikbilder mit auswählbaren Beschriftungen; flow (Karten/Pfeile) und graph (verzweigte gerichtete, azyklische Knoten mit nummerierter Legende); Tabellen mit abgesetzter Kopfzeile und Trennlinie. Kopiermenü erhält Quelldaten, schlichte Darstellung bleibt. Kein HTML-/Script-Renderer und keine zusätzlichen Modellaufrufe. Modell muss geeignete Daten liefern; keine Messwerte erfinden.
 - Neue Questbook-Texte immer Englisch; Unterhaltung bleibt deutsch. Kein automatisches Übersetzen vorhandener Dateien. Keine Änderung der ChatGPT-Anmeldung/Abrechnung, keine neuen Bibliotheken. Entwürfe liegen lokal in settings.json im Klartext; einfache Schwärzung ist kein vollständiger Geheimnisschutz. Maximal 4 MiB Entwurfsdaten; keine automatische Übertragung. 
+
+Verifikation: [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47199264051) · [Release 1.8.2](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.2). Windows 122 bestanden/2 übersprungen; Linux 121 bestanden/3 übersprungen (je 124 Tests). Fünf neue lokale Regressionstests je Plattform erfolgreich, zusätzlicher öffentlicher Katalogtest unter Linux erfolgreich: Create für Minecraft 1.20.1/Forge mit Pflichtabhängigkeiten und kontrollierter HTTP 404 für unbekanntes Projekt. Publish erfolgreich; alle vier ZIP-/SHA-256-/Recovery-Assets hochgeladen. Die ursprüngliche 404-Anfrage des Nutzers bleibt unbekannt; echte Nutzer-KI-Antworten, visuelle Darstellung und Minecraft-Spielstart auf Nutzer-PC noch offen.

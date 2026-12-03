@@ -38,3 +38,5 @@ Palette auch für Toplevel, Tk Text/Entry/Menu/Canvas und vorhandene Karten anwe
 
 ## Workspace & Usability (1.8.2)
 Studio: Modpacks, Erstellen, Einstellungen. Kontextnavigation mit Name/Version des geöffneten Packs und Assistent/Mods/Änderungen/Verlauf nur im Arbeitsbereich. Keine globale Pfadauswahl. Button-Nine-Slice-Radius 14, Padding 17/9, Kartenradius 12; Konzeptchat und Eingabe Radius 26. Größere Klickflächen in allen Themes. Grafiken in nativer Textfläche mit lokalen Rasterbildern, Labels/Daten als Text, Tabellenkopf thematisch abgesetzt und mit Trennlinie. Alle sieben Themes und schlichten Modus prüfen. Entwurf löschen ist explizite Warnung mit vollständigem Reset, nicht Löschen eines Packs.
+
+Verifiziert auf Windows/Linux mit automatisierten Tkinter-Tests für alle sieben Themes: [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47199264051) · [Release 1.8.2](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.2). Reale visuelle Abnahme am Nutzer-PC offen.

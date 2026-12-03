@@ -1,6 +1,6 @@
 # Packsmith – bekannte Fehler und Einschränkungen
 
-Stand 2026-12-03, Version 1.8.1 veröffentlicht. Historische Fehler sind nicht automatisch aktuelle Fehler.
+Stand 2026-12-03, Version 1.8.2 veröffentlicht. Historische Fehler sind nicht automatisch aktuelle Fehler.
 
 | Betroffene Version | Symptom | Status / Vorgehen |
 | --- | --- | --- |
@@ -42,7 +42,12 @@ Verifikation: [CI](https://github.com/Tortugagames/Packsmith/actions/runs/471908
 - Nutzer meldet weiterhin unzureichende grafische Chatdarstellung und kantigen Konzeptchat. 1.8.1 rendert chart als Textbalken und flow als Textflächen; dies ist keine vollwertige grafische Darstellung. Rich-Renderer mit sicheren begrenzten nativen Bildern prüfen; keine verschachtelten Textfenster, Kopieren/Scrollen/Kompatibilitätsmodus erhalten.
 - Neuer Entwurf setzt aktuell nur Chat/Eingabe/Plan zurück, nicht sämtliche Formularwerte; vollständiges Zurücksetzen nach Bestätigung gewünscht.
 
-## 1.8.2 – Korrekturen in Prüfung
-- 1.8.1 gemeldeter 404: generische Fehlerbehandlung durch dienstbezogene HTTP-Fehler ersetzt; fehlende Projekt-/Versionsdaten sowie fehlerhafte Pflichtabhängigkeiten blockieren den Plan mit Modname und Handlungsoption. Original-Anfrage nicht bekannt; genaue Ursache beim Nutzer offen. Öffentlicher Create-Plan und künstlich fehlendes Projekt als Live-Smoke-Test vorgesehen.
+## 1.8.2 – veröffentlichte Korrekturen und offene Praxisprüfung
+- 1.8.1 gemeldeter 404: generische Fehlerbehandlung durch dienstbezogene HTTP-Fehler ersetzt; fehlende Projekt-/Versionsdaten sowie fehlerhafte Pflichtabhängigkeiten blockieren den Plan mit Modname und Handlungsoption. Original-Anfrage nicht bekannt; genaue Ursache beim Nutzer offen. Öffentlicher Create-Plan und künstlich fehlendes Projekt als Live-Smoke-Test in Linux-CI erfolgreich geprüft.
 - 1.8.1 grafische Darstellung: lokale Rastergrafiken statt Unicode-Balken in Studio-Modus, Diagrammdaten separat auswählbar; graph auf DAGs begrenzt, Beschriftungen nummeriert, keine generische Mermaid-/HTML-Ausführung. Modellformat, echte Nutzerantworten und visuelle Darstellung auf Nutzer-PC weiterhin praktisch prüfen.
 - Entwurf-Reset und Autosave umgesetzt; Entwurf in settings.json lokal im Klartext (Filter für häufige Geheimnisse, kein vollständiger Schutz). Planfreigabe nicht dauerhaft gespeichert. Fehlgeschlagene Planprüfung darf keine Installation starten.
+
+- Linux-CI 47199264051: einmaliger nicht fataler ResourceWarning zu einem geschlossenen, nicht explizit freigegebenen SSL-Socket während des Grafiktests nach Live-Katalogtest. Test erfolgreich; genaue Zuordnung nicht isoliert. HTTPError-Ressourcenfreigabe bei nächster Netzwerkpflege prüfen. Kein überschriebener Release.
+- Lokale Bilder aus erlaubten Quellen bleiben best effort, PNG nativ; andere Formate nur bei vorhandenem optionalem Decoder. Ungeprüfte KI-Modvorschläge zeigen zunächst Kennungen statt verifizierter Namen/Logos, bis der Katalog abgefragt wurde. Grafikblöcke sind begrenzt und benötigen das definierte Ausgabeformat; alte/ungültige Ausgaben bleiben Text.
+
+Verifikation: [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47199264051) · [Release 1.8.2](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.2). Windows 122 bestanden/2 übersprungen; Linux 121 bestanden/3 übersprungen (je 124 Tests). Fünf neue lokale Regressionstests je Plattform erfolgreich, zusätzlicher öffentlicher Katalogtest unter Linux erfolgreich: Create für Minecraft 1.20.1/Forge mit Pflichtabhängigkeiten und kontrollierter HTTP 404 für unbekanntes Projekt. Publish erfolgreich; alle vier ZIP-/SHA-256-/Recovery-Assets hochgeladen. Die ursprüngliche 404-Anfrage des Nutzers bleibt unbekannt; echte Nutzer-KI-Antworten, visuelle Darstellung und Minecraft-Spielstart auf Nutzer-PC noch offen.

@@ -1,6 +1,6 @@
 # Packsmith – verbindliche Entwicklungsvorgaben
 
-Stand: 2026-12-03, stabile Version 1.8.1. Gilt für das gesamte Repository. Bei einem neuen Chat zuerst diese Datei und PROJECT_CONTEXT.md lesen, danach ROADMAP.md, KNOWN_ISSUES.md, DESIGN.md und CHANGELOG.md sowie die betroffenen Quelldateien. Tatsächlichen Branch- und Release-Stand prüfen, nicht aus alten Chat-Aussagen ableiten. Neuere ausdrückliche Nutzerentscheidungen haben Vorrang.
+Stand: 2026-12-03, stabile Version 1.8.2. Gilt für das gesamte Repository. Bei einem neuen Chat zuerst diese Datei und PROJECT_CONTEXT.md lesen, danach ROADMAP.md, KNOWN_ISSUES.md, DESIGN.md und CHANGELOG.md sowie die betroffenen Quelldateien. Tatsächlichen Branch- und Release-Stand prüfen, nicht aus alten Chat-Aussagen ableiten. Neuere ausdrückliche Nutzerentscheidungen haben Vorrang.
 
 ## Arbeitsweise
 - Deutschsprachige, unkomplizierte Bedienung; funktionierende Lösungen statt unnötiger Komplexität. Nutzer möchte konkrete Umsetzung im Repository, wenn er einen Entwicklungsschritt freigibt. Vorschläge allein sind keine Freigabe.
@@ -36,7 +36,7 @@ Stand: 2026-12-03, stabile Version 1.8.1. Gilt für das gesamte Repository. Bei 
 - Modpack-Erstellung mit mehrstufigem Konzeptchat; bestätigten Entwurf samt Plan als ersten Chat der neuen Instanz speichern, vorhandene Chats schützen. Fortschrittsbalken unten neben Ladeicon, separates Statussymbol am Assistenten während KI-Arbeit.
 
 ## Neue verbindliche Sprachvorgabe (2026-12-03)
-- Der Agent soll Questbooks einschließlich Questtitel, Beschreibungen, Kapitel und Hinweise grundsätzlich auf Englisch erstellen. UI und normale Erklärungen bleiben deutsch bzw. in der Sprache des Nutzers. Vorhandene Questbooks nicht eigenmächtig übersetzen; Änderungen weiterhin nur nach Freigabe. Umsetzung im Agenten für nächste freigegebene Softwareversion offen.
+- Der Agent soll Questbooks einschließlich Questtitel, Beschreibungen, Kapitel und Hinweise grundsätzlich auf Englisch erstellen. UI und normale Erklärungen bleiben deutsch bzw. in der Sprache des Nutzers. Vorhandene Questbooks nicht eigenmächtig übersetzen; Änderungen weiterhin nur nach Freigabe. Agent- und Konzeptanweisungen seit 1.8.2 entsprechend ergänzt; echte Modellausgaben weiterhin prüfen.
 
 ## Freigegebene Bedienvorgaben für 1.8.2
 - Modpacks, Erstellen und Einstellungen als Studio-Ebene; Assistent und Modbearbeitung nur im Projektkontext. Lokale Ordner weiterhin erreichbar; obere Pfadauswahl entfernen.

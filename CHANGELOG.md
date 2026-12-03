@@ -1,12 +1,12 @@
 # Packsmith – Versionshistorie
 
-Stand 2026-12-03. Zusammenfassung der 15 tatsächlich veröffentlichten stabilen GitHub-Releases; ältere Details nach Bedarf im jeweiligen Tag prüfen. Keine erfundenen Release-Einträge für nicht vorliegende Versionen. [Alle Releases](https://github.com/Tortugagames/Packsmith/releases).
+Stand 2026-12-03. Zusammenfassung der 16 tatsächlich veröffentlichten stabilen GitHub-Releases; ältere Details nach Bedarf im jeweiligen Tag prüfen. Keine erfundenen Release-Einträge für nicht vorliegende Versionen. [Alle Releases](https://github.com/Tortugagames/Packsmith/releases).
 
-## Unreleased – 1.8.2 Workspace & Usability
+## [1.8.2](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.2) – Workspace & Usability
 - Studio-/Projekt-Navigation und eigener Erstellen-Tab, keine obere Pfadauswahl; manuelle Modpacks weiterhin erreichbar.
 - Größere abgerundete Buttons und Panels, lokaler Entwurf mit Wiederherstellung und bestätigtem vollständigem Reset, Modkarten und Versionsauswahl.
 - Quellen-/projektbezogene 404- und Planprüfung; keine automatische Ersatzinstallation. Lokale Rasterdiagramme, Flows, Graphen und Tabellenpolitur. Englische Questbooks als Agentvorgabe.
-- Neue Regressionstests einschließlich öffentlichem Katalog-Smoke-Test. CI und Veröffentlichung noch nicht bestätigt.
+- Neue Regressionstests einschließlich öffentlichem Katalog-Smoke-Test. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47199264051) · [Release 1.8.2](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.2). Windows 122 bestanden/2 übersprungen; Linux 121 bestanden/3 übersprungen (je 124 Tests). Fünf neue lokale Regressionstests je Plattform erfolgreich, zusätzlicher öffentlicher Katalogtest unter Linux erfolgreich: Create für Minecraft 1.20.1/Forge mit Pflichtabhängigkeiten und kontrollierter HTTP 404 für unbekanntes Projekt. Publish erfolgreich; alle vier ZIP-/SHA-256-/Recovery-Assets hochgeladen. Die ursprüngliche 404-Anfrage des Nutzers bleibt unbekannt; echte Nutzer-KI-Antworten, visuelle Darstellung und Minecraft-Spielstart auf Nutzer-PC noch offen.
 
 ## [1.8.1](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.1) – Chat & Theme Studio
 - Theme-Dialogkorrektur, Obsidian und Deep Ocean, sieben Themes.
