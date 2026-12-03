@@ -110,6 +110,7 @@ class CardViewport(ttk.Frame):
         super().__init__(parent)
         self.offset=0;self.total=1;self.extent=1;self.layout_job=None
         self.requested_fraction=None;self.inner_size=None;self.last_thumb=None
+        self.scheduler=self._root();self.disposed=False
         self.scroll=ttk.Scrollbar(parent,orient='vertical',command=self.yview)
         self.scroll._card_viewport=self
         self.scroll.pack(side='right',fill='y');self.pack(side='left',fill='both',expand=True)
@@ -117,7 +118,6 @@ class CardViewport(ttk.Frame):
         self.inner.place(x=0,y=0,relwidth=1)
         self.bind('<Configure>',self.request_layout,add='+')
         self.inner.bind('<Configure>',self.content_configured,add='+')
-        self.bind('<Destroy>',self.cleanup,add='+')
         top=self.winfo_toplevel()
         if not getattr(top,'_card_wheel_router',False):
             top._card_wheel_router=True
@@ -162,10 +162,13 @@ class CardViewport(ttk.Frame):
         if size!=self.inner_size:self.inner_size=size;self.request_layout()
 
     def request_layout(self,event=None):
-        if self.layout_job is None:self.layout_job=self.after_idle(self.sync_layout)
+        # App.destroy cancels root-owned callbacks. Register here on the same
+        # owner so Tcl command bookkeeping is not split across widgets.
+        if not self.disposed and self.layout_job is None:self.layout_job=self.scheduler.after_idle(self.sync_layout)
 
     def sync_layout(self):
         self.layout_job=None
+        if self.disposed:return
         self.extent=max(1,self.winfo_height())
         content=self.inner.winfo_reqheight() if self.inner.winfo_children() else 0
         self.total=max(self.extent,content)
@@ -196,9 +199,11 @@ class CardViewport(ttk.Frame):
     def yview_scroll(self,number,what):
         self.move_pixels(number*(max(1,int(self.extent*.9)) if what=='pages' else 48))
 
-    def cleanup(self,event):
-        if event.widget is self and self.layout_job is not None:
-            self.after_cancel(self.layout_job);self.layout_job=None
+    def destroy(self):
+        self.disposed=True
+        if self.layout_job is not None:
+            self.scheduler.after_cancel(self.layout_job);self.layout_job=None
+        super().destroy()
 
 class RoundedPanel(ttk.Frame):
     """Canvas backdrop, ordinary packed children; no embedded Text windows."""
