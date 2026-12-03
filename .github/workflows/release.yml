@@ -8,7 +8,8 @@ permissions:
   contents: read
 concurrency:
   group: packsmith-release
-  cancel-in-progress: false
+  # Supersede an obsolete candidate only on an explicit corrective push.
+  cancel-in-progress: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[supersede candidate]') }}
 jobs:
   test:
     strategy:
@@ -16,6 +17,7 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

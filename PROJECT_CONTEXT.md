@@ -80,3 +80,5 @@ Aktuell verifiziert: [CI](https://github.com/Tortugagames/Packsmith/actions/runs
 
 ## 1.8.3 – UI & Catalog polish (implementiert, CI/Veröffentlichung noch zu verifizieren)
 - Konzeptchat: explizites Senden mit Übertragungshinweis, keine zusätzliche Rückfrage; keine Änderungen an Konto-/Credit-Prüfung. Footer ohne separaten Schritte-Dialog. Auswahlkarten paginiert (12), Metadaten/Logos im Worker; Prüfergebnis getrennt. Katalogsuche über Modrinth und optional CurseForge; Ersatz nur durch Nutzerwahl. Keine 16er-Schranke, 1024 Dateien als technische Obergrenze; bestehende 1 GiB Gesamt-/160 MiB Einzelgrenze und Abhängigkeitsbaum-Schutz bleiben. Keine vollständige Kompatibilitäts- oder Laufzeitgarantie.
+
+CI 1.8.3: erster Kandidat enthielt einen fehlerhaft konfigurierten Session-Mock, der ein modales Fehlerfenster auslösen kann. Fixture korrigiert (echte lokale Schwärzung, keine KI-Anfrage, Fehlerdialog gemockt und Nicht-Aufruf geprüft). Veraltete Kandidaten dürfen nur bei explizit markiertem Korrektur-Commit abgebrochen werden; Testjobs haben 20 Minuten Timeout. Beide Plattformen und Publish bleiben zwingend.

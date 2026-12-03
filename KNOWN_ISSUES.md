@@ -54,3 +54,5 @@ Verifikation: [CI](https://github.com/Tortugagames/Packsmith/actions/runs/471992
 
 ## 1.8.3 – UI & Catalog polish (implementiert, CI/Veröffentlichung noch zu verifizieren)
 - Nutzer meldet in 1.8.2 Modrinth-404 für projecte, ftb-quests, ftb-library, ftb-teams. Offizielle CurseForge-Projekte existieren; Konzept bisher ausschließlich vermutete Modrinth-Slugs. 16-Mods-Limit ist nicht Ursache. Quellübergreifende Suche mit expliziter Ersetzung umgesetzt; echter CurseForge-Key, Downloadfreigabe und Nutzer-Plan noch nicht getestet. Modlogos bei PNG nativ, weitere Formate optional mit vorhandenem Pillow; Platzhalter bei fehlendem Bild.
+
+- Testfixture des ersten 1.8.3-Kandidaten korrigiert; wegen möglichem blockierenden Tk-Fehlerdialog und wartendem Nachfolgelauf veralteten CI-Kandidaten explizit superseden. Kein bestätigter Logbefund (laufende Joblogs nicht verfügbar). Release weiterhin nicht verifiziert.
