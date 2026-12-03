@@ -1,0 +1,211 @@
+"""Bounded source resolution. No persistent JAR cache or unauthorized CF API calls."""
+from pathlib import Path
+import hashlib, json, os, re, urllib.parse, zipfile
+from . import prism, curseforge
+from .core import jar_info
+from .services import Catalog, CatalogHTTPError, api
+
+BUILTINS={'minecraft','java','forge','neoforge','fabricloader','fabric-loader','quilt_loader','quilt-loader'}
+MAX_SCAN=12000
+
+def norm(value):
+    return re.sub(r'[^a-z0-9]','',str(value).lower())
+
+def local_index(instances,mc,loader):
+    """Only registered, matching launcher profiles; never follows links."""
+    result=[];seen=set();count=0
+    for instance in instances:
+        if instance.minecraft!=mc or instance.loader!=loader:continue
+        try:root=prism.safe_dir(instance.game);folder=prism.safe_dir(root/'mods')
+        except (OSError,ValueError):continue
+        if folder in seen:continue
+        seen.add(folder)
+        raw=curseforge.read_profile(root)
+        cf_names={}
+        for addon in raw.get('installedAddons',[]) if isinstance(raw.get('installedAddons'),list) else []:
+            if not isinstance(addon,dict):continue
+            file=addon.get('installedFile')
+            if not isinstance(file,dict):continue
+            pid=addon.get('addonID') or addon.get('addonId')
+            fn=file.get('fileName')
+            if isinstance(fn,str) and str(pid).isdigit():cf_names[fn]=str(pid)
+        for path in sorted(folder.iterdir(),key=lambda x:x.name.casefold()):
+            if count>=MAX_SCAN:return result
+            if path.suffix.lower()!='.jar' or prism.linked(path) or not path.is_file():continue
+            count+=1
+            try:
+                if path.stat().st_size>160*1024*1024:continue
+                info=jar_info(path)
+                if info['issue'] or not info['ids'] or info['loader']!=loader:continue
+                aliases={norm(info['name']),*(norm(x) for x in info['ids'])}
+                result.append((path,info,aliases,cf_names.get(path.name),root))
+            except (OSError,ValueError,TypeError):continue
+    return result
+
+def local_files(index,provider,pid):
+    matches=[r for r in index if (r[3]==pid if provider=='CurseForge' else norm(pid) in r[2])]
+    for first in matches:
+        selected={};visiting=set()
+        def visit(row):
+            path,info,_,_,root=row
+            if path in selected or path in visiting:return
+            if len(selected)+len(visiting)>=prism.MAX_PLAN_FILES:raise ValueError('Lokaler Abhängigkeitsbaum zu groß.')
+            visiting.add(path)
+            for dep in info['requires']:
+                if dep in BUILTINS or dep in info['ids']:continue
+                choices=[x for x in index if x[4]==root and dep in x[1]['ids']]
+                if len(choices)!=1:raise ValueError('Lokale Pflichtabhängigkeit nicht eindeutig: '+dep)
+                visit(choices[0])
+            selected[path]=row;visiting.remove(path)
+        try:
+            visit(first)
+            files=[]
+            for path,info,_,_,root in selected.values():
+                if any(prism.linked(a) for a in (path,*path.parents)):raise ValueError('Link in Quelle.')
+                before=path.stat()
+                digest=hashlib.sha256()
+                with path.open('rb') as stream:
+                    for part in iter(lambda:stream.read(1024*1024),b''):digest.update(part)
+                after=path.stat()
+                if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns):raise ValueError('Quelldatei wurde geändert.')
+                files.append(dict(path='mods/'+path.name,local_path=str(path),url='',hashes={'sha256':digest.hexdigest()},project=info['ids'][0],version=info['version'],display_version=info['version'] or path.name,provider='Lokal',expected_ids=info['ids'],depends=[],required_paths=[]))
+            return first[1]['name'],files
+        except (OSError,ValueError):continue
+    return None
+
+def exact_project(c,pid):
+    """Never use an unrelated search result as a substitute."""
+    try:obj=c.mr('project/'+pid)
+    except CatalogHTTPError as e:
+        if e.status!=404:raise
+        hits=c.mr('search',params={'query':pid.replace('-',' '),'facets':json.dumps([['project_type:mod']]),'limit':20})['hits']
+        exact=[x for x in hits if norm(pid) in (norm(x.get('slug')),norm(x.get('title')))]
+        ids={x.get('project_id') for x in exact if isinstance(x.get('project_id'),str)}
+        if len(ids)!=1:return None
+        obj=c.mr('project/'+next(iter(ids)))
+    if obj.get('project_type')!='mod' or not prism.PROJECT.fullmatch(str(obj.get('id',''))):return None
+    return obj
+
+def github_file(info,mc,loader):
+    """Only an upstream linked from the exact project's catalog record."""
+    url=urllib.parse.urlsplit(info.get('source_url') or '')
+    parts=url.path.strip('/').split('/')
+    if url.scheme!='https' or url.netloc!='github.com' or len(parts)!=2 or any(not re.fullmatch(r'[A-Za-z0-9_.-]+',v) or v in ('.','..') for v in parts):return None
+    repo='/'.join(parts)
+    releases=api('https://api.github.com/repos/'+repo+'/releases',params={'per_page':20},limit=4*1024*1024,timeout=15)
+    for release in releases if isinstance(releases,list) else []:
+        if release.get('draft') or release.get('prerelease'):continue
+        candidates=[]
+        for a in release.get('assets',[]):
+            name=a.get('name','');digest=a.get('digest') or '';download=a.get('browser_download_url','')
+            if not isinstance(name,str) or not re.fullmatch(r'[A-Za-z0-9_.+-]+\.jar',name,re.I):continue
+            if re.search(r'(?:sources|javadoc|dev|api|slim)\.jar$',name,re.I):continue
+            if not re.search(r'(?<![0-9.])'+re.escape(mc)+r'(?![0-9.])',name):continue
+            if not re.search(r'(?:^|[-_.])'+re.escape(loader)+r'(?:[-_.]|$)',name,re.I):continue
+            if loader=='forge' and 'neoforge' in name.lower():continue
+            if not re.fullmatch(r'sha256:[a-fA-F0-9]{64}',digest) or not download.startswith('https://github.com/'+repo+'/releases/download/'):continue
+            if a.get('state')!='uploaded' or not 0<a.get('size',0)<=160*1024*1024:continue
+            candidates.append(dict(path='mods/'+name,url=download,hashes={'sha256':digest[7:]},project=info['id'],version=str(release.get('tag_name','')),display_version=str(release.get('tag_name','')),provider='GitHub',depends=[],required_paths=[]))
+        if len(candidates)==1:return candidates[0]
+    return None
+
+def unified_plan(name,projects,mc='',loader='',lv='',*,instances=(),report=None,fetch=None,progress=lambda s:None):
+    """Resolve automatically, never silently remove unresolved projects."""
+    rows=report if report is not None else []
+    if not projects:return prism.make_plan(name,projects,mc,loader,lv,fetch=fetch,report=rows)
+    if len(projects)>prism.MAX_PLAN_FILES:raise ValueError('Zu viele Projekte.')
+    fetch=fetch or prism.metadata
+    if not prism.valid_name(name.strip()):raise ValueError('Gültigen Namen eingeben.')
+    # Automatic target choice is still the catalog's common-version solver.
+    if not mc or not loader:
+        try:return prism.make_plan(name,projects,mc,loader,lv,fetch=fetch,report=rows)
+        except (ValueError,CatalogHTTPError) as e:
+            rows.clear()
+            # Try the target inferred from a compatible existing profile only
+            # when all unresolved names can be checked against that exact target.
+            options=sorted({(i.minecraft,i.loader) for i in instances if prism.valid_token(i.minecraft) and i.minecraft!='unbekannt' and i.loader in prism.UIDS and (not mc or mc==i.minecraft) and (not loader or loader==i.loader)},key=lambda x:(prism.version_key(x[0]),x[1]),reverse=True)
+            if len(options)==1:mc,loader=options[0]
+            else:
+                rows.extend(dict(token=('cf:' if s=='CurseForge' else '')+pid,name=pid,provider='Offen',status='Minecraft-Version und Loader für weitere Quellen festlegen',ok=False) for s,pid in projects)
+                raise prism.PlanCheckError('Bitte Ziel-Minecraft-Version und Loader festlegen, damit lokale und externe Dateien eindeutig geprüft werden können. '+str(e),rows)
+    if loader not in prism.UIDS or not prism.valid_token(mc):raise ValueError('Gültige Zielversion und Modloader erforderlich.')
+    releases={x['version'] for x in fetch('net.minecraft') if x.get('type')=='release'}
+    if mc not in releases:raise ValueError('Minecraft-Version nicht als Release bestätigt.')
+    versions=prism.loader_choices(mc,loader,fetch)
+    if not versions or lv and lv not in versions:raise ValueError('Loader-Version nicht bestätigt.')
+    lv=lv or versions[0]
+    progress('Lokale Modbibliothek prüfen')
+    index=local_index(instances,mc,loader)
+    catalog=Catalog(mc,loader)
+    files={};canonical=[];missing=[];stop_network=False
+    def merge(new):
+        staged=dict(files)
+        for f in new:
+            key=f['path'].casefold();old=staged.get(key)
+            if old and old['hashes']!=f['hashes']:raise ValueError('Dateikonflikt: '+f['path'])
+            staged[key]=f
+        if len(staged)>prism.MAX_PLAN_FILES:raise ValueError('Installationsplan zu groß.')
+        files.update(staged)
+    for provider,pid in projects:
+        token=('cf:' if provider=='CurseForge' else '')+pid
+        row=dict(token=token,name=pid,provider='Extern',status='Externe Installation ausstehend',ok=False)
+        progress('Mod prüfen: '+pid)
+        try:
+            local=local_files(index,provider,pid)
+            if local:
+                title,found=local;merge(found);canonical.append(('Lokal',pid,title));row.update(name=title,provider='Lokal',status='Dateien und lokale Pflichtabhängigkeiten gefunden',ok=True)
+            elif provider=='Modrinth' and not stop_network:
+                info=exact_project(catalog,pid)
+                if info:
+                    title=info.get('title') or pid;row.update(name=title,icon_url=info.get('icon_url'))
+                    try:
+                        found=catalog.plan(info['id'],'Modrinth');merge(found);canonical.append(('Modrinth',info['id'],title));row.update(provider='Modrinth',status='Download und Pflichtabhängigkeiten verfügbar',ok=True)
+                    except (CatalogHTTPError,ValueError) as err:
+                        if isinstance(err,CatalogHTTPError) and err.status!=404:raise
+                        github=github_file(info,mc,loader)
+                        if github:
+                            merge([github]);canonical.append(('GitHub',info['id'],title));row.update(provider='GitHub',status='Original-Release mit SHA-256; JAR-Abhängigkeiten bei Erstellung prüfen',ok=True)
+                        else:row['status']='Keine bestätigte Datei; externe Installation ausstehend'
+            if not row['ok']:missing.append(row['name'])
+        except (CatalogHTTPError,OSError,ValueError,TypeError) as e:
+            if isinstance(e,CatalogHTTPError) and e.status in (401,403,429):stop_network=True
+            row['status']='Noch offen: '+str(e);missing.append(row['name'])
+        rows.append(row)
+    if missing:raise prism.PlanCheckError('Noch zu beschaffen: '+', '.join(missing)+'. Gewünschte Mods bleiben ausgewählt. Im passenden Launcher-Profil installieren und Plan erneut prüfen.',rows)
+    # Preserve the existing published incompatibility check for Modrinth files.
+    seen={(f['provider'],f['project']):f['version'] for f in files.values()}
+    for f in files.values():
+        if f['provider']!='Modrinth':continue
+        v=catalog.mr('version/'+f['version'])
+        for d in v.get('dependencies',[]):
+            if d.get('dependency_type')!='incompatible':continue
+            other=seen.get(('Modrinth',d.get('project_id')))
+            if (other and (not d.get('version_id') or other==d['version_id'])) or (d.get('version_id') and d['version_id'] in [ver for (provider,_),ver in seen.items() if provider=='Modrinth']):
+                raise prism.PlanCheckError('Veröffentlichter Modkonflikt im Plan.',rows)
+    return prism.Plan(name.strip(),mc,loader,lv,tuple(canonical),tuple(files.values()))
+
+def manifest_pairs(path,mc,loader,lv):
+    """Read only the bounded manifest from a user-exported ZIP, never extract files."""
+    path=Path(path).absolute()
+    if any(prism.linked(p) for p in (path,*path.parents)) or not path.is_file():raise ValueError('Ungültiger Exportpfad.')
+    with zipfile.ZipFile(path) as z:
+        if z.namelist().count('manifest.json')!=1 or z.getinfo('manifest.json').file_size>2*1024*1024:raise ValueError('Ungültiges Manifest.')
+        obj=json.loads(z.read('manifest.json'))
+    target=obj.get('minecraft',{})
+    if target.get('version')!=mc or not any(isinstance(x,dict) and x.get('id')==loader+'-'+lv for x in target.get('modLoaders',[])):
+        raise ValueError('Export passt nicht zur Zielversion.')
+    result={}
+    for f in obj.get('files',[]):
+        pid,vid=f.get('projectID'),f.get('fileID')
+        if type(pid)!=int or type(vid)!=int or pid<=0 or vid<=0:raise ValueError('Ungültige Projekt-/Datei-ID.')
+        if pid in result and result[pid]!=vid:raise ValueError('Widersprüchliche Datei-IDs.')
+        result[pid]=vid
+    if len(result)>prism.MAX_PLAN_FILES:raise ValueError('Manifest zu groß.')
+    return result
+
+def write_manifest(path,name,mc,loader,lv,pairs):
+    if not prism.valid_name(name) or not prism.valid_token(mc) or loader not in prism.UIDS or not prism.valid_token(lv) or not pairs or len(pairs)>prism.MAX_PLAN_FILES:raise ValueError('Ungültiges Manifest.')
+    if any(type(p)!=int or type(v)!=int or p<=0 or v<=0 for p,v in pairs.items()):raise ValueError('Ungültige IDs.')
+    manifest={'minecraft':{'version':mc,'modLoaders':[{'id':loader+'-'+lv,'primary':True}]},'manifestType':'minecraftModpack','manifestVersion':1,'name':name,'version':'1.0','author':'','files':[{'projectID':p,'fileID':v,'required':True} for p,v in sorted(pairs.items())],'overrides':'overrides'}
+    with zipfile.ZipFile(path,'x',compression=zipfile.ZIP_DEFLATED) as z:
+        z.writestr('manifest.json',json.dumps(manifest));z.writestr('overrides/','')

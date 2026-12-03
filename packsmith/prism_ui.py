@@ -3,7 +3,7 @@ import copy,subprocess,json,base64,webbrowser
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk,filedialog,messagebox
-from . import prism,design,chat_format,curseforge
+from . import prism,design,chat_format,curseforge,sources
 from .chats import Chats
 from .chatgpt import CancelToken
 import time
@@ -52,7 +52,7 @@ class PrismStudio:
         r=self.row(self.prism_form);self.prism_controls=r;self.btn(r,'Mods suchen…',lambda:self.safe(self.prism_search)).pack(side='left');self.btn(r,'Version & Loader',self.prism_toggle_advanced,lock=False).pack(side='left',padx=4);self.btn(r,'Kompatibilität prüfen',self.prism_prepare,True).pack(side='right')
         ttk.Label(self.prism_form,textvariable=self.prism_state,style='Muted.TLabel',wraplength=620).pack(anchor='w')
         r=self.row(self.prism_form);self.prism_create_button=self.btn(r,'Bestätigen & erstellen',self.prism_create,True);self.prism_create_button.pack(side='right')
-        self.btn(r,'Prüfergebnis',self.prism_view_plan,lock=False).pack(side='left');self.btn(r,'Entwurf löschen',self.prism_reset_concept).pack(side='left',padx=4)
+        self.btn(r,'Manifest aus Export…',self.prism_manifest,lock=False).pack(side='left',padx=4);self.btn(r,'Prüfergebnis',self.prism_view_plan,lock=False).pack(side='left');self.btn(r,'Entwurf löschen',self.prism_reset_concept).pack(side='left',padx=4)
         self.prism_preview=tk.Text(self.prism_form,height=1) # retained for plan text, never packed
         self.prism_preview.configure(state='disabled')
         self.prism_composer_shell=design.RoundedPanel(self.prism_form,self,radius=26,padding=12);self.prism_composer_shell.pack(side='bottom',fill='x',pady=(4,0));composer=self.prism_composer_shell.body
@@ -228,8 +228,8 @@ class PrismStudio:
         self.prism_connection_text.set(self.prism_connection_text.get()+' | '+('CurseForge: '+self.clean(self.cf_error) if self.cf_error else f'CurseForge: {len(self.cf_rows)} Modpacks' if self.cf_connection.instances else 'CurseForge nicht verbunden'))
         rows=[]
         launcher_rows=[(i,'Prism') for i in self.prism_rows]+[(i,'CurseForge') for i in self.cf_rows]
-        listed={str(i.game.resolve()) for i,_ in launcher_rows}
-        local=[p for p in self.manual_instances if p not in listed]
+        listed={str(i.game.resolve()).casefold() if __import__('os').name=='nt' else str(i.game.resolve()) for i,_ in launcher_rows}
+        local=[p for p in self.manual_instances if (str(Path(p).resolve()).casefold() if __import__('os').name=='nt' else str(Path(p).resolve())) not in listed]
         all_rows=launcher_rows+[(p,'Lokal') for p in local]
         total=len(all_rows);self.prism_page=min(self.prism_page,max(0,(total-1)//20));self.prism_page_text.set(f'{total} Modpacks · Seite {self.prism_page+1}/{max(1,(total+19)//20)}')
         for instance,source in all_rows[self.prism_page*20:(self.prism_page+1)*20]:
@@ -384,20 +384,26 @@ class PrismStudio:
     def prism_prepare(self):
         if self.busy:return
         def f():
-            inputs=self.prism_inputs();name,projects,mc,loader,lv=inputs;parsed=prism.parse_projects(projects);key=self.cfkey.get().strip()
+            inputs=self.prism_inputs();name,projects,mc,loader,lv=inputs;parsed=prism.parse_projects(projects);cfg=copy.deepcopy(self.cfg);roots=tuple(self.prism_rows+self.cf_rows)
             self.prism_invalidate()
             def done(result):
                 if self.prism_inputs()!=inputs:return
                 plan,rows,error=result;self.prism_report=rows;self.prism_update_summary()
                 if error:
-                    self.prism_state.set('Plan nicht freigegeben · Prüfergebnis ansehen.');self.settext(self.prism_preview,self.clean(error));self.details_window('Planprüfung',self.clean(error));return
+                    self.prism_state.set('Mods noch offen · Ausgewählte Mods / Beschaffen öffnen.');self.settext(self.prism_preview,self.clean(error));self.details_window('Planprüfung',self.clean(error));return
                 self.prism_plan=plan;self.prism_approved_inputs=inputs
                 self.settext(self.prism_preview,prism.describe(plan))
                 self.prism_state.set('Plan geprüft · Minecraft '+plan.minecraft+' · '+plan.loader+' · '+str(len(plan.files))+' Dateien')
                 self.prism_create_button.state(['!disabled'])
             def work():
                 rows=[]
-                try:plan=prism.make_plan(name,parsed,mc,'' if loader=='Automatisch' else loader,lv,key,report=rows);error=None
+                try:
+                    current=list(roots)
+                    try:current.extend(curseforge.instances(curseforge.discover(cfg)))
+                    except (OSError,ValueError):pass
+                    try:current.extend(prism.instances(prism.discover(cfg)))
+                    except (OSError,ValueError):pass
+                    plan=sources.unified_plan(name,parsed,mc,'' if loader=='Automatisch' else loader,lv,instances=current,report=rows,progress=lambda s:self.events.put(('progress',None,s)));error=None
                 except (ValueError,RuntimeError) as e:plan=None;error=str(e)
                 return plan,rows,error
             self.task('Kompatible Versionen und Pflichtabhängigkeiten werden geprüft…',work,done)
@@ -425,6 +431,25 @@ class PrismStudio:
                     self.prism_clear_draft()
                     if not (self.ws and self.ws.pending):self.prism_edit(instance)
             self.task('Neue Instanz wird vorbereitet…',work,done)
+        self.safe(f)
+    def prism_manifest(self):
+        if self.busy:return
+        def f():
+            name,projects,mc,loader,lv=self.prism_inputs()
+            requested={int(pid) for s,pid in prism.parse_projects(projects) if s=='CurseForge'}
+            if not requested or not mc or loader not in prism.UIDS or not lv:raise ValueError('Für Manifest bekannte cf:Projekt-IDs, Minecraft-Version, Loader und Loader-Version eingeben.')
+            src=filedialog.askopenfilename(parent=self,title='Offiziellen CurseForge-Export wählen',filetypes=[('ZIP','*.zip')])
+            if not src:return
+            dst=filedialog.asksaveasfilename(parent=self,title='Manifest-ZIP speichern (neue Datei)',defaultextension='.zip',filetypes=[('ZIP','*.zip')])
+            if not dst:return
+            def work():
+                pairs=sources.manifest_pairs(src,mc,loader,lv)
+                if not requested.issubset(pairs):raise ValueError('Nicht alle benötigten Datei-IDs im Export enthalten.')
+                sources.write_manifest(dst,name,mc,loader,lv,{pid:pairs[pid] for pid in requested})
+            def done(_):
+                self.status.set('Manifest erstellt · im offiziellen Client importieren.')
+                messagebox.showinfo('Manifest','ZIP erstellt. Importiere sie in CurseForge als neues Profil; danach Packsmith aktualisieren und Plan erneut prüfen. Abhängigkeiten und Client-Verhalten separat prüfen.',parent=self)
+            self.task('Manifest wird geprüft und erstellt…',work,done)
         self.safe(f)
     def prism_concept(self):
         if self.busy:return
@@ -477,13 +502,13 @@ class PrismStudio:
                     def replace(t=token):
                         if self.busy:return
                         d.destroy();self.safe(lambda:self.prism_search(t.removeprefix('cf:'),replace=t))
-                    actions.append(design.CardAction('Ersetzen…',replace))
+                    actions.append(design.CardAction('Beschaffen…',lambda t=token:self.safe(lambda:self.cf_find_mod(initial=t.removeprefix('cf:'))),True));actions.append(design.CardAction('Ersetzen…',replace))
                 rows.append(design.CardRow(token,str(meta.get('name',token)),(source+' · '+prefix+meta.get('status','Noch nicht geprüft'),),actions,self.cached_picture(meta),'◆'))
             cards.set_rows(rows,'Noch keine Mods ausgewählt.')
             if not load or self.busy:return
             pending=[(t,dict(by_token.get(t,{}))) for t in visible if t not in attempted]
             if not pending:return
-            attempted.update(t for t,_ in pending);key=self.cfkey.get().strip()
+            attempted.update(t for t,_ in pending);key=''
             def work():
                 result=[]
                 for t,meta in pending:
@@ -513,6 +538,10 @@ class PrismStudio:
             if self.busy:return
             d.destroy();self.safe(self.prism_search)
         self.btn(footer,'Weitere Mods suchen…',search,lock=False).pack(side='left',padx=8)
+        def recheck():
+            if self.busy:return
+            d.destroy();self.prism_prepare()
+        self.btn(footer,'Quellen erneut prüfen',recheck,True,lock=False).pack(side='left',padx=4)
         d.grab_set();draw()
     def prism_search(self,initial='',replace=None):
         if self.busy:return
@@ -520,7 +549,7 @@ class PrismStudio:
         query=simpledialog.askstring('Modsuche','Modname oder Stichwort (Modrinth und verfügbares CurseForge):',parent=self,initialvalue=initial)
         if not query:return
         if self.clean(query)!=query:raise ValueError('Suchbegriff enthält möglicherweise Zugangsdaten.')
-        _,_,mc,loader,_=self.prism_inputs();key=self.cfkey.get().strip()
+        _,_,mc,loader,_=self.prism_inputs();key=''
         def work():
             rows,warnings=prism.catalog_search(query[:200],mc,'' if loader=='Automatisch' else loader,key)
             for row in rows:

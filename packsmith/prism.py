@@ -353,7 +353,7 @@ def create(connection,plan,progress=lambda s:None):
     target=root/('packsmith-'+slug+'-'+uuid.uuid4().hex[:12])
     with tempfile.TemporaryDirectory(prefix='.packsmith-',dir=root) as tmp:
         stage=Path(tmp);game=stage/'minecraft';mods=game/'mods';mods.mkdir(parents=True)
-        ids=set();names=set();total=0
+        ids=set();names=set();total=0;local_requires=set();external_requires=set()
         for n,f in enumerate(plan.files,1):
             rel=f['path']
             if not isinstance(rel,str) or not rel.startswith('mods/') or rel.count('/')!=1 or rel.casefold() in names:raise ValueError('Unsicherer oder doppelter Dateiname.')
@@ -361,10 +361,18 @@ def create(connection,plan,progress=lambda s:None):
             if not filename or len(filename)>240 or filename.startswith('.') or not filename.lower().endswith('.jar') or re.search(r'[\\:<>"|?*\x00-\x1f]',filename):raise ValueError('Unsicherer Dateiname.')
             if filename.split('.')[0].lower() in RESERVED:raise ValueError('Reservierter Dateiname.')
             names.add(rel.casefold())
-            hashes={k:v for k,v in f['hashes'].items() if k in ('sha512','sha1','md5')}
-            if not hashes or not f['url'].startswith('https://'):raise ValueError('Download ohne sichere URL/Prüfsumme.')
+            hashes={k:v for k,v in f['hashes'].items() if k in ('sha512','sha256','sha1','md5')}
+            if not hashes:raise ValueError('Datei ohne Prüfsumme.')
             progress(f'Mod {n}/{len(plan.files)}: {filename}')
-            blob=request(f['url'],limit=160*1024*1024,timeout=120);total+=len(blob)
+            if f.get('local_path'):
+                source=Path(f['local_path'])
+                if f['provider']!='Lokal' or not source.is_absolute() or source.parent.name!='mods' or any(linked(a) for a in (source,*source.parents)) or not source.is_file():raise ValueError('Lokale Quelldatei nicht mehr sicher verfügbar.')
+                with source.open('rb') as stream:blob=stream.read(160*1024*1024+1)
+                if len(blob)>160*1024*1024:raise ValueError('Lokale Datei zu groß.')
+            else:
+                if not f.get('url','').startswith('https://'):raise ValueError('Download ohne sichere URL.')
+                blob=request(f['url'],limit=160*1024*1024,timeout=120)
+            total+=len(blob)
             if total>1024*1024*1024:raise ValueError('Gesamtplan überschreitet 1 GiB.')
             if any(hashlib.new(k,blob).hexdigest().lower()!=str(v).lower() for k,v in hashes.items()):raise ValueError('Falsche Prüfsumme: '+filename)
             p=mods/filename
@@ -375,6 +383,13 @@ def create(connection,plan,progress=lambda s:None):
             if info['loader'] not in ('?',plan.loader) and not (plan.loader=='quilt' and info['loader']=='fabric') and not (plan.loader=='neoforge' and info['loader']=='forge'):raise ValueError('JAR-Loader stimmt nicht mit dem Plan überein: '+filename)
             if ids&current:raise ValueError('Doppelte Mod-ID im Plan.')
             ids|=current
+            if f['provider'] in ('Lokal','GitHub'):
+                local_requires.update(info.get('requires',[]))
+                if f['provider']=='GitHub' and not current:raise ValueError('Entwicklerdatei ohne Mod-ID: '+filename)
+                if f.get('expected_ids') and not set(f['expected_ids']).issubset(current):raise ValueError('Mod-Identität hat sich geändert: '+filename)
+        builtins={'minecraft','java','forge','neoforge','fabricloader','fabric-loader','quilt_loader','quilt-loader'}
+        missing=local_requires-ids-builtins
+        if missing:raise ValueError('Pflichtabhängigkeiten lokal/Entwicklerdatei nicht aufgelöst: '+', '.join(sorted(missing)))
         components=[{'uid':'net.minecraft','version':plan.minecraft,'important':True}]
         if plan.loader!='vanilla':components.append({'uid':UIDS[plan.loader],'version':plan.loader_version})
         (stage/'mmc-pack.json').write_text(json.dumps({'formatVersion':1,'components':components},indent=2),encoding='utf-8')
