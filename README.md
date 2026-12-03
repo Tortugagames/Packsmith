@@ -4,7 +4,7 @@ Eine lokale, deutschsprachige Desktop-Anwendung zur Verwaltung und KI-gestützte
 
 ## Aktueller Projektstand und Entwicklung
 
-**Stabile Version: 1.8.4 (Stand 2026-12-03).** Die folgenden Dokumente sind der aktuelle Einstieg; ältere README-Abschnitte enthalten historische UI- und Update-Beschreibungen, die durch spätere Versionen ersetzt wurden.
+**Stabile Version: 1.8.5 (Stand 2026-12-03).** Die folgenden Dokumente sind der aktuelle Einstieg; ältere README-Abschnitte enthalten historische UI- und Update-Beschreibungen, die durch spätere Versionen ersetzt wurden.
 
 - [AGENTS.md](AGENTS.md) – Entwicklungsvorgaben und verbindliches Release-Gate
 - [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) – Architektur, Bedienung und Datengrenzen
@@ -257,5 +257,7 @@ Verifikation: [CI](https://github.com/Tortugagames/Packsmith/actions/runs/471992
 
 1.8.4: Windows 124 bestanden/2 übersprungen; Linux 123 bestanden/3 übersprungen (je 126 Tests). Neuer Scroll-Regressionstest auf beiden Plattformen erfolgreich; Publish erfolgreich, alle vier ZIP-/SHA-256-/Recovery-Assets hochgeladen. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47210603856) · [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.4). Reale visuelle Abnahme am Nutzer-PC bleibt offen.
 
-## 1.8.5 – Render stability (implementiert, CI/Publish offen)
+## 1.8.5 – Render stability (veröffentlicht)
 - Kartenrenderer ohne verschobene Kindfenster; Mausrad, Scrollleiste, Tastatur (Pfeile, Enter, Bild auf/ab, Pos1/Ende), Rechtsklick/Kopieren. Große Panels nativ ohne überlagerte Hintergrundfläche. Modpackdaten, Chats, Recovery und Kontingent-Schutz unverändert. Reale Windows-Darstellung noch zu bestätigen.
+
+1.8.5: Windows 124 bestanden/2 übersprungen (37,943 s), Linux 123 bestanden/3 übersprungen (12,251 s), je 126 Tests. Neuer 600-Karten-GUI-Test auf beiden Plattformen erfolgreich: weniger als 12 sichtbare Karten und weniger als 100 Zeichenobjekte im Testfenster, keine eingebetteten Fenster, Scrollbar/Mausrad, Resize, Themes, Aktions- und Kopiertests. Publish erfolgreich, alle vier ZIP-/SHA-256-/Recovery-Assets hochgeladen. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47213777917) · [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.5). Keine Aussage zur tatsächlichen Windows-Bildschirmdarstellung oder FPS am Nutzer-PC; visuelle Praxisabnahme offen.

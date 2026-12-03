@@ -1,6 +1,6 @@
 # Packsmith – Projektkontext und Architektur
 
-Stand: 2026-12-03. Zuletzt verifizierter veröffentlichter Stand: Packsmith 1.8.4, Recovery 1.0.0. Repository: Tortugagames/Packsmith. Release-Stand bei jedem neuen Auftrag erneut prüfen. Diese Dokumentation ist ein technischer Einstieg, kein Ersatz für den Quellcode.
+Stand: 2026-12-03. Zuletzt verifizierter veröffentlichter Stand: Packsmith 1.8.5, Recovery 1.0.0. Repository: Tortugagames/Packsmith. Release-Stand bei jedem neuen Auftrag erneut prüfen. Diese Dokumentation ist ein technischer Einstieg, kein Ersatz für den Quellcode.
 
 ## Ziel
 Eine lokale deutschsprachige Minecraft-Modpack-Studio-Anwendung für Windows, mit einfacher KI-gestützter Modverwaltung, Fehleranalyse, Rezept-/Config-/Quest-Erstellung, kontrollierten Änderungen und Backups. Das Projekt ist unabhängig von Modbot.gg. Keine zusätzlichen KI-Kosten über das vorhandene ChatGPT-Plankontingent hinaus; keine unnötigen Abhängigkeiten. Die UI soll modern, weich, ruhig und performant sein.
@@ -90,5 +90,7 @@ CI 1.8.3: erster Kandidat enthielt einen fehlerhaft konfigurierten Session-Mock,
 
 1.8.4: Windows 124 bestanden/2 übersprungen; Linux 123 bestanden/3 übersprungen (je 126 Tests). Neuer Scroll-Regressionstest auf beiden Plattformen erfolgreich; Publish erfolgreich, alle vier ZIP-/SHA-256-/Recovery-Assets hochgeladen. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47210603856) · [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.4). Reale visuelle Abnahme am Nutzer-PC bleibt offen.
 
-## 1.8.5 – Render stability (implementiert, CI/Publish offen)
+## 1.8.5 – Render stability (veröffentlicht)
 - CardViewport: einzelne Tk-Canvas-Zeichenfläche mit logischen Scrollkoordinaten, Datenzeilen und Aktionsobjekten, keine eingebetteten Kindfenster. Nur sichtbare Karten gezeichnet; Ereignisse nach Idle gebündelt. Bilder aus bestehendem Cache; Maus-/Tastaturaktionen, Kopieren per Ctrl+C/Kontextmenü, Busy-/Disabled-Guards. Große Panels normale native ttk-Flächen ohne Canvas-Overlay; kleine Buttons behalten Theme-Stile. Kein GPU-/Qt-Wechsel oder neue Abhängigkeit.
+
+1.8.5: Windows 124 bestanden/2 übersprungen (37,943 s), Linux 123 bestanden/3 übersprungen (12,251 s), je 126 Tests. Neuer 600-Karten-GUI-Test auf beiden Plattformen erfolgreich: weniger als 12 sichtbare Karten und weniger als 100 Zeichenobjekte im Testfenster, keine eingebetteten Fenster, Scrollbar/Mausrad, Resize, Themes, Aktions- und Kopiertests. Publish erfolgreich, alle vier ZIP-/SHA-256-/Recovery-Assets hochgeladen. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47213777917) · [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.5). Keine Aussage zur tatsächlichen Windows-Bildschirmdarstellung oder FPS am Nutzer-PC; visuelle Praxisabnahme offen.

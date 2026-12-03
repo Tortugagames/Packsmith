@@ -80,5 +80,7 @@ Update-Sperre, Import-Selbsttest und Rollback; historischer Stand mit separater 
 
 1.8.4: Windows 124 bestanden/2 übersprungen; Linux 123 bestanden/3 übersprungen (je 126 Tests). Neuer Scroll-Regressionstest auf beiden Plattformen erfolgreich; Publish erfolgreich, alle vier ZIP-/SHA-256-/Recovery-Assets hochgeladen. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47210603856) · [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.4). Reale visuelle Abnahme am Nutzer-PC bleibt offen.
 
-## 1.8.5 – Render stability (implementiert, CI/Publish offen)
+## 1.8.5 – Render stability (veröffentlicht)
 - Kartenansichten auf viewport-begrenzten Renderer ohne bewegte Kindfenster umgestellt; große Panel-Hintergründe nativ. GUI-Regression mit 600 Karten, Sichtbarkeits-/Item-Grenzen, Scrollbar, Rad, Aktionen, Kopieren, Fenstergrößen, Themes und Kompatibilitätsmodus. Keine behauptete FPS-Verbesserung ohne reale Messung.
+
+1.8.5: Windows 124 bestanden/2 übersprungen (37,943 s), Linux 123 bestanden/3 übersprungen (12,251 s), je 126 Tests. Neuer 600-Karten-GUI-Test auf beiden Plattformen erfolgreich: weniger als 12 sichtbare Karten und weniger als 100 Zeichenobjekte im Testfenster, keine eingebetteten Fenster, Scrollbar/Mausrad, Resize, Themes, Aktions- und Kopiertests. Publish erfolgreich, alle vier ZIP-/SHA-256-/Recovery-Assets hochgeladen. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47213777917) · [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.5). Keine Aussage zur tatsächlichen Windows-Bildschirmdarstellung oder FPS am Nutzer-PC; visuelle Praxisabnahme offen.

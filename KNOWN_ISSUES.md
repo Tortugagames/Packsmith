@@ -1,6 +1,6 @@
 # Packsmith – bekannte Fehler und Einschränkungen
 
-Stand 2026-12-03, Version 1.8.4 veröffentlicht. Historische Fehler sind nicht automatisch aktuelle Fehler.
+Stand 2026-12-03, Version 1.8.5 veröffentlicht. Historische Fehler sind nicht automatisch aktuelle Fehler.
 
 | Betroffene Version | Symptom | Status / Vorgehen |
 | --- | --- | --- |
@@ -78,5 +78,7 @@ Betroffen: 1.8.4 (Quellcode-Review; keine Live-Anfragen mit einem Schlüssel). V
 - Bereits vorhanden: optionaler Schlüssel, Windows Credential Manager bzw. Sitzungs-/Umgebungsvariable, HTTPS und Schutz vor hostübergreifenden authentifizierten Redirects, keine Errechnung blockierter Download-URLs, Abbruch bei fehlender URL, Hashprüfung. Dennoch explizite allowModDistribution-Prüfung, Quellen-/Autorenanzeige, kontrollierte Limits und 401/403/429-Abbruch als Vorschläge prüfen; unnötige Downloads vor Nutzerbestätigung vermeiden. Keine Mod-Reuploads oder Umgehung von Autorenentscheidungen.
 - [Project Distribution Toggle](https://support.curseforge.com/en/support/solutions/articles/9000207877): Autorenfreigabe und Einnahmen beachten. Genehmigung, Quoten, eventuelle Kosten und weitere individuelle Vertragsbedingungen unbekannt; keine pauschale Compliance-Zusage. Datenschutzinformationen und externe Datenflüsse vor öffentlicher produktiver Nutzung separat prüfen. Keine Implementierung, keine neuen Tests und kein Software-Release aufgrund dieser Dokumentationsprüfung.
 
-## 1.8.5 – Render stability (implementiert, CI/Publish offen)
+## 1.8.5 – Render stability (veröffentlicht)
 - 1.8.4 vom Nutzer als schlechter bestätigt. Video (29 s, private Aufnahme nicht im Repository): beim Scrollen überlagerte Texte/Karten und horizontale Streifen; beim Maximieren schwarze Flächen und Fragmente. 1.8.4-Autotests erfassten Geometrie, nicht Windows-Pixelartefakte. Bewegte native Kindfenster und überlagerte Panel-Hintergründe plausible Ursache, nicht als gesicherte Treiber-/Tk-Ursache behaupten. 1.8.5 ersetzt diese Renderwege; reale visuelle Abnahme offen.
+
+1.8.5: Windows 124 bestanden/2 übersprungen (37,943 s), Linux 123 bestanden/3 übersprungen (12,251 s), je 126 Tests. Neuer 600-Karten-GUI-Test auf beiden Plattformen erfolgreich: weniger als 12 sichtbare Karten und weniger als 100 Zeichenobjekte im Testfenster, keine eingebetteten Fenster, Scrollbar/Mausrad, Resize, Themes, Aktions- und Kopiertests. Publish erfolgreich, alle vier ZIP-/SHA-256-/Recovery-Assets hochgeladen. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47213777917) · [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.5). Keine Aussage zur tatsächlichen Windows-Bildschirmdarstellung oder FPS am Nutzer-PC; visuelle Praxisabnahme offen.
