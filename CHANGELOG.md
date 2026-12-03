@@ -1,6 +1,6 @@
 # Packsmith – Versionshistorie
 
-Stand 2026-12-03. Zusammenfassung der 16 tatsächlich veröffentlichten stabilen GitHub-Releases; ältere Details nach Bedarf im jeweiligen Tag prüfen. Keine erfundenen Release-Einträge für nicht vorliegende Versionen. [Alle Releases](https://github.com/Tortugagames/Packsmith/releases).
+Stand 2026-12-03. Zusammenfassung der tatsächlich veröffentlichten stabilen GitHub-Releases; ältere Details nach Bedarf im jeweiligen Tag prüfen. Keine erfundenen Release-Einträge für nicht vorliegende Versionen. [Alle Releases](https://github.com/Tortugagames/Packsmith/releases).
 
 ## [1.8.2](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.2) – Workspace & Usability
 - Studio-/Projekt-Navigation und eigener Erstellen-Tab, keine obere Pfadauswahl; manuelle Modpacks weiterhin erreichbar.
@@ -75,5 +75,7 @@ Update-Sperre, Import-Selbsttest und Rollback; historischer Stand mit separater 
 
 1.8.3: Windows 123 bestanden/2 übersprungen; Linux 122 bestanden/3 übersprungen (je 125 Tests); Publish erfolgreich, vier Assets bestätigt. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47208086013) · [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.3).
 
-## 1.8.4 – Scroll & Card stability (implementiert, CI/Publish noch offen)
-- Gemeinsamer Karten-Viewport mit nativer Clipping-Geometrie, Mausrad über untergeordneten Widgets und synchronisierter Scrollleiste; native gerundete Kartenfläche ohne Canvas pro Karte. GUI-Regression für Mausrad, Thumb-Kommandos, Resize, Theme-Wechsel, leere und neu befüllte Kartenliste. Stabile Version bis Verifikation 1.8.3.
+## 1.8.4 – Scroll & Card stability (veröffentlicht)
+- Gemeinsamer Karten-Viewport mit nativer Clipping-Geometrie, Mausrad über untergeordneten Widgets und synchronisierter Scrollleiste; native gerundete Kartenfläche ohne Canvas pro Karte. GUI-Regression für Mausrad, Thumb-Kommandos, Resize, Theme-Wechsel, leere und neu befüllte Kartenliste. Stabile Version 1.8.4.
+
+1.8.4: Windows 124 bestanden/2 übersprungen; Linux 123 bestanden/3 übersprungen (je 126 Tests). Neuer Scroll-Regressionstest auf beiden Plattformen erfolgreich; Publish erfolgreich, alle vier ZIP-/SHA-256-/Recovery-Assets hochgeladen. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47210603856) · [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.4). Reale visuelle Abnahme am Nutzer-PC bleibt offen.

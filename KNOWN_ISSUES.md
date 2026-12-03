@@ -1,6 +1,6 @@
 # Packsmith – bekannte Fehler und Einschränkungen
 
-Stand 2026-12-03, Version 1.8.2 veröffentlicht. Historische Fehler sind nicht automatisch aktuelle Fehler.
+Stand 2026-12-03, Version 1.8.4 veröffentlicht. Historische Fehler sind nicht automatisch aktuelle Fehler.
 
 | Betroffene Version | Symptom | Status / Vorgehen |
 | --- | --- | --- |
@@ -59,9 +59,11 @@ Verifikation: [CI](https://github.com/Tortugagames/Packsmith/actions/runs/471992
 
 1.8.3: Windows 123 bestanden/2 übersprungen; Linux 122 bestanden/3 übersprungen (je 125 Tests); Publish erfolgreich, vier Assets bestätigt. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47208086013) · [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.3).
 
-## 1.8.4 – Scroll & Card stability (implementiert, CI/Publish noch offen)
-- Nutzer meldet fehlendes/ungleichmäßiges Mausrad-Scrolling und verzerrte Karten beim Ziehen der vertikalen Scrollleiste. Bestätigter Codebefund: Wheel-Bindings nur auf ausgewählten Widgets; Canvas-Window mit weiteren Canvas-Hintergründen und unmittelbare Geometrieupdates. Letztere sind plausible, nicht am Nutzer-PC nachgewiesene Ursache der Renderingartefakte. Native Viewport-/Frame-Lösung implementiert; automatisierte GUI-Tests, visuelle Windows-Abnahme auf Nutzer-PC noch offen.
+## 1.8.4 – Scroll & Card stability (veröffentlicht)
+- Nutzer meldet fehlendes/ungleichmäßiges Mausrad-Scrolling und verzerrte Karten beim Ziehen der vertikalen Scrollleiste. Bestätigter Codebefund: Wheel-Bindings nur auf ausgewählten Widgets; Canvas-Window mit weiteren Canvas-Hintergründen und unmittelbare Geometrieupdates. Letztere sind plausible, nicht am Nutzer-PC nachgewiesene Ursache der Renderingartefakte. Native Viewport-/Frame-Lösung implementiert; automatisierte GUI-Tests bestanden; visuelle Windows-Abnahme auf Nutzer-PC noch offen.
 
-- Isolierter Tk/Xvfb-Nachtest während der Entwicklung: bei neu gefüllter Liste konnte ein vor Abschluss der verschachtelten Geometrieberechnung gesetzter Scrollwunsch verloren gehen. Korrigiert durch Beibehalten der gewünschten relativen Position über Geometrieupdates hinweg; Mausrad verwendet Pixelposition. Isolierter Nachtest erfolgreich; vollständige CI erneut erforderlich.
+- Isolierter Tk/Xvfb-Nachtest während der Entwicklung: bei neu gefüllter Liste konnte ein vor Abschluss der verschachtelten Geometrieberechnung gesetzter Scrollwunsch verloren gehen. Korrigiert durch Beibehalten der gewünschten relativen Position über Geometrieupdates hinweg; Mausrad verwendet Pixelposition. Isolierter Nachtest und anschließende vollständige CI erfolgreich.
 
-- Erster vollständiger 1.8.4-CI-Lauf auf beiden Plattformen fehlgeschlagen: neben der bereits lokal gefundenen Layout-Regressionsassertion drei Fehler beim GUI-Abbau (`can't delete Tcl command`). Ursache: App.destroy storniert alle geplanten callbacks über root, Viewport hatte seine Idle-Callbacks aber am Child registriert. Planung und Stornierung nun auf demselben Root-Owner; Viewport räumt beim Destroy explizit auf. Bestehende Tests unverändert, erneute vollständige CI erforderlich. [Fehllauf](https://github.com/Tortugagames/Packsmith/actions/runs/47210069245).
+- Erster vollständiger 1.8.4-CI-Lauf auf beiden Plattformen fehlgeschlagen: neben der bereits lokal gefundenen Layout-Regressionsassertion drei Fehler beim GUI-Abbau (`can't delete Tcl command`). Ursache: App.destroy storniert alle geplanten callbacks über root, Viewport hatte seine Idle-Callbacks aber am Child registriert. Planung und Stornierung nun auf demselben Root-Owner; Viewport räumt beim Destroy explizit auf. Bestehende Tests unverändert, erneute vollständige CI erfolgreich. [Fehllauf](https://github.com/Tortugagames/Packsmith/actions/runs/47210069245).
+
+1.8.4: Windows 124 bestanden/2 übersprungen; Linux 123 bestanden/3 übersprungen (je 126 Tests). Neuer Scroll-Regressionstest auf beiden Plattformen erfolgreich; Publish erfolgreich, alle vier ZIP-/SHA-256-/Recovery-Assets hochgeladen. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47210603856) · [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.4). Reale visuelle Abnahme am Nutzer-PC bleibt offen.

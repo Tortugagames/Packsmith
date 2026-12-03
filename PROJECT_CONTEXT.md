@@ -1,6 +1,6 @@
 # Packsmith – Projektkontext und Architektur
 
-Stand: 2026-12-03. Zuletzt verifizierter veröffentlichter Stand: Packsmith 1.8.3, Recovery 1.0.0. Repository: Tortugagames/Packsmith. Release-Stand bei jedem neuen Auftrag erneut prüfen. Diese Dokumentation ist ein technischer Einstieg, kein Ersatz für den Quellcode.
+Stand: 2026-12-03. Zuletzt verifizierter veröffentlichter Stand: Packsmith 1.8.4, Recovery 1.0.0. Repository: Tortugagames/Packsmith. Release-Stand bei jedem neuen Auftrag erneut prüfen. Diese Dokumentation ist ein technischer Einstieg, kein Ersatz für den Quellcode.
 
 ## Ziel
 Eine lokale deutschsprachige Minecraft-Modpack-Studio-Anwendung für Windows, mit einfacher KI-gestützter Modverwaltung, Fehleranalyse, Rezept-/Config-/Quest-Erstellung, kontrollierten Änderungen und Backups. Das Projekt ist unabhängig von Modbot.gg. Keine zusätzlichen KI-Kosten über das vorhandene ChatGPT-Plankontingent hinaus; keine unnötigen Abhängigkeiten. Die UI soll modern, weich, ruhig und performant sein.
@@ -85,5 +85,7 @@ CI 1.8.3: erster Kandidat enthielt einen fehlerhaft konfigurierten Session-Mock,
 
 1.8.3: Windows 123 bestanden/2 übersprungen; Linux 122 bestanden/3 übersprungen (je 125 Tests); Publish erfolgreich, vier Assets bestätigt. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47208086013) · [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.3).
 
-## 1.8.4 – Scroll & Card stability (implementiert, CI/Publish noch offen)
+## 1.8.4 – Scroll & Card stability (veröffentlicht)
 - Gemeinsamer nativer CardViewport (ttk.Frame mit geclipptem, verschobenem Kind-Frame) ersetzt Canvas-Window-Embedding. Thematisches Nine-Slice-Frame statt Canvas-Hintergründen pro Karte. Ein lokaler Wheel-Router pro Hauptfenster/Dialog; Layout-Updates nach Idle gebündelt, Scrollposition begrenzt, Scrollbar synchron. Chat bleibt unverändert. Kein zusätzlicher Worker oder Timer beim Scrollen.
+
+1.8.4: Windows 124 bestanden/2 übersprungen; Linux 123 bestanden/3 übersprungen (je 126 Tests). Neuer Scroll-Regressionstest auf beiden Plattformen erfolgreich; Publish erfolgreich, alle vier ZIP-/SHA-256-/Recovery-Assets hochgeladen. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47210603856) · [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.4). Reale visuelle Abnahme am Nutzer-PC bleibt offen.
