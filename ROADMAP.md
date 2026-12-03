@@ -7,6 +7,8 @@ Stand 2026-12-03. Keine Termine oder Versionsnummern als verbindliche Zusage ver
 - 1.7.3/1.7.4: Chat Studio und Soft Studio mit sichtbaren Rundungen und Kompatibilitätsmodus.
 - 1.7.5: Performance-Optimierungen, Cache, inkrementelle UI und Minecraft-Grasblock-Ladeanimation. CI und Veröffentlichung bestätigt; praktische 1.7.5-Bestätigung noch offen.
 
+- 1.8.0: Prism Studio veröffentlicht, Windows-/Linux-Tests und Publish bestätigt.
+
 ## Prism Launcher (1.8.0 veröffentlicht; reale Prism-/Minecraft-Tests offen)
 Freigabe erteilt: neue Übersicht mit Erkennung, Auswahl, Erstellen, Starten und Test-Logs. Umsetzung enthält Planprüfung (Modrinth, optional CurseForge), KI-Konzept über bestehenden Plan, eindeutige neue Ordner und lokale Logdiagnose. Offizielle CLI und Metadaten geprüft. Reale Prism-/Minecraft-Tests bleiben offen; elf neue Regressionstests mit isolierter Instanz, realer Tkinter-GUI und simuliertem Launcher/Netzwerk bestanden auf Windows und Linux. Kein automatischer Launcher-/Java-/Minecraft-Download durch Packsmith und keine Kontenübernahme.
 
@@ -18,7 +20,7 @@ Freigabe erteilt: neue Übersicht mit Erkennung, Auswahl, Erstellen, Starten und
 - Bei Bedarf gezielte Zugänglichkeits- und Designkorrekturen; keine Neuschreibung der stabilen UI ohne klaren Nutzen.
 
 ## Vorschlag für die nächsten Entwicklungsphasen (noch nicht freigegeben)
-- Vor dem nächsten großen Feature: 1.7.5 auf dem Nutzer-PC bestätigen; bei konkreten Regressionen gezielter 1.7.x-Hotfix. Kein Pflicht-Release ohne Änderungsbedarf.
+- Vor dem nächsten großen Feature: 1.8.0 auf dem Nutzer-PC mit einer neuen Testinstanz bestätigen; bei konkreten Regressionen gezielter 1.8.x-Hotfix. Kein Pflicht-Release ohne Änderungsbedarf.
 - Prism Studio: siehe freigegebene Phase oben. Weitere Launcher-Funktionen nur nach Bedarf, insbesondere echte Starttests und zusätzliche Metadaten-/Kompatibilitätsfälle.
 - Mod Health / Test Studio: lokale Diagnose ohne KI-Anmeldung sichtbar machen (fehlende Pflichtabhängigkeiten, doppelte IDs, Loader-Hinweise, Logs); bestätigte Befunde von Heuristiken trennen. Testläufe und zugehörige neue Logs vergleichen; keine automatische Behauptung, Minecraft habe erfolgreich das Hauptmenü erreicht. Optionale KI-Erklärung und reversible Testgruppen nach Bestätigung.
 - Lokales, editierbares Modpack-Projektgedächtnis je Instanz: Ziele, Regeln, Entscheidungen und offene Aufgaben, getrennt vom Chatverlauf. Derzeit werden nur bis zu sechs abgeschlossene Dialogpaare als Modellkontext genutzt. Neue Gedächtnisinhalte transparent anzeigen, Vorschläge bestätigen lassen, begrenzten Kontext gezielt auswählen, widerrufbar halten; keine zusätzlichen KI-Aufrufe ohne Auftrag. Keine Übertragung ohne entsprechende Freigabe.

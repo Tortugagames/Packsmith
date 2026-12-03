@@ -28,6 +28,8 @@ Sechs Hauptbereiche: Modpacks (Prism Studio), Assistent, Mods, Änderungen, Verl
 | packsmith/artwork.py | Lokale PNG-Extraktion und Cache |
 | packsmith/attachments.py | Begrenzte Text-/Bildanhänge, experimenteller Windows-Drop |
 | packsmith/knowledge.py | Modpack-Referenzen, Dokumentation, Issue-Suche und Community-Suchlinks |
+| packsmith/prism.py | Prism-Erkennung, Versions-/Installationsplan, sichere Instanzerstellung, CLI und Test-Logs |
+| packsmith/prism_ui.py | Prism Studio: Modpacks-Übersicht und Erstellungsablauf |
 | packsmith/credentials.py | Lokale sichere Schlüsselablage für unterstützte Quellen |
 | packsmith/desktop.py | Windows-Startmenü und Icon |
 | packsmith/updater.py | Release-Prüfung und Update-Handoff |

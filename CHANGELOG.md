@@ -1,6 +1,11 @@
 # Packsmith – Versionshistorie
 
-Stand 2026-12-03. Zusammenfassung der 13 tatsächlich veröffentlichten stabilen GitHub-Releases; ältere Details nach Bedarf im jeweiligen Tag prüfen. Keine erfundenen Release-Einträge für nicht vorliegende Versionen. [Alle Releases](https://github.com/Tortugagames/Packsmith/releases).
+Stand 2026-12-03. Zusammenfassung der 14 tatsächlich veröffentlichten stabilen GitHub-Releases; ältere Details nach Bedarf im jeweiligen Tag prüfen. Keine erfundenen Release-Einträge für nicht vorliegende Versionen. [Alle Releases](https://github.com/Tortugagames/Packsmith/releases).
+
+## [1.8.0](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.0) – Prism Studio
+- Prism-Instanzübersicht und konfigurierbare Launcher-Verbindung, neue Instanzen aus bestätigtem Plan, optionaler KI-Konzeptentwurf, Modrinth-Suche, gemeinsame Versionen/Loader und Pflichtabhängigkeiten.
+- Prüfsummen, sichere Dateinamen, isolierte neue Instanzen; kontrollierter Start und Auswertung neuer Test-Logs.
+- Elf neue Regressionstests für Dateisicherheit, Versionswahl, Plan-Konflikte, CLI, GUI und Planbestätigung. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47183982113): Windows 112 bestanden/1 übersprungen, Linux 110 bestanden/3 übersprungen (je 113 Tests); Publish erfolgreich, ZIP/SHA-256 und Recovery/SHA-256 verifiziert hochgeladen. Netzwerk und Launcher simuliert; tatsächliche Prism-/Minecraft-Ausführung und Nutzerkonto noch nicht praktisch geprüft.
 
 ## [1.7.5](https://github.com/Tortugagames/Packsmith/releases/tag/v1.7.5) – Performance
 - Persistenter stat-basierter Mod-Metadaten-Cache; neue, geänderte und umbenannte Dateien erkennen, manuelle Neuanalyse möglich.
@@ -52,9 +57,3 @@ Ivory/Sand/Sage-Design, damals Forest-Alternative, Windows-Startmenü und verbes
 
 ## [1.2.0](https://github.com/Tortugagames/Packsmith/releases/tag/v1.2.0) – Foundation
 Update-Sperre, Import-Selbsttest und Rollback; historischer Stand mit separater KI-API, lokaler Schlüssel-/Budgetverwaltung. Ältere Details im Release-Quellcode. Recovery startet Versionen vor 1.4.0 nicht.
-
-## [1.8.0](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.0) – Prism Studio
-- Prism-Instanzübersicht und konfigurierbare Launcher-Verbindung, neue Instanzen aus bestätigtem Plan, optionaler KI-Konzeptentwurf, Modrinth-Suche, gemeinsame Versionen/Loader und Pflichtabhängigkeiten.
-- Prüfsummen, sichere Dateinamen, isolierte neue Instanzen; kontrollierter Start und Auswertung neuer Test-Logs.
-- Elf neue Regressionstests für Dateisicherheit, Versionswahl, Plan-Konflikte, CLI, GUI und Planbestätigung. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47183982113): Windows 112 bestanden/1 übersprungen, Linux 110 bestanden/3 übersprungen (je 113 Tests); Publish erfolgreich, ZIP/SHA-256 und Recovery/SHA-256 verifiziert hochgeladen. Netzwerk und Launcher simuliert; tatsächliche Prism-/Minecraft-Ausführung und Nutzerkonto noch nicht praktisch geprüft.
-
