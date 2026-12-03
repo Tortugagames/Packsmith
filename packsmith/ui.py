@@ -10,7 +10,7 @@ from . import __version__, updater
 from .chats import Chats
 from . import credentials
 from .chatgpt import Session, USAGE
-from . import desktop, knowledge
+from . import desktop, knowledge, artwork, chat_format
 import urllib.parse
 
 class App(tk.Tk):
@@ -18,12 +18,12 @@ class App(tk.Tk):
         super().__init__(); self.title('Packsmith · Minecraft Studio · '+__version__); self.geometry('1190x790'); self.minsize(890,620)
         self.cfg=settings(); self.updating=False; self.chats=None; self.ws=None; self.assistant=None; self.busy=False; self.events=queue.Queue(); self.results=[]; self.files=[]; self.mods=[]; self.versions=[]; self.proc=None
         self.rootvar=tk.StringVar(value=self.cfg.get('root','')); self.version=tk.StringVar(value=self.cfg.get('version','')); self.loader=tk.StringVar(value=self.cfg.get('loader',''))
-        self.theme=tk.StringVar(value=self.cfg.get('theme') if self.cfg.get('theme') in ('Ivory','Forest') else 'Ivory'); self.scale=tk.StringVar(value=str(self.cfg.get('font',11)))
+        self.theme=tk.StringVar(value=self.cfg.get('theme') if self.cfg.get('theme') in ('Ivory','Forest') else 'Ivory'); self.scale=tk.StringVar(value=str(self.cfg.get('font',13) if self.cfg.get('font_v16') else max(13,int(self.cfg.get('font',13))))); self.font_family=tk.StringVar(value=self.cfg.get('font_family','Segoe UI' if sys.platform=='win32' else 'DejaVu Sans')); self.font_weight=tk.StringVar(value=self.cfg.get('font_weight','Normal')); self.mod_marked=set(); self.mod_images=[]; self.mod_page=0; self.mod_icons={}; self.mod_remote={}; self.chat_tables=[]; self.instance_image=None
         self.session=Session(); self.account_status=tk.StringVar(value=self.session.label()); self.model=tk.StringVar(value=self.cfg.get('chatgpt_model','')); self.cfkey=tk.StringVar(); self.key_status=tk.StringVar(); self.secret_entries=[]; self.load_keys()
         self.update_repo=tk.StringVar(value=updater.DEFAULT_REPO); self.share=tk.BooleanVar(value=False); self.status=tk.StringVar(value='Bereit'); self.pending_label=tk.StringVar(value='Keine Änderungen'); self.launch_cmd=tk.StringVar(value=self.cfg.get('launch_cmd',''))
         self.marked=set(); self.review_images=[]; self.history_images=[]; self.chat_media=[]; self.offered=None; self.style=ttk.Style(self); self.style.theme_use('clam'); self.textwidgets=[]; self.trees=[]; self.buttons=[]; self.page_names={}; self.nav_buttons={}; self.apply_theme(); self.build(); self.apply_theme()
         self.after(80,self.poll); self.protocol('WM_DELETE_WINDOW',self.close)
-        self.bind('<Control-o>',lambda e:self.pick_root()); self.bind('<Control-r>',lambda e:self.refresh()); self.bind('<Control-Return>',lambda e:self.send() if self.nb.index('current')==0 else None); self.bind('<Control-Shift-p>',lambda e:self.nb.select(self.review_tab)); self.nb.enable_traversal()
+        self.bind('<Control-o>',lambda e:self.pick_root()); self.bind('<Control-r>',lambda e:self.refresh()); self.bind('<Control-Shift-p>',lambda e:self.nb.select(self.review_tab)); self.nb.enable_traversal()
         for i in range(len(self.nb.tabs())): self.bind(f'<Alt-Key-{i+1}>',lambda e,n=i:self.nb.select(n))
         self.bind('<Control-n>',lambda e:self.new_chat())
         self.bind('<Control-comma>',lambda e:self.nb.select(self.settings_tab))
@@ -34,17 +34,19 @@ class App(tk.Tk):
         dark=self.theme.get()=='Forest'
         self.bg='#252b27' if dark else '#e9dfce'
         self.panel='#303a33' if dark else '#fcf9f1'
-        self.fg='#f4eddd' if dark else '#303d34'
-        self.muted='#b7c3b4' if dark else '#62695c'
+        self.fg='#f4eddd' if dark else '#202b24'
+        self.muted='#c5d0c3' if dark else '#465146'
         self.accent='#b3c5a5' if dark else '#d3b88f'
         self.sel='#536b50' if dark else '#c0d0b1'
         self.line='#526054' if dark else '#cbbda6'
         self.ink='#23392c' if dark else '#26392b'
         try: sz=max(10,min(20,int(self.scale.get())))
         except ValueError: sz=11
-        family='Segoe UI' if sys.platform=='win32' else 'DejaVu Sans'; self.configure(bg=self.bg)
-        for n in ('TkDefaultFont','TkTextFont','TkMenuFont','TkHeadingFont'): font.nametofont(n).configure(family=family,size=sz)
-        s=self.style; s.configure('.',background=self.bg,foreground=self.fg,font=(family,sz)); s.configure('TFrame',background=self.bg); s.configure('TLabel',background=self.bg,foreground=self.fg); s.configure('Muted.TLabel',foreground=self.muted); s.configure('Title.TLabel',font=(family,sz+8,'bold')); s.configure('Section.TLabel',font=(family,sz+2,'bold')); s.configure('TButton',background=self.panel,foreground=self.fg,padding=(11,7),bordercolor=self.line,lightcolor=self.line,darkcolor=self.line,focuscolor=self.accent); s.map('TButton',background=[('active',self.sel),('disabled',self.bg)],foreground=[('disabled',self.muted)]); s.configure('Accent.TButton',background=self.accent,foreground=self.ink,bordercolor=self.accent); s.map('Accent.TButton',background=[('disabled',self.bg),('active',self.sel)],foreground=[('disabled',self.muted),('active',self.fg)]); s.configure('TEntry',fieldbackground=self.panel,foreground=self.fg,insertcolor=self.fg,padding=6,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line); s.configure('TCombobox',fieldbackground=self.panel,foreground=self.fg,arrowcolor=self.fg,padding=4); s.map('TCombobox',fieldbackground=[('readonly',self.panel)],foreground=[('readonly',self.fg)]); s.configure('TNotebook',background=self.bg,borderwidth=0,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line); s.configure('TNotebook.Tab',padding=(17,10),background=self.panel,foreground=self.muted,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line); s.map('TNotebook.Tab',background=[('selected',self.sel),('active',self.sel)],foreground=[('selected',self.fg),('active',self.fg)]); s.configure('Treeview',background=self.panel,fieldbackground=self.panel,foreground=self.fg,rowheight=sz+21); s.map('Treeview',background=[('selected',self.sel)],foreground=[('selected',self.fg)]); s.configure('Treeview.Heading',background=self.bg,foreground=self.fg,font=(family,sz,'bold')); s.configure('Vertical.TScrollbar',background=self.panel,troughcolor=self.bg,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line,arrowcolor=self.muted); s.configure('Horizontal.TScrollbar',background=self.panel,troughcolor=self.bg,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line,arrowcolor=self.muted); s.configure('TCheckbutton',background=self.bg,foreground=self.fg); s.map('TCheckbutton',background=[('active',self.bg)]); s.configure('TLabelframe',background=self.bg); s.configure('TLabelframe.Label',background=self.bg,foreground=self.fg); s.configure('Card.TFrame',background=self.panel); s.configure('Card.TLabel',background=self.panel,foreground=self.fg); s.configure('Brand.TLabel',background=self.bg,foreground=self.fg,font=(family,sz+12,'bold')); s.configure('Horizontal.TProgressbar',background=self.sel,troughcolor=self.bg,bordercolor=self.bg)
+        family=self.font_family.get(); self.family=family; self.configure(bg=self.bg); weight='bold' if self.font_weight.get()=='Kräftig' else 'normal'; self.font_size=sz
+        for n in ('TkDefaultFont','TkTextFont','TkMenuFont','TkHeadingFont'): font.nametofont(n).configure(family=family,size=sz,weight=weight)
+        if 'PacksmithBold' not in font.names(self):self.bold_font=font.Font(self,name='PacksmithBold',exists=False,family=family,size=sz,weight='bold')
+        font.nametofont('PacksmithBold').configure(family=family,size=sz,weight='bold')
+        s=self.style; s.configure('.',background=self.bg,foreground=self.fg,font=(family,sz,weight)); s.configure('TFrame',background=self.bg); s.configure('TLabel',background=self.bg,foreground=self.fg); s.configure('Muted.TLabel',foreground=self.muted); s.configure('Title.TLabel',font=(family,sz+8,'bold')); s.configure('Section.TLabel',font=(family,sz+2,'bold')); s.configure('TButton',background=self.panel,foreground=self.fg,padding=(11,7),bordercolor=self.line,lightcolor=self.line,darkcolor=self.line,focuscolor=self.accent); s.map('TButton',background=[('active',self.sel),('disabled',self.bg)],foreground=[('disabled',self.muted)]); s.configure('Accent.TButton',background=self.accent,foreground=self.ink,bordercolor=self.accent); s.map('Accent.TButton',background=[('disabled',self.bg),('active',self.sel)],foreground=[('disabled',self.muted),('active',self.fg)]); s.configure('TEntry',fieldbackground=self.panel,foreground=self.fg,insertcolor=self.fg,padding=6,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line); s.configure('TCombobox',fieldbackground=self.panel,foreground=self.fg,arrowcolor=self.fg,padding=4); s.map('TCombobox',fieldbackground=[('readonly',self.panel)],foreground=[('readonly',self.fg)]); s.configure('TNotebook',background=self.bg,borderwidth=0,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line); s.configure('TNotebook.Tab',padding=(17,10),background=self.panel,foreground=self.muted,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line); s.map('TNotebook.Tab',background=[('selected',self.sel),('active',self.sel)],foreground=[('selected',self.fg),('active',self.fg)]); s.configure('Treeview',background=self.panel,fieldbackground=self.panel,foreground=self.fg,rowheight=sz+21); s.map('Treeview',background=[('selected',self.sel)],foreground=[('selected',self.fg)]); s.configure('Treeview.Heading',background=self.bg,foreground=self.fg,font=(family,sz,'bold')); s.configure('Vertical.TScrollbar',background=self.panel,troughcolor=self.bg,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line,arrowcolor=self.muted); s.configure('Horizontal.TScrollbar',background=self.panel,troughcolor=self.bg,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line,arrowcolor=self.muted); s.configure('TCheckbutton',background=self.bg,foreground=self.fg); s.map('TCheckbutton',background=[('active',self.bg)]); s.configure('TLabelframe',background=self.bg); s.configure('TLabelframe.Label',background=self.bg,foreground=self.fg); s.configure('Card.TFrame',background=self.panel); s.configure('Card.TLabel',background=self.panel,foreground=self.fg); s.configure('Brand.TLabel',background=self.bg,foreground=self.fg,font=(family,sz+12,'bold')); s.configure('Horizontal.TProgressbar',background=self.sel,troughcolor=self.bg,bordercolor=self.bg)
         # Flat button and panel styles; preserve a visible keyboard focus ring.
         for name in ('TButton','Accent.TButton','Nav.TButton','Selected.Nav.TButton'):
             s.layout(name,[('Button.border',{'sticky':'nswe','children':[('Button.focus',{'sticky':'nswe','children':[('Button.padding',{'sticky':'nswe','children':[('Button.label',{'sticky':'nswe'})]})]})]})])
@@ -64,11 +66,21 @@ class App(tk.Tk):
             self.brandmark.create_polygon(18,3,33,12,18,21,3,12,fill='#b7caa5',outline='')
             self.brandmark.create_polygon(3,14,17,23,17,35,3,27,fill='#465b46',outline='')
             self.brandmark.create_polygon(19,23,33,14,33,27,19,35,fill='#b19162',outline='')
-        for w in self.textwidgets: w.configure(bg=self.panel,fg=self.fg,insertbackground=self.fg,selectbackground=self.sel,selectforeground=self.fg,highlightbackground=self.line,highlightcolor=self.accent,font=(family,sz),highlightthickness=1)
+        for w in self.textwidgets: w.configure(bg=self.panel,fg=self.fg,insertbackground=self.fg,selectbackground=self.sel,selectforeground=self.fg,highlightbackground=self.line,highlightcolor=self.accent,font=(family,sz,weight),highlightthickness=1)
         if hasattr(self,'chat'):
             self.chat.tag_configure('user_name',foreground=self.fg,font=(family,sz,'bold'),spacing1=14,spacing3=4)
             self.chat.tag_configure('assistant_name',foreground='#c0d0b1' if dark else '#42644d',font=(family,sz,'bold'),spacing1=14,spacing3=4)
-            self.chat.tag_configure('message',spacing1=2,spacing3=12,lmargin1=9,lmargin2=9,rmargin=12)
+            self.chat.tag_configure('message',spacing1=2,spacing3=12,lmargin1=18,lmargin2=18,rmargin=18)
+            self.chat.tag_configure('user_message',background=self.bg,spacing1=8,spacing3=12,lmargin1=30,lmargin2=30,rmargin=18)
+            self.chat.tag_configure('md_body',spacing1=2,spacing3=3,lmargin1=18,lmargin2=18,rmargin=18)
+            self.chat.tag_configure('md_heading',font=(family,sz+2,'bold'),spacing1=12,spacing3=6,lmargin1=18,lmargin2=18,rmargin=18)
+            self.chat.tag_configure('md_list',spacing1=2,spacing3=3,lmargin1=25,lmargin2=43,rmargin=18)
+            self.chat.tag_configure('md_space',spacing1=1,spacing3=1,font=(family,5))
+            self.chat.tag_configure('md_bold',font=(family,sz,'bold'))
+            self.chat.tag_configure('md_em',font=(family,sz,'italic'))
+            self.chat.tag_configure('md_inline',font=('Consolas' if sys.platform=='win32' else 'TkFixedFont',sz),background=self.bg)
+            self.chat.tag_configure('md_code',font=('Consolas' if sys.platform=='win32' else 'TkFixedFont',sz),background=self.bg,lmargin1=22,lmargin2=22,rmargin=16,spacing1=4,spacing3=4)
+            self.chat.tag_configure('md_link',foreground='#c0d0b1' if dark else '#345b42',underline=True)
             self.chat.tag_configure('welcome',foreground=self.fg,font=(family,sz+9,'bold'),justify='center',spacing1=35,spacing3=12)
             self.chat.tag_configure('welcome_sub',foreground=self.muted,justify='center',spacing3=8)
     def label(self,parent,text,style=None): return ttk.Label(parent,text=text,style=style or 'TLabel')
@@ -100,14 +112,15 @@ class App(tk.Tk):
     def filltree(self,t,rows):
         t.delete(*t.get_children());
         for i,r in enumerate(rows): t.insert('','end',iid=str(i),values=r)
-    def sel(self,t):
+    def selected_index(self,t):
         s=t.selection();
         if not s: raise ValueError('Bitte zuerst einen Eintrag auswählen.')
         return int(s[0])
     def build(self):
         outer=ttk.Frame(self,padding=(24,18)); outer.pack(fill='both',expand=True)
         h=self.row(outer); self.brandmark=tk.Canvas(h,width=37,height=39,highlightthickness=0,bd=0); self.brandmark.pack(side='left',padx=(0,8)); self.label(h,'packsmith.','Brand.TLabel').pack(side='left'); self.label(h,'  STUDIO','Muted.TLabel').pack(side='left',pady=(8,0)); self.btn(h,'Updates',self.update_dialog).pack(side='right'); self.label(h,'v'+__version__,'Muted.TLabel').pack(side='right',padx=14)
-        r=self.row(outer); self.label(r,'Modpack','Section.TLabel').pack(side='left',padx=(0,12)); self.rootcombo=ttk.Combobox(r,textvariable=self.rootvar,values=known_instances(self.cfg)); self.rootcombo.pack(side='left',fill='x',expand=True); self.rootcombo.bind('<<ComboboxSelected>>',lambda e:self.safe(lambda:self.open_root(self.rootvar.get()))); self.rootcombo.bind('<Return>',lambda e:self.safe(lambda:self.open_root(self.rootvar.get()))); self.btn(r,'Öffnen',lambda:self.safe(lambda:self.open_root(self.rootvar.get()))).pack(side='left',padx=6); self.btn(r,'+ Modpack',self.pick_root).pack(side='left')
+        r=self.row(outer); self.pack_icon=tk.Canvas(r,width=44,height=44,highlightthickness=0,bd=0,bg=self.bg);self.pack_icon.pack(side='left',padx=(0,10)); self.draw_pack_icon(); self.label(r,'Modpack','Section.TLabel').pack(side='left',padx=(0,12)); self.rootcombo=ttk.Combobox(r,textvariable=self.rootvar,values=known_instances(self.cfg)); self.rootcombo.pack(side='left',fill='x',expand=True); self.rootcombo.bind('<<ComboboxSelected>>',lambda e:self.safe(lambda:self.open_root(self.rootvar.get()))); self.rootcombo.bind('<Return>',lambda e:self.safe(lambda:self.open_root(self.rootvar.get()))); self.btn(r,'Öffnen',lambda:self.safe(lambda:self.open_root(self.rootvar.get()))).pack(side='left',padx=6); self.btn(r,'+ Modpack',self.pick_root).pack(side='left')
+        r=self.row(outer); self.instance_info=tk.StringVar(value='Keine Instanz ausgewählt'); ttk.Label(r,textvariable=self.instance_info,style='Muted.TLabel').pack(anchor='w',padx=54)
         r=ttk.Frame(outer); r.pack(side='bottom',fill='x',pady=(4,0)); self.progress=ttk.Progressbar(r,mode='indeterminate',length=90); ttk.Label(r,textvariable=self.status,style='Muted.TLabel').pack(side='left'); self.progress_row=r
         workspace=ttk.Frame(outer); workspace.pack(fill='both',expand=True,pady=(10,0))
         self.nav=ttk.Frame(workspace,width=174); self.nav.pack(side='left',fill='y',padx=(0,16)); self.nav.pack_propagate(False)
@@ -121,10 +134,13 @@ class App(tk.Tk):
         self.quick=ttk.Frame(p); self.quick.pack(fill='x',pady=(8,0))
         for label,prompt in [('Mods finden','Suche passende Mods für mein Modpack.'),('Performance','Analysiere mein Modpack und schlage Performance-Verbesserungen vor.'),('Fehler beheben','Analysiere die Modliste und die letzten Logs auf Fehler.'),('Quests','Prüfe mein Modpack und schlage eine passende Questline vor.')]:
             self.btn(self.quick,label,lambda v=prompt:self.suggest_prompt(v)).pack(side='left',padx=(0,6))
-        r=ttk.Frame(p); r.pack(fill='x',pady=(8,0)); self.prompt=tk.Text(r,height=3,wrap='word',relief='flat',padx=10,pady=8); self.textwidgets.append(self.prompt); self.prompt.pack(side='left',fill='x',expand=True); self.btn(r,'Senden  →',self.send,True).pack(side='right',padx=(10,0),fill='y')
-        r=self.row(p); self.share_check=ttk.Checkbutton(r,text='Dateizugriff für KI',variable=self.share,command=self.change_share); self.share_check.pack(side='left'); self.buttons.append(self.share_check); self.label(r,'Strg + Enter','Muted.TLabel').pack(side='right'); ttk.Label(r,textvariable=self.account_status,style='Muted.TLabel').pack(side='left',padx=10); self.btn(r,'Nutzung',lambda:webbrowser.open(USAGE),lock=False).pack(side='right',padx=8)
-        p=page('Mods'); self.section(p,'Installierte Mods'); r=self.row(p); self.filter=tk.StringVar(); ttk.Entry(r,textvariable=self.filter).pack(side='left',fill='x',expand=True); self.filter.trace_add('write',lambda *a:self.filter_mods()); self.btn(r,'Neu laden',self.refresh).pack(side='left',padx=6); self.btn(r,'Umschalten',self.toggle).pack(side='left'); self.btn(r,'Entfernen',self.remove_mod).pack(side='left',padx=6); self.btn(r,'Import…',self.import_jar).pack(side='left'); self.btn(r,'Export…',self.export_mods).pack(side='left',padx=6); self.modtree=self.tree(p,['Datei','Mod-ID','Version','Loader','Status'],[300,170,110,90,90]);
-        p=page('Dateien'); self.section(p,'Dateien'); r=self.row(p); self.btn(r,'Dateien laden',self.refresh_files).pack(side='left'); self.btn(r,'Öffnen',self.open_file).pack(side='left',padx=6); self.btn(r,'Neue Datei…',self.new_file).pack(side='left'); self.btn(r,'Vormerken',self.stage_editor,True).pack(side='right'); self.filevar=tk.StringVar(); ttk.Combobox(p,textvariable=self.filevar,values=[],state='normal').pack(fill='x',pady=(0,8)); self.filecombo=p.winfo_children()[-1]; self.editor=self.text(p,wrap='none'); self.editorpath=None; self.editor_before=None
+        r=ttk.Frame(p); r.pack(fill='x',pady=(8,0)); self.prompt=tk.Text(r,height=3,wrap='word',relief='flat',padx=10,pady=8); self.textwidgets.append(self.prompt); self.prompt.pack(side='left',fill='x',expand=True); self.btn(r,'Senden  →',self.send,True).pack(side='right',padx=(10,0),fill='y'); self.prompt.bind('<Return>',self.send_enter); self.prompt.bind('<Shift-Return>',self.prompt_newline)
+        r=self.row(p); self.share_check=ttk.Checkbutton(r,text='Dateizugriff für KI',variable=self.share,command=self.change_share); self.share_check.pack(side='left'); self.buttons.append(self.share_check); self.label(r,'Enter · Shift+Enter','Muted.TLabel').pack(side='right'); ttk.Label(r,textvariable=self.account_status,style='Muted.TLabel').pack(side='left',padx=10); self.btn(r,'Nutzung',lambda:webbrowser.open(USAGE),lock=False).pack(side='right',padx=8)
+        self.mods_tab=p=page('Mods'); self.section(p,'Installierte Mods')
+        r=self.row(p); self.filter=tk.StringVar(); ttk.Entry(r,textvariable=self.filter).pack(side='left',fill='x',expand=True); self.btn(r,'Neu laden',self.refresh).pack(side='left',padx=6); self.btn(r,'Bilder ergänzen',self.load_mod_art).pack(side='left',padx=4); self.btn(r,'Import…',self.import_jar).pack(side='left'); self.btn(r,'Export…',self.export_mods).pack(side='left',padx=6)
+        r=self.row(p); self.btn(r,'☐ Alle Treffer',self.mark_all_mods).pack(side='left'); self.btn(r,'Auswahl aufheben',self.unmark_mods).pack(side='left',padx=4); self.btn(r,'Umschalten',self.toggle).pack(side='right'); self.btn(r,'🗑 Entfernen',self.remove_mod).pack(side='right',padx=4)
+        r=self.row(p); self.mod_count=tk.StringVar(value='Keine Mods'); ttk.Label(r,textvariable=self.mod_count,style='Muted.TLabel').pack(side='left'); self.btn(r,'Weiter →',lambda:self.turn_mod_page(1)).pack(side='right'); self.btn(r,'← Zurück',lambda:self.turn_mod_page(-1)).pack(side='right',padx=4)
+        self.mod_canvas,self.mod_cards=self.card_area(p); self.filter.trace_add('write',lambda *a:self.filter_changed())
         self.review_tab=p=page('Änderungen'); self.section(p,'Änderungen überprüfen'); r=self.row(p)
         self.btn(r,'☐ Alle',self.mark_all).pack(side='left'); self.btn(r,'Auswahl aufheben',self.unmark_all).pack(side='left',padx=4)
         self.btn(r,'🗑 Auswahl verwerfen',self.discard_selected).pack(side='left',padx=4)
@@ -153,25 +169,18 @@ class App(tk.Tk):
         self.web_enabled=tk.BooleanVar(value=self.cfg.get('web_search',True));ttk.Checkbutton(p,text='Webrecherche (Dokumentationen, GitHub, Reddit) erlauben',variable=self.web_enabled,command=lambda:self.safe(self.save)).pack(anchor='w',pady=8)
         p=subpage('Darstellung'); self.section(p,'Darstellung')
         r=self.row(p); self.label(r,'Theme').pack(side='left'); theme=ttk.Combobox(r,textvariable=self.theme,values=['Ivory','Forest'],state='readonly',width=15); theme.pack(side='left',padx=12); theme.bind('<<ComboboxSelected>>',lambda e:self.safe(self.change_theme))
-        r=self.row(p); self.label(r,'Schriftgröße').pack(side='left'); size=ttk.Combobox(r,textvariable=self.scale,values=['10','11','12','14','16','18','20'],state='readonly',width=8); size.pack(side='left',padx=12); size.bind('<<ComboboxSelected>>',lambda e:self.safe(self.change_theme))
-        self.label(p,'Tastatur: Strg+O · Strg+N · Strg+Enter · Alt+1–6','Muted.TLabel').pack(anchor='w',pady=8)
-        p=subpage('Modpack'); self.section(p,'Instanz')
-        r=self.row(p); self.label(r,'Minecraft-Version').pack(side='left'); ttk.Entry(r,textvariable=self.version,width=15).pack(side='left',padx=12)
-        r=self.row(p); self.label(r,'Modloader').pack(side='left'); ttk.Combobox(r,textvariable=self.loader,values=['forge','neoforge','fabric','quilt'],state='readonly',width=15).pack(side='left',padx=12)
-        self.btn(p,'Speichern',lambda:self.safe(self.save),True).pack(anchor='w',pady=8)
-        self.label(p,'Dateifreigabe gilt pro Modpack und ChatGPT-Konto.','Muted.TLabel').pack(anchor='w',pady=6)
-        p=subpage('Launcher'); self.section(p,'Minecraft starten'); self.label(p,'Launcher-Befehl (JSON)').pack(anchor='w'); ttk.Entry(p,textvariable=self.launch_cmd).pack(fill='x',pady=8)
-        r=self.row(p); self.btn(r,'Programm wählen…',self.choose_program).pack(side='left'); self.btn(r,'Speichern',lambda:self.safe(self.save)).pack(side='left',padx=6); self.btn(r,'Teststart',self.launch,True).pack(side='left'); self.btn(r,'Logs mit KI prüfen',lambda:self.suggest_prompt('Prüfe die aktuellen Minecraft-Logs auf Fehler.')).pack(side='left',padx=6); self.launchout=self.text(p,readonly=True); self.settext(self.launchout,'Bereit.')
-        p=subpage('Windows'); self.section(p,'Startmenü')
-        self.label(p,'Packsmith direkt über Windows starten – ohne Konsole.','Muted.TLabel').pack(anchor='w',pady=6)
-        self.btn(p,'Startmenü-Verknüpfung erstellen',lambda:self.safe(self.create_shortcut),True).pack(anchor='w',pady=8)
-        self.btn(p,'Datenordner öffnen',lambda:self.safe(self.open_data),lock=False).pack(anchor='w')
+        r=self.row(p); self.label(r,'Schriftgröße').pack(side='left'); size=ttk.Combobox(r,textvariable=self.scale,values=['10','11','12','13','14','15','16','18','20'],state='readonly',width=8); size.pack(side='left',padx=12); size.bind('<<ComboboxSelected>>',lambda e:self.safe(self.change_theme))
+        r=self.row(p); self.label(r,'Schriftart').pack(side='left'); families=sorted(set(font.families(self)),key=str.casefold); choices=[f for f in ('Segoe UI','Segoe UI Variable Text','Arial','Inter','Verdana','DejaVu Sans','Noto Sans') if f in families]; choices=list(dict.fromkeys([self.font_family.get(),*choices])); family=ttk.Combobox(r,textvariable=self.font_family,values=choices,state='readonly',width=22);family.pack(side='left',padx=12);family.bind('<<ComboboxSelected>>',lambda e:self.safe(self.change_theme))
+        r=self.row(p); self.label(r,'Schriftstärke').pack(side='left'); weight=ttk.Combobox(r,textvariable=self.font_weight,values=['Normal','Kräftig'],state='readonly',width=15);weight.pack(side='left',padx=12);weight.bind('<<ComboboxSelected>>',lambda e:self.safe(self.change_theme))
+        self.label(p,'Enter senden · Shift+Enter Absatz · Strg+N neuer Chat · Alt+1–5','Muted.TLabel').pack(anchor='w',pady=8)
+        self.btn(p,'Datenordner öffnen',lambda:self.safe(self.open_data),lock=False).pack(anchor='w',pady=8)
         self.nb.bind('<<NotebookTabChanged>>',self.tab_changed); self.tab_changed()
     def tab_changed(self,event=None):
         selected=self.nb.select()
         for name,button in self.nav_buttons.items():button.configure(style='Selected.Nav.TButton' if name==selected else 'Nav.TButton')
         if selected==str(self.review_tab) and not self.busy:self.review()
         if selected==str(self.history_tab) and not self.busy:self.history()
+        if selected==str(self.mods_tab) and not self.busy:self.filter_mods()
     def suggest_prompt(self,text):
         if self.busy:return
         self.nb.select(self.chat_tab)
@@ -190,7 +199,7 @@ class App(tk.Tk):
             except Exception:return None
         def done(path):
             if path:self.cfg['shortcut_root']=str(root); self.save()
-            else:self.status.set('Startmenü-Verknüpfung in Einstellungen erstellen.')
+            else:self.status.set('Startmenü-Verknüpfung konnte nicht erstellt werden.')
         self.task('Startmenü wird eingerichtet…',work,done)
     def create_shortcut(self):
         root=Path(__file__).resolve().parents[1]
@@ -285,11 +294,11 @@ class App(tk.Tk):
         if hasattr(self,'web_enabled'):self.cfg['web_search']=self.web_enabled.get()
         for value in (self.model.get(),self.launch_cmd.get(),self.rootvar.get()):
             if self.clean(value)!=value:raise ValueError('Ein Einstellungsfeld enthält möglicherweise Zugangsdaten.')
-        self.cfg.update(root=str(self.ws.root) if self.ws else self.rootvar.get(),version=self.version.get(),loader=self.loader.get(),theme=self.theme.get(),font=self.scale.get(),chatgpt_model=self.model.get(),launch_cmd=self.launch_cmd.get(),update_repo=self.update_repo.get()); 
+        self.cfg.update(font_v16=True,font_family=self.font_family.get(),font_weight=self.font_weight.get(),root=str(self.ws.root) if self.ws else self.rootvar.get(),version=self.version.get(),loader=self.loader.get(),theme=self.theme.get(),font=self.scale.get(),chatgpt_model=self.model.get(),launch_cmd=self.launch_cmd.get(),update_repo=self.update_repo.get()); 
         for legacy in ('base','model','budget'):self.cfg.pop(legacy,None)
         if self.ws: remember_instance(self.cfg,self.ws.root,self.version.get(),self.loader.get())
         save_settings(self.cfg); self.status.set('Einstellungen gespeichert.')
-    def change_theme(self): self.apply_theme(); self.save(); self.review(); self.history(); self.render_chat_actions()
+    def change_theme(self): self.apply_theme(); self.save(); self.draw_pack_icon(); self.render_chat(); self.filter_mods(); self.review(); self.history(); self.render_chat_actions()
     def pick_root(self):
         if self.busy:return
         p=filedialog.askdirectory(title='Minecraft-Instanzordner auswählen');
@@ -303,14 +312,26 @@ class App(tk.Tk):
         if (p/'minecraft').is_dir() and not (p/'mods').is_dir():p=p/'minecraft'
         if not p.is_dir():raise ValueError('Instanzordner nicht gefunden.')
         if not any((p/n).exists() for n in ('mods','config','options.txt','logs','versions')) and not messagebox.askyesno('Ordner prüfen','Keine typische Minecraft-Struktur gefunden. Trotzdem öffnen?'):return
-        self.marked.clear(); self.offered=None; self.chat_media=[]; self.ws=Workspace(p); self.rootvar.set(str(self.ws.root)); self.sync_share(); v,l=detect(p)
-        if not initial:
-            profiles=self.cfg.get('instances',{}); profile=profiles.get(str(self.ws.root),{}) if isinstance(profiles,dict) else {}
-            self.version.set(profile.get('version') or v); saved_loader=profile.get('loader') or l; self.loader.set(saved_loader if saved_loader in ('forge','neoforge','fabric','quilt') else '')
-        else:
-            if not self.version.get():self.version.set(v)
-            if not self.loader.get() and l in ('forge','neoforge','fabric','quilt'):self.loader.set(l)
-        self.assistant=None; self.chats=None; self.editorpath=None; self.filevar.set(''); self.settext(self.editor,'',readonly=False);  self.prompt.delete('1.0','end'); self.settext(self.chat,'Chatverlauf wird geladen …'); self.load_chats(); self.save(); self.rootcombo.configure(values=known_instances(self.cfg)); self.history(); self.review(); self.refresh()
+        self.marked.clear(); self.mod_marked.clear(); self.mod_page=0;self.mod_icons={};self.mod_remote={};self.mods=[];self.offered=None;self.chat_media=[]; self.ws=Workspace(p); self.rootvar.set(str(self.ws.root)); self.sync_share(); v,l=detect(p)
+        self.version.set(v); self.loader.set(l)
+        self.instance_info.set('Minecraft '+(v or 'unbekannt')+'   ·   '+({'forge':'Forge','neoforge':'NeoForge','fabric':'Fabric','quilt':'Quilt'}.get(l,'Loader unbekannt')))
+        self.draw_pack_icon();self.filter_mods();self.assistant=None;self.chats=None;self.prompt.delete('1.0','end');self.settext(self.chat,'Chatverlauf wird geladen …');self.load_chats();self.save();self.rootcombo.configure(values=known_instances(self.cfg));self.history();self.review();self.refresh()
+    def draw_pack_icon(self):
+        if not hasattr(self,'pack_icon'):return
+        c=self.pack_icon;c.configure(bg=self.bg);c.delete('all');self.instance_image=None
+        p=artwork.instance_icon(self.ws.root) if self.ws else None
+        if p:
+            try:
+                img=tk.PhotoImage(file=p);factor=max(1,(max(img.width(),img.height())+43)//44);self.instance_image=img.subsample(factor) if factor>1 else img;c.create_image(22,22,image=self.instance_image);return
+            except tk.TclError:pass
+        # Original pixel-art dirt block, no external asset.
+        colors=['#8c5c38','#a4744d','#795034','#bc8b5a','#5d422c']
+        for y in range(8):
+            for x in range(8):c.create_rectangle(2+x*5,2+y*5,7+x*5,7+y*5,fill=colors[(x*17+y*11+x*y*3)%len(colors)],outline='')
+    def send_enter(self,event=None):
+        self.send();return 'break'
+    def prompt_newline(self,event=None):
+        self.prompt.insert('insert','\n');return 'break'
     def task(self,title,work,done):
         if self.busy:return
         self.busy=True; self.status.set(title); self.progress.pack(side='right'); self.progress.start(12)
@@ -329,18 +350,83 @@ class App(tk.Tk):
                 if typ=='error':self.status.set('Fehler'); self.account_status.set(self.session.label()); messagebox.showerror('Packsmith',self.clean(val),parent=self)
                 else:self.status.set('Bereit'); self.safe(lambda:callback(val))
                 if self.updating:return
-                self.review()
+                if not self.busy:self.review();self.filter_mods()
         except queue.Empty:pass
         self.after(80,self.poll)
     def refresh(self):
         def f():
-            w=self.require(); self.task('Modliste wird gelesen…',lambda:inventory(w.root),self.got_mods)
+            w=self.require()
+            self.task('Modliste wird gelesen…',lambda:inventory(w.root),self.got_mods)
         self.safe(f)
-    def got_mods(self,mods): self.mods=mods; self.filter_mods(); self.refresh_files(); self.history()
+    def got_mods(self,result):
+        self.mods=result;self.mod_icons={};self.mod_remote={};self.mod_marked.intersection_update(m['file'] for m in self.mods);self.filter_mods();self.history()
+    def load_mod_art(self):
+        if self.busy or not self.ws:return
+        def f():
+            w=self.require(); mods=self.visiblemods[self.mod_page*40:self.mod_page*40+40]
+            if not mods:return
+            if not self.cfg.get('mod_art_consent'):
+                if not messagebox.askyesno('Modrinth-Bilder','Für die sichtbaren Mods werden ausschließlich SHA-1-Prüfsummen an Modrinth gesendet, um exakte Projekte und Logos zu erkennen. Keine Dateien oder lokalen Pfade. Erlauben?',parent=self):return
+                self.cfg['mod_art_consent']=True;self.save()
+            catalog=Catalog('unknown','forge')
+            def done(result):
+                self.mod_remote.update(result);self.filter_mods();self.status.set(f'{len(result)} Modrinth-Projekte erkannt.')
+            self.task('Mod-Bilder werden gesucht…',lambda:catalog.installed_art(w.root,mods),done)
+        self.safe(f)
+    def filter_changed(self):
+        self.mod_page=0;self.mod_canvas.yview_moveto(0);self.filter_mods()
+    def turn_mod_page(self,step):
+        self.mod_page=max(0,self.mod_page+step);self.mod_canvas.yview_moveto(0);self.filter_mods()
     def filter_mods(self):
-        s=self.filter.get().lower(); self.visiblemods=[m for m in self.mods if s in (m['file']+' '+' '.join(m['ids'])).lower()]; self.filltree(self.modtree,[(m['file'],', '.join(m['ids']),m['version'],m['loader'],'Aktiv' if m['enabled'] else 'Deaktiviert') for m in self.visiblemods])
-    def toggle(self):self.safe(lambda:(self.require().toggle(self.visiblemods[self.sel(self.modtree)]['file']),self.review(),self.nb.select(self.review_tab)))
-    def remove_mod(self):self.safe(lambda:(self.require().stage_asset('mods/'+self.visiblemods[self.sel(self.modtree)]['file'],None,'Manuell entfernen'),self.review(),self.nb.select(self.review_tab)))
+        if not hasattr(self,'mod_cards') or self.busy:return
+        query=self.filter.get().casefold();self.visiblemods=[m for m in self.mods if query in (str(m.get('name',''))+' '+m['file']+' '+' '.join(m['ids'])).casefold()]
+        old_scroll=self.mod_canvas.yview()[0];self.mod_page=min(self.mod_page,max(0,(len(self.visiblemods)-1)//40));self.clear_cards(self.mod_cards);self.mod_images=[];self.mod_canvas.configure(bg=self.bg)
+        self.mod_count.set(f'{len(self.visiblemods)} Mods · {len(self.mod_marked)} markiert · Seite {self.mod_page+1}/{max(1,(len(self.visiblemods)+39)//40)}')
+        if not self.visiblemods:self.label(self.mod_cards,'Keine Mods gefunden.','Muted.TLabel').pack(anchor='w',pady=16)
+        pending=self.ws.pending if self.ws else {}
+        for m in self.visiblemods[self.mod_page*40:self.mod_page*40+40]:
+            name=m['file'];card=self.card(self.mod_cards);row=ttk.Frame(card,style='Card.TFrame');row.pack(fill='x')
+            self.btn(row,'☒' if name in self.mod_marked else '☐',lambda p=name:self.mark_mod(p)).pack(side='left',padx=(0,9))
+            local=self.mod_icons.get(name)
+            if name not in self.mod_icons or local and not Path(local).exists():
+                self.mod_icons[name]=artwork.mod_icon(self.ws.root/'mods'/name) if self.ws else None
+            self.picture(row,{'local_icon':self.mod_icons.get(name),**self.mod_remote.get(name,{})},self.mod_images,'◆')
+            body=ttk.Frame(row,style='Card.TFrame');body.pack(side='left',fill='x',expand=True)
+            ttk.Label(body,text=str(self.mod_remote.get(name,{}).get('name') or m.get('name') or name)[:150],style='Card.TLabel',font='PacksmithBold',wraplength=390).pack(anchor='w')
+            status='Vorgemerkt' if 'mods/'+name in pending else 'Aktiv' if m['enabled'] else 'Deaktiviert'
+            ttk.Label(body,text=' · '.join(v for v in (m.get('version',''),m.get('loader',''),status) if v),style='Card.TLabel').pack(anchor='w')
+            self.btn(row,'Details',lambda v=m:self.details_window(v.get('name') or v['file'],v['file']+'\n\nMod-IDs: '+', '.join(v['ids'])+'\nAbhängigkeiten: '+', '.join(v['requires'])+'\n'+v.get('issue',''))).pack(side='right')
+            for widget in (row,body,*body.winfo_children()):self.mod_cards._attach_wheel(widget)
+        artwork.trim_cache();self.mod_cards.update_idletasks();self.mod_canvas.yview_moveto(old_scroll)
+    def mark_mod(self,name):
+        if self.busy:return
+        if name in self.mod_marked:self.mod_marked.remove(name)
+        else:self.mod_marked.add(name)
+        self.filter_mods()
+    def mark_all_mods(self):
+        if not self.busy:self.mod_marked.update(m['file'] for m in self.visiblemods);self.filter_mods()
+    def unmark_mods(self):
+        if not self.busy:self.mod_marked.clear();self.filter_mods()
+    def stage_mod_selection(self,remove=False):
+        if self.busy:return
+        def f():
+            w=self.require();names=sorted(self.mod_marked)
+            if not names:raise ValueError('Bitte zuerst Mods markieren.')
+            original=w.pending.copy()
+            try:
+                for name in names:
+                    path='mods/'+name
+                    if path in w.pending:raise ValueError('Für diese Mod ist bereits eine Änderung vorgemerkt: '+name)
+                    if remove:w.stage_asset(path,None,'Manuell entfernen')
+                    else:w.toggle(name)
+                    meta=next((m for m in self.mods if m['file']==name),{})
+                    for rel in w.expanded_selection([path]):
+                        c=w.pending[rel];c.meta={**(c.meta or {}),'name':meta.get('name') or name,'version':meta.get('version',''),'local_icon':self.mod_icons.get(name),'icon_url':self.mod_remote.get(name,{}).get('icon_url'),'action':'Entfernen' if remove else 'Deaktivieren' if meta.get('enabled') else 'Aktivieren'}
+            except Exception:w.pending=original;raise
+            self.mod_marked.clear();self.offered=None;self.filter_mods();self.review();self.nb.select(self.review_tab)
+        self.safe(f)
+    def toggle(self):self.stage_mod_selection()
+    def remove_mod(self):self.stage_mod_selection(True)
     def import_jar(self):
         def f():
             w=self.require(); name=filedialog.askopenfilename(title='Lokale Mod-JAR wählen',filetypes=[('Minecraft-Mod','*.jar')]);
@@ -363,31 +449,6 @@ class App(tk.Tk):
         def choose():
             if t.selection(): val=items[int(t.selection()[0])][0]; d.destroy(); self.safe(lambda:callback(val))
         ttk.Button(f,text='Auswählen',command=choose).pack(anchor='e',pady=8); t.bind('<Double-1>',lambda e:choose()); d.bind('<Return>',lambda e:choose()); d.bind('<Escape>',lambda e:d.destroy()); t.focus_set()
-    def refresh_files(self):
-        if self.ws and not self.busy:
-            self.files=self.ws.list_text(); self.filecombo.configure(values=self.files)
-    def open_file(self):
-        def f():
-            w=self.require(); path=self.filevar.get(); p=w.path(path); size=p.stat().st_size
-            if size>MAX_TEXT:raise ValueError('Datei zu groß für vollständige Bearbeitung.')
-            self.editor_before=filehash(p); self.editorpath=path; self.settext(self.editor,p.read_text(encoding='utf-8-sig'),readonly=False)
-        self.safe(f)
-    def new_file(self):
-        from tkinter.simpledialog import askstring
-        def f():
-            w=self.require(); path=askstring('Neue Datei','Relativer Pfad, z. B. kubejs/server_scripts/recipes.js',parent=self)
-            if not path:return
-            p=w.path(path,write=True,text=True)
-            if p.exists():raise ValueError('Datei existiert bereits. Öffne sie stattdessen.')
-            self.editorpath=path; self.editor_before=None; self.filevar.set(path); self.settext(self.editor,'',readonly=False)
-        self.safe(f)
-    def stage_editor(self):
-        def f():
-            w=self.require(); path=self.editorpath
-            if not path:raise ValueError('Datei zuerst öffnen oder neu erstellen.')
-            if filehash(w.path(path,write=True,text=True))!=self.editor_before:raise ValueError('Datei hat sich extern geändert. Erneut öffnen.')
-            w.stage_text(path,self.editor.get('1.0','end-1c'),'Manuelle Textbearbeitung'); self.review(); self.nb.select(self.review_tab)
-        self.safe(f)
     def card_area(self,parent):
         outer=ttk.Frame(parent);outer.pack(fill='both',expand=True)
         canvas=tk.Canvas(outer,bg=self.bg,highlightthickness=0);scroll=ttk.Scrollbar(outer,command=canvas.yview);canvas.configure(yscrollcommand=scroll.set)
@@ -412,14 +473,16 @@ class App(tk.Tk):
         # Network downloads happen in the assistant worker; rendering uses cached PNGs only.
         url=meta.get('icon_url')
         img=None
-        if isinstance(url,str) and url:
-            p=APP_DIR/'mod-icons'/(hashlib.sha256(url.encode()).hexdigest()+'.png')
+        local=meta.get('local_icon')
+        if local or isinstance(url,str) and url:
+            p=Path(local) if local else APP_DIR/'mod-icons'/(hashlib.sha256(url.encode()).hexdigest()+'.png')
+            if local and not p.resolve().is_relative_to((APP_DIR/'local-icons').resolve()):p=APP_DIR/'missing.png'
             try:
-                if p.is_file():
+                if p.is_file() and p.stat().st_size<=800000 and artwork.valid_png(p.read_bytes()):
                     img=tk.PhotoImage(file=str(p));factor=max(1,(max(img.width(),img.height())+39)//40)
                     if factor>1:img=img.subsample(factor)
                     images.append(img)
-            except tk.TclError:img=None
+            except (OSError,tk.TclError):img=None
         label=ttk.Label(parent,image=img,style='Card.TLabel') if img else ttk.Label(parent,text=fallback,style='Card.TLabel',width=3)
         label.pack(side='left',padx=(0,10));return label
     def change_info(self,c):
@@ -447,7 +510,7 @@ class App(tk.Tk):
             self.btn(row,'☒' if path in self.marked else '☐',lambda p=path:self.mark_change(p)).pack(side='left',padx=(0,8))
             self.picture(row,meta,self.review_images,'−' if action=='Entfernen' else '+' if action=='Hinzufügen' else '≡')
             body=ttk.Frame(row,style='Card.TFrame');body.pack(side='left',fill='x',expand=True)
-            ttk.Label(body,text=str(name)[:120],style='Card.TLabel',wraplength=390,font=('Segoe UI' if sys.platform=='win32' else 'DejaVu Sans',max(10,min(20,int(self.scale.get()))),'bold')).pack(anchor='w')
+            ttk.Label(body,text=str(name)[:120],style='Card.TLabel',wraplength=390,font='PacksmithBold').pack(anchor='w')
             ttk.Label(body,text=f"{kind} · {action} · Vorgemerkt"+(' · '+str(meta['provider']) if meta.get('provider') else ''),style='Card.TLabel').pack(anchor='w')
             if meta.get('version'):ttk.Label(body,text=str(meta['version'])[:100],style='Card.TLabel').pack(anchor='w')
             if meta.get('description'):ttk.Label(body,text=str(meta['description'])[:150],style='Card.TLabel',wraplength=430).pack(anchor='w')
@@ -561,20 +624,36 @@ class App(tk.Tk):
             self.chats=None; self.settext(self.chat,'Chatverlauf konnte nicht geladen werden. Die Originaldaten bleiben erhalten.'); messagebox.showerror('Chatverlauf',str(e),parent=self)
     def render_chat(self):
         messages=self.chats.messages() if self.chats else []
-        self.chat.configure(state='normal'); self.chat.delete('1.0','end')
+        for table in self.chat_tables:table.destroy()
+        self.chat_tables=[];self.chat.configure(state='normal'); self.chat.delete('1.0','end')
         if not messages:
             self.chat.insert('end','Make it yours.\n','welcome'); self.chat.insert('end','Was möchtest du an deinem Modpack verändern?\n','welcome_sub')
         for m in messages:
-            self.chat.insert('end','Du\n' if m['role']=='user' else 'Packsmith\n','user_name' if m['role']=='user' else 'assistant_name'); self.chat.insert('end',m['content']+'\n','message')
+            self.chat.insert('end','Du\n' if m['role']=='user' else 'Packsmith\n','user_name' if m['role']=='user' else 'assistant_name')
+            if m['role']=='user':self.chat.insert('end',m['content']+'\n','user_message')
+            else:chat_format.render(self.chat,m['content'],self);self.chat.insert('end','\n','md_space')
         self.chat.see('end'); self.chat.configure(state='disabled')
         if hasattr(self,'quick'):
             if messages:self.quick.pack_forget()
             elif not self.quick.winfo_manager():self.quick.pack(fill='x',pady=(8,0),before=self.prompt.master)
     def chat_history(self):
+        if self.busy:return
         def f():
-            self.require();
+            self.require()
             if not self.chats:raise ValueError('Chatverlauf nicht verfügbar.')
-            self.choose_dialog('Gespeicherte Chats',self.chats.choices(),self.select_chat)
+            d=tk.Toplevel(self);d.title('Chats');d.geometry('730x460');d.transient(self);d.grab_set()
+            frame=ttk.Frame(d,padding=14);frame.pack(fill='both',expand=True)
+            t=self.tree(frame,['Gespeicherte Chats'],[600])
+            items=self.chats.choices();self.filltree(t,[(name,) for _,name in items]);t.selection_set('0')
+            def chosen():
+                return items[self.selected_index(t)][0]
+            def open_chat():
+                ident=chosen();d.destroy();self.select_chat(ident)
+            def delete_chat():
+                ident=chosen()
+                if messagebox.askyesno('Chat löschen','Diesen Chat dauerhaft löschen? Modpacks und Backups bleiben erhalten.',parent=d):
+                    self.chats.delete(ident);self.select_chat(self.chats.data['active']);d.destroy()
+            r=self.row(frame);ttk.Button(r,text='🗑 Löschen',command=lambda:self.safe(delete_chat)).pack(side='left');ttk.Button(r,text='Öffnen',command=lambda:self.safe(open_chat)).pack(side='right');t.bind('<Double-1>',lambda e:self.safe(open_chat));d.bind('<Escape>',lambda e:d.destroy())
         self.safe(f)
     def select_chat(self,id):
         self.require(); self.chats.select(id); self.assistant=None; self.offered=None; self.chat_media=next((m.get('media',[]) for m in reversed(self.chats.messages()) if m.get('role')=='assistant'),[]); self.render_chat(); self.render_chat_actions()
@@ -587,7 +666,7 @@ class App(tk.Tk):
     def render_chat_actions(self):
         if not hasattr(self,'chat_actions') or self.busy:return
         self.clear_cards(self.chat_actions);self.chat_images=[]
-        for meta in self.chat_media:
+        for meta in self.chat_media[-3:]:
             row=ttk.Frame(self.chat_actions,style='Card.TFrame',padding=6);row.pack(fill='x',pady=2)
             self.picture(row,meta,self.chat_images)
             ttk.Label(row,text=str(meta.get('name') or 'Mod')[:80],style='Card.TLabel').pack(side='left')
@@ -626,28 +705,6 @@ class App(tk.Tk):
             if not self.model.get() or self.model.get() not in {i[0] for i in items}:self.model.set(items[0][0]);self.save()
             self.choose_dialog('ChatGPT-Modell auswählen',items,lambda x:(self.model.set(x),self.save()))
         self.task('ChatGPT-Modelle werden geladen…',self.session.models,done)
-    def choose_program(self):
-        p=filedialog.askopenfilename(title='Launcher-Programm wählen');
-        if p:
-            args=[p]
-            if self.ws and 'prismlauncher' in Path(p).stem.lower():
-                inst=self.ws.root.parent if self.ws.root.name in ('.minecraft','minecraft') else self.ws.root
-                if (inst/'mmc-pack.json').exists() or (inst/'instance.cfg').exists():args.extend(['--launch',inst.name])
-            self.launch_cmd.set(json.dumps(args,ensure_ascii=False))
-    def launch(self):
-        def f():
-            w=self.require(); args=json.loads(self.launch_cmd.get());
-            if not isinstance(args,list) or not args or not all(isinstance(s,str) for s in args):raise ValueError('Befehl muss ein JSON-Array aus Strings sein.')
-            if w.pending:raise ValueError('Zuerst geplante Änderungen anwenden oder verwerfen.')
-            if self.proc and self.proc.poll() is None:raise ValueError('Launcher läuft bereits.')
-            if not messagebox.askyesno('Teststart','Diesen von dir eingegebenen Befehl ausführen?\n\n'+str(args)):return
-            self.proc=subprocess.Popen(args,cwd=w.root,shell=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); self.settext(self.launchout,'Launcher gestartet. PID '+str(self.proc.pid)+'\nNach dem Minecraft-Start oder Crash: „Log auswerten“.'); self.after(1000,self.watch_launch)
-        self.safe(f)
-    def watch_launch(self):
-        if self.proc is None:return
-        code=self.proc.poll()
-        if code is None:self.after(1000,self.watch_launch)
-        else:self.settext(self.launchout,f'\nLauncher-Prozess beendet: Exit-Code {code}. Minecraft kann separat weiterlaufen.',append=True)
     def update_dialog(self):
         if self.busy:return
         d=tk.Toplevel(self); d.title('Packsmith · Updates'); d.transient(self); d.grab_set(); d.resizable(True,False)
@@ -684,9 +741,6 @@ class App(tk.Tk):
         updater.unpack(data,__version__,v)
         if self.ws and self.ws.pending:raise ValueError('Bitte zuerst vorgemerkte Modpack-Änderungen anwenden oder verwerfen.')
         if self.prompt.get('1.0','end-1c').strip():raise ValueError('Bitte zuerst die ungesendete Chatnachricht senden oder entfernen.')
-        if self.ws and self.editorpath:
-            p=self.ws.path(self.editorpath); text=self.editor.get('1.0','end-1c')
-            if text!=(p.read_text(encoding='utf-8-sig') if p.exists() else ''):raise ValueError('Bitte zuerst ungesicherte Editoränderungen speichern oder Datei neu öffnen.')
         if not messagebox.askyesno('Update installieren',f'Version {v} installieren? Bitte alle anderen Packsmith-Fenster schließen. Dieses Fenster wird geschlossen und automatisch neu gestartet.\n\nDeine gespeicherten Chats, Einstellungen und Modpacks bleiben erhalten. Deine geschützte ChatGPT-Anmeldung und gespeicherten CurseForge-Schlüssel bleiben erhalten.',parent=self):return
         self.save()
         if self.chats:self.chats.save()

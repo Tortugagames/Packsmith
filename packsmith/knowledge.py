@@ -72,6 +72,30 @@ def icon_file(url):
         w,h=struct.unpack('>II',raw[16:24])
         if not 0<w<=512 or not 0<h<=512:return None
         target.parent.mkdir(parents=True,exist_ok=True)
-        for old in sorted(target.parent.glob('*.png'),key=lambda p:p.stat().st_mtime)[:-499]:old.unlink(missing_ok=True)
+        for old in sorted(target.parent.glob('*.png'),key=lambda p:p.stat().st_mtime)[:-149]:old.unlink(missing_ok=True)
         atomic_write(target,raw);return target
     except Exception:return None
+
+# Design patterns, not a local copy of third-party quest books.
+PACKS=[
+('GregTech New Horizons','Expert, langfristig, Tech, Questbook','Technologische Tiers, Ressourcenketten, Infrastruktur und aufeinander aufbauende Meilensteine.','https://github.com/GTNewHorizons/GT-New-Horizons-Modpack'),
+('Enigmatica 2 Expert','Expert, Tech, Magie, Questbook','Modübergreifende Rezepte und kontrollierte Freischaltungen; Belohnungen vermeiden, die Progression überspringen.','https://github.com/EnigmaticaModpacks/Enigmatica2Expert'),
+('Enigmatica 6 Expert','Expert, Tech, Magie, Questbook','Verzahnung von Maschinen, Magie und Exploration.','https://github.com/EnigmaticaModpacks/Enigmatica6'),
+('All the Mods','Kitchen sink, Tech, Exploration, Questbook','Breites Modangebot mit optionalen Questkapiteln und langfristigem Ziel; konkrete Edition und Version recherchieren.','https://github.com/AllTheMods'),
+('Create: Above and Beyond','Automation, Expert, Questbook','Kapitel nach Produktionsketten; Automatisierung statt reiner Item-Abgabe.','https://www.curseforge.com/minecraft/modpacks/create-above-and-beyond'),
+('Create: Astral','Automation, Tech, Exploration, Questbook','Maschinen- und Erkundungsmeilensteine, abgestimmte Progression.','https://modrinth.com/modpack/create-astral'),
+('FTB Academy / University','Tutorial, Questbook','Einführung in Modkonzepte, Übungen und nachvollziehbare Lernschritte.','https://www.feed-the-beast.com/modpacks'),
+('FTB StoneBlock','Skyblock-artig, Ressourcen, Questbook','Ressourcengewinnung unter eingeschränkten Startbedingungen; gestaffelte Automatisierung.','https://www.feed-the-beast.com/modpacks'),
+('SkyFactory 4','Skyblock, Automation, Progression','Ressourcenproduktion und alternative Progressionspfade aus einem begrenzten Start.','https://www.curseforge.com/minecraft/modpacks/skyfactory-4'),
+('Project Ozone','Skyblock, Expert, Questbook','Abgestufte Schwierigkeitsmodi und lange Crafting-Ketten; Version beachten.','https://www.curseforge.com/minecraft/modpacks/project-ozone-3-a-new-way-forward'),
+('RLCraft','Survival, RPG, Exploration','Gefahren, Überleben und Ausrüstungsprogression statt klassischer Maschinen-Tiers.','https://www.curseforge.com/minecraft/modpacks/rlcraft'),
+('Vault Hunters','RPG, Loot, Exploration','Wiederholbare Abenteuer, Belohnungsschleifen und freischaltbare Systeme.','https://vaulthunters.gg/'),
+('Better MC','Vanilla+, Exploration','Erkundung und Content-Erweiterung; Edition, Loader und Version prüfen.','https://www.curseforge.com/members/lunapixelstudios/projects'),
+('Fabulously Optimized','Performance, Vanilla+','Clientseitige Optimierungen, Kompatibilität und Vanilla-ähnliches Verhalten.','https://modrinth.com/modpack/fabulously-optimized'),
+('Prominence II','RPG, Exploration, Questbook','Thematische Abenteuer, Ausrüstungs- und Boss-Meilensteine.','https://modrinth.com/modpack/prominence-2-rpg'),
+('Medieval MC','RPG, Exploration','Thematische Weltgestaltung; Edition und konkrete Progression prüfen.','https://www.curseforge.com/members/lunapixelstudios/projects'),
+]
+def pack_reference(topic=''):
+    q=str(topic).casefold().strip()
+    matches=[p for p in PACKS if q and q in ' '.join(p[:3]).casefold()]
+    return {'note':'Allgemeine Designreferenzen, keine vollständigen Modlisten oder Questdaten. Konkrete Edition über öffentliche Quellen prüfen.','packs':[{'name':n,'style':t,'principles':d,'url':u} for n,t,d,u in (matches or PACKS)]}

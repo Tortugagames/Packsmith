@@ -76,7 +76,36 @@ def detect(root):
             if uid in {'net.minecraftforge','net.neoforged','net.fabricmc.fabric-loader','org.quiltmc.quilt-loader'}: loader=loader or {'net.minecraftforge':'forge','net.neoforged':'neoforge','net.fabricmc.fabric-loader':'fabric','org.quiltmc.quilt-loader':'quilt'}[uid]
         m=read_json(p/'profile.json',{}) or {}
         ver=ver or m.get('game_version',''); loader=loader or m.get('loader','')
-    return str(ver or ''),str(loader or '').lower()
+        # CurseForge installed instance metadata.
+        cf=read_json(p/'minecraftinstance.json',{}) or {}
+        ver=ver or cf.get('gameVersion','')
+        base=cf.get('baseModLoader') or {}
+        if isinstance(base,dict):
+            identifier=str(base.get('name') or base.get('forgeVersion') or '').lower()
+            loader=loader or next((x for x in ('neoforge','forge','fabric','quilt') if identifier.startswith(x)), '')
+        # A Modrinth exported index explicitly records its dependencies.
+        idx=read_json(p/'modrinth.index.json',{}) or {};deps=idx.get('dependencies',{})
+        if isinstance(deps,dict):
+            ver=ver or deps.get('minecraft','')
+            loader=loader or next((x for k,x in [('neoforge','neoforge'),('forge','forge'),('fabric-loader','fabric'),('quilt-loader','quilt')] if k in deps),'')
+    # If launcher metadata is absent, use only explicit version / loader log messages.
+    if not ver or not loader:
+        try:
+            path=root/'logs'/'latest.log'
+            if not path.is_symlink():
+                with path.open('rb') as f:raw=f.read(256000).decode('utf-8','replace')
+                match=re.search(r'Loading Minecraft ([0-9][A-Za-z0-9_.-]*) with (Fabric|Quilt) Loader',raw,re.I)
+                if match:
+                    ver=ver or match[1];loader=loader or match[2].lower()
+                match=re.search(r'Minecraft Version:\s*([0-9][A-Za-z0-9_.-]*)',raw)
+                if match:ver=ver or match[1]
+                match=re.search(r'--fml\.mcVersion(?:[ ,=]+)([0-9][A-Za-z0-9_.-]*)',raw)
+                if match:ver=ver or match[1]
+                if re.search(r'--fml\.neoForgeVersion\b',raw,re.I):loader=loader or 'neoforge'
+                elif re.search(r'--fml\.forgeVersion\b',raw,re.I):loader=loader or 'forge'
+        except OSError:pass
+    loader=str(loader or '').lower()
+    return str(ver or ''),loader if loader in ('forge','neoforge','fabric','quilt') else ''
 
 @dataclass
 class Change:
@@ -241,7 +270,7 @@ class Workspace:
         m['status']='restored'; atomic_write(folder/'manifest.json',json.dumps(m,indent=2).encode())
 
 def jar_info(p):
-    info={'file':p.name,'enabled':not p.name.endswith('.disabled'),'ids':[],'version':'','loader':'?','requires':[],'issue':''}
+    info={'name':p.name.removesuffix('.disabled').removesuffix('.jar'),'file':p.name,'enabled':not p.name.endswith('.disabled'),'ids':[],'version':'','loader':'?','requires':[],'issue':''}
     try:
         with zipfile.ZipFile(p) as z:
             def read(n):
@@ -249,14 +278,14 @@ def jar_info(p):
                 return z.read(n).decode('utf-8',errors='replace')
             names=set(z.namelist())
             if 'fabric.mod.json' in names:
-                m=json.loads(read('fabric.mod.json')); info.update(ids=[m['id']],version=str(m.get('version','')),loader='fabric',requires=list(m.get('depends',{})))
+                m=json.loads(read('fabric.mod.json')); info.update(name=m.get('name') or info['name'],ids=[m['id']],version=str(m.get('version','')),loader='fabric',requires=list(m.get('depends',{})))
             elif 'quilt.mod.json' in names:
-                m=json.loads(read('quilt.mod.json')).get('quilt_loader',{}); info.update(ids=[m.get('id','')],version=str(m.get('version','')),loader='quilt',requires=[x.get('id') for x in m.get('depends',[]) if isinstance(x,dict) and x.get('id')])
+                m=json.loads(read('quilt.mod.json')).get('quilt_loader',{}); info.update(name=(m.get('metadata') or {}).get('name') or info['name'],ids=[m.get('id','')],version=str(m.get('version','')),loader='quilt',requires=[x.get('id') for x in m.get('depends',[]) if isinstance(x,dict) and x.get('id')])
             elif names&{'META-INF/neoforge.mods.toml','META-INF/mods.toml'}:
                 n='META-INF/neoforge.mods.toml' if 'META-INF/neoforge.mods.toml' in names else 'META-INF/mods.toml'; m=tomllib.loads(read(n)); mods=m.get('mods',[])
-                info.update(ids=[x['modId'] for x in mods],version=', '.join(str(x.get('version','')) for x in mods),loader='neoforge' if 'neoforge' in n else 'forge',requires=[x['modId'] for d in m.get('dependencies',{}).values() for x in d if x.get('mandatory') is True or x.get('type')=='required'])
+                info.update(name=', '.join(str(x.get('displayName') or x.get('modId','')) for x in mods) or info['name'],ids=[x['modId'] for x in mods],version=', '.join(str(x.get('version','')) for x in mods),loader='neoforge' if 'neoforge' in n else 'forge',requires=[x['modId'] for d in m.get('dependencies',{}).values() for x in d if x.get('mandatory') is True or x.get('type')=='required'])
             elif 'mcmod.info' in names:
-                m=json.loads(read('mcmod.info')); mods=m if isinstance(m,list) else m.get('modList',[]); info.update(ids=[x.get('modid','') for x in mods],version=', '.join(str(x.get('version','')) for x in mods),loader='forge')
+                m=json.loads(read('mcmod.info')); mods=m if isinstance(m,list) else m.get('modList',[]); info.update(name=', '.join(str(x.get('name') or x.get('modid','')) for x in mods) or info['name'],ids=[x.get('modid','') for x in mods],version=', '.join(str(x.get('version','')) for x in mods),loader='forge')
     except Exception as e: info['issue']=str(e)
     return info
 

@@ -21,6 +21,17 @@ class Chats:
     def select(self,id):
         if not any(x['id']==id for x in self.data['sessions']): raise ValueError('Chat nicht gefunden.')
         self.data['active']=id; self.save()
+    def delete(self,id):
+        if not any(x['id']==id for x in self.data['sessions']):raise ValueError('Chat nicht gefunden.')
+        previous=self.data
+        sessions=[x for x in previous['sessions'] if x['id']!=id]
+        active=previous['active']
+        if not sessions:
+            sessions=[{'id':uuid.uuid4().hex,'created':datetime.now().isoformat(timespec='seconds'),'messages':[]}]
+        if active==id:active=sessions[-1]['id']
+        self.data={**previous,'sessions':sessions,'active':active}
+        try:self.save()
+        except Exception:self.data=previous;raise
     def append(self,role,content,media=None):
         m={'role':role,'content':str(content)}
         if role=='assistant' and media:m['media']=[{k:v for k,v in x.items() if k in ('name','description','icon_url','url','gallery','provider','version')} for x in media[:8]]

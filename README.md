@@ -1,6 +1,6 @@
 # Packsmith · Minecraft Studio
 
-Eine lokale, deutschsprachige Desktop-Anwendung zur Verwaltung und KI-gestützten Bearbeitung von Minecraft-Modpacks. Version 1.5.1. Der Quellcode ist vollständig enthalten. Keine Installation von Python-Paketen nötig, keine Cloud-Anmeldung für die lokalen Funktionen.
+Eine lokale, deutschsprachige Desktop-Anwendung zur Verwaltung und KI-gestützten Bearbeitung von Minecraft-Modpacks. Version 1.6.0. Der Quellcode ist vollständig enthalten. Keine Installation von Python-Paketen nötig, keine Cloud-Anmeldung für die lokalen Funktionen.
 
 ## Schnellstart unter Windows
 
@@ -166,3 +166,7 @@ Version 1.1.0 ergänzt acht automatisierte Tests für Versionsvergleich, Reposit
 Die optionale Websuche nutzt die bestehende ChatGPT-Plananmeldung. Sie kann offizielle Dokumentationen und indexierte Community-Beiträge (auch Reddit) recherchieren, sofern Modell und Konto dies unterstützen. Keine zusätzliche KI-API, keine Reddit-Massensammlung. Bei fehlender Unterstützung werden lokale Dokumentationswerkzeuge genutzt; tatsächliche Webquellen werden als solche angezeigt. Die Quellen sind versionsabhängig und Erfahrungsberichte keine bestätigten Regeln. In Einstellungen → KI & Quellen kann die Webrecherche deaktiviert werden.
 
 Einzelne Downloads können verworfen oder separat angewendet werden. Vor dem Anwenden prüft Packsmith bekannte Pflichtabhängigkeiten des Downloadplans. Mod-Umschaltungen bleiben ein zusammengehöriger Vorgang. Chat-Aktionsbuttons beziehen sich auf die neuen Vorschläge des aktuellen Auftrags. Bildmetadaten der letzten Antwort bleiben im Chatverlauf erhalten.
+
+## 1.6.0 – Studio Refinement
+
+Formatierte Chatantworten mit Markdown-Fettdruck, Überschriften, Listen, Code und Tabellen. Enter sendet, Shift+Enter erzeugt eine neue Zeile. Chats können einzeln nach Bestätigung gelöscht werden. Standardfont größer, Schriftart und Stärke einstellbar. Mod-Karten mit Namen aus JAR-Metadaten, eingebetteten PNG-Logos, Mehrfachauswahl und sicheren vormerkbaren Aktionen. Optionale Modrinth-Bildsuche über exakte SHA-1-Prüfsummen für die sichtbaren Mods; Cache jeweils maximal 150 PNGs. Instanzversion und Loader werden aus vorhandenen lokalen Metadaten oder expliziten Logangaben erkannt, sonst als unbekannt angezeigt. Dateien-Tab und Launcher-/Windows-/Modpack-Unterseiten entfernt; lokale Agent-Werkzeuge und vorhandene Startmenü-Verknüpfungen bleiben. Neue Modpack-Referenzen sowie dynamische Modpack-Suche und Projektinfos über Modrinth bzw. optional CurseForge; keine vollständige Kopie fremder Questbücher. Prism-Integration zum Erstellen und Starten von Instanzen ist noch nicht enthalten.
