@@ -2,6 +2,7 @@
 import tkinter as tk
 from tkinter import ttk
 import math
+from .card_view import CardViewport,CardRow,CardAction
 
 THEMES={
     'Ivory':('#e9dfce','#fcf9f1','#202b24','#465146','#d3b88f','#c0d0b1','#cbbda6','#26392b',False),
@@ -97,143 +98,17 @@ def style_round(app):
         s.layout(name,[(el,{'sticky':'nsew','children':[('Button.label',{'sticky':'nsew'})]})])
         s.configure(name,foreground=fg,padding=0)
         s.map(name,foreground=[('disabled',muted),('active',app.fg)])
-    # A single shared nine-slice surface for scrollable cards, not nested canvases.
-    normal=surface('scroll_card',app.panel,app.bg,radius=12)
-    el='PacksmithV184.card.surface'
-    if el not in s.element_names():s.element_create(el,'image',normal,border=12,padding=0,sticky='nsew')
-    s.layout('ScrollCard.TFrame',[(el,{'sticky':'nsew'})])
     app.round_signature=signature
 
-class CardViewport(ttk.Frame):
-    """Native clipped viewport. Move one child frame, never canvas window items."""
-    def __init__(self,parent):
-        super().__init__(parent)
-        self.offset=0;self.total=1;self.extent=1;self.layout_job=None
-        self.requested_fraction=None;self.inner_size=None;self.last_thumb=None
-        self.scheduler=self._root();self.disposed=False
-        self.scroll=ttk.Scrollbar(parent,orient='vertical',command=self.yview)
-        self.scroll._card_viewport=self
-        self.scroll.pack(side='right',fill='y');self.pack(side='left',fill='both',expand=True)
-        self.inner=ttk.Frame(self)
-        self.inner.place(x=0,y=0,relwidth=1)
-        self.bind('<Configure>',self.request_layout,add='+')
-        self.inner.bind('<Configure>',self.content_configured,add='+')
-        top=self.winfo_toplevel()
-        if not getattr(top,'_card_wheel_router',False):
-            top._card_wheel_router=True
-            for sequence in ('<MouseWheel>','<Button-4>','<Button-5>'):
-                top.bind(sequence,CardViewport.route_wheel,add='+')
-        self.request_layout()
-
-    @staticmethod
-    def owner(widget):
-        while widget is not None:
-            # Leave native independently scrolling controls alone.
-            if isinstance(widget,(tk.Text,tk.Listbox,ttk.Treeview,ttk.Combobox)):return None
-            if isinstance(widget,CardViewport):return widget
-            if getattr(widget,'_card_viewport',None) is not None:return widget._card_viewport
-            widget=getattr(widget,'master',None)
-        return None
-
-    @staticmethod
-    def route_wheel(event):
-        widget=event.widget
-        view=CardViewport.owner(widget)
-        if view is None:
-            # Some Windows wheel events go to the focused control instead of the hovered one.
-            try:
-                hovered=widget.winfo_containing(event.x_root,event.y_root)
-                if hovered is not None and hovered.winfo_toplevel()==widget.winfo_toplevel():
-                    view=CardViewport.owner(hovered)
-            except tk.TclError:return
-        if view is None or not view.winfo_ismapped():return
-        num=getattr(event,'num',None)
-        if num in (4,5):pixels=-48 if num==4 else 48
-        else:
-            delta=getattr(event,'delta',0)
-            if not delta:return
-            multiplier=12 if view.tk.call('tk','windowingsystem')=='aqua' else 48/120
-            pixels=-int(math.copysign(max(1,round(abs(delta)*multiplier)),delta))
-        view.move_pixels(pixels)
-        return 'break'
-
-    def content_configured(self,event):
-        size=(event.width,event.height)
-        if size!=self.inner_size:self.inner_size=size;self.request_layout()
-
-    def request_layout(self,event=None):
-        # App.destroy cancels root-owned callbacks. Register here on the same
-        # owner so Tcl command bookkeeping is not split across widgets.
-        if not self.disposed and self.layout_job is None:self.layout_job=self.scheduler.after_idle(self.sync_layout)
-
-    def sync_layout(self):
-        self.layout_job=None
-        if self.disposed:return
-        self.extent=max(1,self.winfo_height())
-        content=self.inner.winfo_reqheight() if self.inner.winfo_children() else 0
-        self.total=max(self.extent,content)
-        fraction=self.requested_fraction
-        if not content:self.requested_fraction=None
-        self.set_offset(round(fraction*self.total) if fraction is not None else self.offset)
-
-    def set_offset(self,offset):
-        target=max(0,min(self.total-self.extent,int(offset)))
-        if target!=self.offset:
-            self.offset=target;self.inner.place_configure(y=-target)
-        thumb=self.yview()
-        if thumb!=self.last_thumb:self.last_thumb=thumb;self.scroll.set(*thumb)
-
-    def move_pixels(self,pixels):
-        self.requested_fraction=None;self.set_offset(self.offset+pixels)
-
-    def yview(self,*args):
-        if not args:return (self.offset/self.total,min(1.0,(self.offset+self.extent)/self.total))
-        if args[0]=='moveto':self.yview_moveto(float(args[1]))
-        elif args[0]=='scroll':self.yview_scroll(int(args[1]),args[2])
-
-    def yview_moveto(self,fraction):
-        fraction=max(0.0,min(1.0,float(fraction)))
-        self.requested_fraction=fraction
-        self.set_offset(round(fraction*self.total))
-
-    def yview_scroll(self,number,what):
-        self.move_pixels(number*(max(1,int(self.extent*.9)) if what=='pages' else 48))
-
-    def destroy(self):
-        self.disposed=True
-        if self.layout_job is not None:
-            self.scheduler.after_cancel(self.layout_job);self.layout_job=None
-        super().destroy()
-
 class RoundedPanel(ttk.Frame):
-    """Canvas backdrop, ordinary packed children; no embedded Text windows."""
+    """Native non-overlaid panel. Stability over decorative outer corners."""
     def __init__(self,parent,app,*,radius=24,padding=12,edge=True):
-        super().__init__(parent)
+        super().__init__(parent,style='Card.TFrame')
         self.app=app;self.radius=radius;self.edge=edge
-        self.back=tk.Canvas(self,bd=0,highlightthickness=0,takefocus=0)
-        self.back.place(x=0,y=0,relwidth=1,relheight=1)
         self.body=ttk.Frame(self,style='Card.TFrame')
         self.body.pack(fill='both',expand=True,padx=padding,pady=padding)
-        self.back.tk.call('lower',str(self.back))
-        self.back.bind('<Configure>',self.redraw)
-        self.redraw()
     def redraw(self,event=None):
-        a=self.app;c=self.back
-        w=c.winfo_width();h=c.winfo_height()
-        c.configure(bg=a.bg);c.delete('surface')
-        if w<2 or h<2:return
-        r=min(self.radius,(w-2)//2,(h-2)//2)
-        if a.simple_ui.get():r=0
-        x1,y1,x2,y2=1,1,w-2,h-2
-        outline=blend(a.bg,a.line,.65) if self.edge else a.panel
-        if r>0:
-            points=[]
-            for cx,cy,start in ((x2-r,y1+r,-90),(x2-r,y2-r,0),(x1+r,y2-r,90),(x1+r,y1+r,180)):
-                for j in range(13):
-                    angle=math.radians(start+j*7.5)
-                    points.extend((cx+r*math.cos(angle),cy+r*math.sin(angle)))
-            c.create_polygon(points,fill=a.panel,outline=outline,tags='surface')
-        else:c.create_rectangle(x1,y1,x2,y2,fill=a.panel,outline=outline,tags='surface')
+        pass
 
 
 class GrassLoader(tk.Canvas):
@@ -292,9 +167,9 @@ def native_theme(app,widget=None):
                 if isinstance(w,tk.Text):w.configure(font='TkDefaultFont')
             elif isinstance(w,tk.Menu):
                 w.configure(bg=app.panel,fg=app.fg,activebackground=app.sel,activeforeground=app.fg)
+            elif isinstance(w,CardViewport):w.theme_changed()
             elif isinstance(w,tk.Canvas):
                 w.configure(bg=app.panel if isinstance(w.master,ttk.Frame) and w.master.cget('style')=='Card.TFrame' else app.bg)
-                if isinstance(w.master,RoundedPanel):w.master.redraw()
             elif isinstance(w,tk.Label):w.configure(bg=app.bg,fg=app.fg)
             for child in w.winfo_children():walk(child)
         except tk.TclError:pass

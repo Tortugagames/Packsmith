@@ -45,3 +45,6 @@ Nutzerwünsche: globale Pfadauswahl entfernen, Modpacks als zentraler Einstieg, 
 - Nutzerfreigabe: Karten-/Scrollfehler in allen gemeinsamen Kartenansichten zentral beheben; 1.8.3 war bereits veröffentlicht, deshalb separates kumulatives 1.8.4. Reale Abnahme am Nutzer-PC nach Release.
 
 1.8.4: Windows 124 bestanden/2 übersprungen; Linux 123 bestanden/3 übersprungen (je 126 Tests). Neuer Scroll-Regressionstest auf beiden Plattformen erfolgreich; Publish erfolgreich, alle vier ZIP-/SHA-256-/Recovery-Assets hochgeladen. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47210603856) · [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.4). Reale visuelle Abnahme am Nutzer-PC bleibt offen.
+
+## 1.8.5 – Render stability (implementiert, CI/Publish offen)
+- Schwere visuelle Regression in 1.8.4. Stabilitätskorrektur vor Features; tatsächliche Windows-Videoabnahme erforderlich. Größere Framework-Migration nur separat nach Nutzerentscheidung.

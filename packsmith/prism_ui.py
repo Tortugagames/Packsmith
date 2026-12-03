@@ -217,23 +217,20 @@ class PrismStudio:
         c=self.prism_connection
         self.prism_connection_text.set(('Prism erkannt' if c.executable else 'Prism-Programmdatei fehlt')+' · '+str(len(self.prism_rows))+' Prism-Modpacks' if c and c.instances else 'Prism-Datenordner auswählen · portable Installation möglich')
         if self.prism_connection_error:self.prism_connection_text.set('Prism-Verbindung prüfen: '+self.clean(self.prism_connection_error))
-        self.clear_cards(self.prism_cards)
-        if not self.prism_rows and not self.manual_instances:self.label(self.prism_cards,'Keine erkannten Instanzen. Verbinde deinen Launcher oder erstelle ein Modpack.','Muted.TLabel').pack(anchor='w',pady=12)
+        rows=[]
         listed={str(i.game.resolve()) for i in self.prism_rows}
         local=[p for p in self.manual_instances if p not in listed]
         total=len(self.prism_rows)+len(local);self.prism_page=min(self.prism_page,max(0,(total-1)//20));self.prism_page_text.set(f'{total} Modpacks · Seite {self.prism_page+1}/{max(1,(total+19)//20)}')
         start=self.prism_page*20;end=start+20
         for instance in self.prism_rows[start:end]:
-            card=self.card(self.prism_cards);r=ttk.Frame(card,style='Card.TFrame');r.pack(fill='x')
-            self.label(r,instance.name[:100],'Section.TLabel').pack(anchor='w')
-            self.label(r,f'Minecraft {instance.minecraft} · {instance.loader} {instance.loader_version} · {instance.mods} Mods','Muted.TLabel').pack(anchor='w')
-            r=ttk.Frame(card,style='Card.TFrame');r.pack(fill='x',pady=(5,0))
-            self.btn(r,'Bearbeiten',lambda v=instance:self.prism_edit(v)).pack(side='left')
-            self.btn(r,'Starten',lambda v=instance:self.prism_start(v),True).pack(side='left',padx=4)
-            self.btn(r,'Test-Logs',lambda v=instance:self.prism_logs(v)).pack(side='left',padx=4)
+            actions=[design.CardAction('Bearbeiten',lambda v=instance:self.prism_edit(v)),
+                design.CardAction('Starten',lambda v=instance:self.prism_start(v),True),
+                design.CardAction('Test-Logs',lambda v=instance:self.prism_logs(v))]
+            rows.append(design.CardRow(str(instance.game),instance.name,(f'Minecraft {instance.minecraft} · {instance.loader} {instance.loader_version} · {instance.mods} Mods',),actions))
         for path in local[max(0,start-len(self.prism_rows)):max(0,end-len(self.prism_rows))]:
-            card=self.card(self.prism_cards);q=Path(path);self.label(card,q.parent.name if q.name in ('minecraft','.minecraft') else q.name,'Section.TLabel').pack(anchor='w')
-            self.label(card,'Lokales Modpack','Muted.TLabel').pack(anchor='w');self.btn(card,'Bearbeiten',lambda v=path:self.safe(lambda:self.open_root(v)),True).pack(anchor='w',pady=4)
+            q=Path(path);name=q.parent.name if q.name in ('minecraft','.minecraft') else q.name
+            rows.append(design.CardRow(path,name,('Lokales Modpack',),[design.CardAction('Bearbeiten',lambda v=path:self.open_root(v),True)]))
+        self.prism_cards.set_rows(rows,'Keine erkannten Instanzen. Verbinde deinen Launcher oder erstelle ein Modpack.')
     def prism_configure(self):
         if self.busy:return
         # Each selection is explicit; cancel does not overwrite previous settings.
@@ -370,35 +367,31 @@ class PrismStudio:
         page=0;attempted=set();page_size=12
         nav=self.row(d);counter=tk.StringVar()
         ttk.Label(nav,textvariable=counter,style='Muted.TLabel').pack(side='left')
-        canvas,cards=self.card_area(d);images=[];d._images=images
+        canvas,cards=self.card_area(d)
         def draw(load=True):
             nonlocal page
             if not d.winfo_exists():return
-            self.clear_cards(cards);images.clear()
+            rows=[]
             tokens=list(dict.fromkeys(self.prism_projects.get().split()))
             page=min(page,max(0,(len(tokens)-1)//page_size));visible=tokens[page*page_size:(page+1)*page_size]
             counter.set(f'{len(tokens)} Mods · Seite {page+1}/{max(1,(len(tokens)+page_size-1)//page_size)}')
             prev.state(['!disabled'] if page else ['disabled']);nxt.state(['!disabled'] if (page+1)*page_size<len(tokens) else ['disabled'])
             by_token={r['token']:r for r in self.prism_report}
-            if not tokens:self.label(cards,'Noch keine Mods ausgewählt.','Muted.TLabel').pack(anchor='w')
             for token in visible:
                 meta=by_token.get(token,{})
-                card=self.card(cards);r=self.row(card)
-                self.picture(r,meta,images)
-                body=ttk.Frame(r,style='Card.TFrame');body.pack(side='left',fill='x',expand=True)
-                self.label(body,str(meta.get('name',token))[:100],'Section.TLabel').pack(anchor='w')
                 state=meta.get('ok');prefix='✓ ' if state is True else '⚠ ' if state is False else '○ '
                 source=meta.get('provider') or ('CurseForge' if token.startswith('cf:') else 'Modrinth')
-                ttk.Label(body,text=source+' · '+prefix+meta.get('status','Noch nicht geprüft'),style='Card.Muted.TLabel',wraplength=360).pack(anchor='w')
                 def remove(t=token):
                     if self.busy:return
                     self.prism_projects.set(' '.join(x for x in self.prism_projects.get().split() if x!=t));draw()
-                self.btn(r,'Entfernen',remove,lock=False).pack(side='right')
+                actions=[design.CardAction('Entfernen',remove)]
                 if state is False:
                     def replace(t=token):
                         if self.busy:return
                         d.destroy();self.safe(lambda:self.prism_search(t.removeprefix('cf:'),replace=t))
-                    self.btn(r,'Ersetzen…',replace,lock=False).pack(side='right',padx=4)
+                    actions.append(design.CardAction('Ersetzen…',replace))
+                rows.append(design.CardRow(token,str(meta.get('name',token)),(source+' · '+prefix+meta.get('status','Noch nicht geprüft'),),actions,self.cached_picture(meta),'◆'))
+            cards.set_rows(rows,'Noch keine Mods ausgewählt.')
             if not load or self.busy:return
             pending=[(t,dict(by_token.get(t,{}))) for t in visible if t not in attempted]
             if not pending:return
@@ -450,15 +443,9 @@ class PrismStudio:
             d=tk.Toplevel(self,bg=self.bg);d.title('Mods finden');d.geometry('760x580');d.transient(self)
             self.section(d,'Passende Mods auswählen','Wähle den richtigen Mod und Anbieter. Kompatibilität anschließend separat prüfen.')
             for warning in warnings:ttk.Label(d,text=self.clean(warning),style='Muted.TLabel',wraplength=700).pack(anchor='w',padx=8)
-            canvas,cards=self.card_area(d);images=[];d._images=images
-            if not rows:self.label(cards,'Keine Treffer. Versuche einen anderen Suchbegriff.','Muted.TLabel').pack(anchor='w')
-            buttons={}
+            canvas,cards=self.card_area(d);models=[];buttons={}
             for meta in rows:
                 pid=meta['token']
-                card=self.card(cards);r=self.row(card);self.picture(r,meta,images)
-                body=ttk.Frame(r,style='Card.TFrame');body.pack(side='left',fill='x',expand=True)
-                self.label(body,str(meta['name'])[:100],'Section.TLabel').pack(anchor='w')
-                ttk.Label(body,text=meta['provider']+' · '+str(meta.get('description') or '')[:160],style='Card.Muted.TLabel',wraplength=360).pack(anchor='w')
                 def add(m=meta):
                     if self.busy:return
                     tokens=self.prism_projects.get().split()
@@ -467,8 +454,11 @@ class PrismStudio:
                     self.prism_report=[r for r in self.prism_report if r.get('token') not in (m['token'],replace)]+[m.copy()]
                     self.prism_projects.set(' '.join(tokens));self.prism_update_summary()
                     if replace is not None:d.destroy();self.prism_selected_dialog();return
-                    buttons[m['token']].configure(text='Ausgewählt');buttons[m['token']].state(['disabled'])
-                btn=self.btn(r,'Ersetzen' if replace is not None else 'Hinzufügen',add,True,lock=False);btn.pack(side='right');buttons[pid]=btn
-                if replace is None and pid in self.prism_projects.get().split():btn.configure(text='Ausgewählt');btn.state(['disabled'])
+                    buttons[m['token']].text='Ausgewählt';buttons[m['token']].enabled=False;cards.request_render()
+                already=replace is None and pid in self.prism_projects.get().split()
+                action=design.CardAction('Ausgewählt' if already else 'Ersetzen' if replace is not None else 'Hinzufügen',add,True,not already)
+                buttons[pid]=action
+                models.append(design.CardRow(pid,str(meta['name']),(meta['provider']+' · '+str(meta.get('description') or ''),),[action],self.cached_picture(meta),'◆'))
+            cards.set_rows(models,'Keine Treffer. Versuche einen anderen Suchbegriff.')
             self.btn(d,'Fertig',d.destroy,True,lock=False).pack(anchor='e',pady=8,padx=12);d.grab_set()
         self.task('Modrinth und verfügbare Kataloge werden durchsucht…',work,done)

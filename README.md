@@ -256,3 +256,6 @@ Verifikation: [CI](https://github.com/Tortugagames/Packsmith/actions/runs/471992
 - Scrollen per Mausrad und Scrollleiste in allen Kartenansichten (Modpacks, Mods, Änderungen, Verlauf, Auswahl und Suchergebnisse) vereinheitlicht. Stabilere native Kartenfläche; sieben Themes und schlichte Darstellung erhalten. Keine Änderung an Modpackdaten.
 
 1.8.4: Windows 124 bestanden/2 übersprungen; Linux 123 bestanden/3 übersprungen (je 126 Tests). Neuer Scroll-Regressionstest auf beiden Plattformen erfolgreich; Publish erfolgreich, alle vier ZIP-/SHA-256-/Recovery-Assets hochgeladen. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47210603856) · [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.4). Reale visuelle Abnahme am Nutzer-PC bleibt offen.
+
+## 1.8.5 – Render stability (implementiert, CI/Publish offen)
+- Kartenrenderer ohne verschobene Kindfenster; Mausrad, Scrollleiste, Tastatur (Pfeile, Enter, Bild auf/ab, Pos1/Ende), Rechtsklick/Kopieren. Große Panels nativ ohne überlagerte Hintergrundfläche. Modpackdaten, Chats, Recovery und Kontingent-Schutz unverändert. Reale Windows-Darstellung noch zu bestätigen.

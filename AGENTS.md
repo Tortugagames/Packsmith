@@ -48,3 +48,6 @@ Stand: 2026-12-03, stabile Version 1.8.4. Gilt für das gesamte Repository. Bei 
 
 ## Scroll-Anforderung 2026-12-03
 - Mausrad über allen Karten und deren Bedienelementen; stabiler Scrollbar-Drag, keine überlappenden/flackernden Karten. Gemeinsame Lösung für Modpacks, Mods, Änderungen, Verlauf, Modauswahl und Suchergebnisse. Rundungen, Themes und Kompatibilitätsmodus erhalten.
+
+## Rendering-Regel nach Nutzerfeedback 1.8.4
+- Keine bewegten nativen Kindfenster oder Canvas-Window-Einbettungen für Kartenlisten. Ein viewport-begrenzter Zeichenbereich pro Liste; nur sichtbare Karten zeichnen. Keine überlagerten Canvas-Hintergründe bei großen Panels. Sichtbare Nutzerregression hat Vorrang vor früherem automatisiertem Testerfolg. Native Chattexte, Sicherheitsbestätigungen, Themes und Bedienfunktionen erhalten.

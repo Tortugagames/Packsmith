@@ -134,7 +134,7 @@ class PrismTests(unittest.TestCase):
                 app.update()
                 app.prism_loaded=True;app.prism_connection=self.conn;app.prism_rows=prism.instances(self.conn)
                 app.nb.select(app.prism_tab);app.update();app.prism_render()
-                self.assertEqual(len(app.prism_cards.winfo_children()),1)
+                self.assertEqual(len(app.prism_cards.rows),1);self.assertEqual(app.prism_cards.winfo_children(),[])
                 for theme in design.THEMES:
                     app.theme.set(theme);app.apply_theme();app.prism_render()
                     self.assertFalse(app.simple_ui.get())

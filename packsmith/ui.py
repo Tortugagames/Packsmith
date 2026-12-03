@@ -75,9 +75,6 @@ class App(PrismStudio,tk.Tk):
         s.configure('Workspace.TNotebook',background=self.bg,borderwidth=0,tabmargins=0,bordercolor=self.bg,lightcolor=self.bg,darkcolor=self.bg)
         s.layout('Workspace.TNotebook.Tab',[])
         s.configure('Workspace.TFrame',background=self.bg)
-        # Native fallback for scrollable cards; the themed nine-slice surface is optional.
-        s.configure('ScrollCard.TFrame',background=self.panel)
-        s.layout('ScrollCard.TFrame',[('Frame.border',{'sticky':'nsew'})])
         # Always configure a visible native button fallback first.
         disabled=design.blend(self.bg,'#808080',.22);muted=design.blend(self.fg,disabled,.50)
         for name in design.BUTTON_STYLES:
@@ -456,7 +453,7 @@ class App(PrismStudio,tk.Tk):
         self.buttons[:]=[b for b in self.buttons if b.winfo_exists()]
         for b in self.buttons:b.state(['disabled'])
         self.lock_controls(True)
-        self.prism_sync_buttons()
+        self.refresh_card_views();self.prism_sync_buttons()
         def run():
             try:self.events.put(('done',done,work()))
             except Exception as e:self.events.put(('error',None,str(e)))
@@ -501,7 +498,7 @@ class App(PrismStudio,tk.Tk):
                 self.busy=False; self.progress.stop(); self.progress.pack_forget();self.step_bar.stop();self.work_panel.pack_forget();self.work_nav_tick(0)
                 for b in self.buttons:
                     if b.winfo_exists():b.state(['!disabled'])
-                self.lock_controls(False)
+                self.lock_controls(False);self.refresh_card_views()
                 if was_chat:self.finish_work(cancelled,typ=='error')
                 if cancelled:
                     self.status.set('Auftrag gestoppt · neue Änderungen verworfen');self.render_chat();self.render_chat_actions()
@@ -562,22 +559,19 @@ class App(PrismStudio,tk.Tk):
         page=self.visiblemods[self.mod_page*40:self.mod_page*40+40];pending=self.ws.pending if self.ws else {}
         key=(id(self.mods),query,self.mod_page,tuple(sorted(pending)),tuple((m['file'],repr(self.mod_remote.get(m['file']))) for m in page))
         if key==self.mod_render_key:self.update_mod_marks();return
-        self.mod_render_key=key;self.clear_cards(self.mod_cards);self.mod_images=[];self.mod_marks={};self.mod_icon_labels={}
-        self.icon_generation+=1;needed=[]
+        self.mod_render_key=key;self.mod_images=[];self.mod_marks={};self.mod_icon_labels={}
+        self.icon_generation+=1;needed=[];rows=[]
         self.mod_count.set(f'{len(self.visiblemods)} Mods · {len(self.mod_marked)} markiert · Seite {self.mod_page+1}/{max(1,(len(self.visiblemods)+39)//40)}')
-        if not self.visiblemods:self.label(self.mod_cards,'Keine Mods gefunden.','Muted.TLabel').pack(anchor='w',pady=16)
-        pending=self.ws.pending if self.ws else {}
-        for m in self.visiblemods[self.mod_page*40:self.mod_page*40+40]:
-            name=m['file'];card=self.card(self.mod_cards);row=ttk.Frame(card,style='Card.TFrame');row.pack(fill='x')
-            mark=self.btn(row,'☒' if name in self.mod_marked else '☐',lambda p=name:self.mark_mod(p));mark.pack(side='left',padx=(0,9));self.mod_marks[name]=mark
-            local=self.mod_icons.get(name)
+        for m in page:
+            name=m['file'];local=self.mod_icons.get(name)
             if name not in self.mod_icons or local and not Path(local).exists():needed.append(name)
-            self.mod_icon_labels[name]=self.picture(row,{'local_icon':self.mod_icons.get(name),**self.mod_remote.get(name,{})},self.mod_images,'◆')
-            body=ttk.Frame(row,style='Card.TFrame');body.pack(side='left',fill='x',expand=True)
-            ttk.Label(body,text=str(self.mod_remote.get(name,{}).get('name') or m.get('name') or name)[:150],style='Card.TLabel',font='PacksmithBold',wraplength=390).pack(anchor='w')
+            mark=design.CardAction('☒' if name in self.mod_marked else '☐',lambda p=name:self.mark_mod(p))
+            detail=design.CardAction('Details',lambda v=m:self.details_window(v.get('name') or v['file'],v['file']+'\n\nMod-IDs: '+', '.join(v['ids'])+'\nAbhängigkeiten: '+', '.join(v['requires'])+'\n'+v.get('issue','')))
             status='Vorgemerkt' if 'mods/'+name in pending else 'Aktiv' if m['enabled'] else 'Deaktiviert'
-            ttk.Label(body,text=' · '.join(v for v in (m.get('version',''),m.get('loader',''),status) if v),style='Card.TLabel').pack(anchor='w')
-            self.btn(row,'Details',lambda v=m:self.details_window(v.get('name') or v['file'],v['file']+'\n\nMod-IDs: '+', '.join(v['ids'])+'\nAbhängigkeiten: '+', '.join(v['requires'])+'\n'+v.get('issue',''))).pack(side='right')
+            title=str(self.mod_remote.get(name,{}).get('name') or m.get('name') or name)
+            row=design.CardRow(name,title,(' · '.join(v for v in (m.get('version',''),m.get('loader',''),status) if v),),[mark,detail],self.cached_picture({'local_icon':local,**self.mod_remote.get(name,{})}),'◆')
+            rows.append(row);self.mod_marks[name]=mark;self.mod_icon_labels[name]=row
+        self.mod_cards.set_rows(rows,'Keine Mods gefunden.')
         self.mod_canvas.yview_moveto(old_scroll)
         if self.ws and needed and self.nb.select()==str(self.mods_tab):
             self.icon_pending=(self.icon_generation,self.ws.root,needed);self.start_icon_job()
@@ -596,10 +590,11 @@ class App(PrismStudio,tk.Tk):
         if self.ws and self.ws.root==root and generation==self.icon_generation:
             self.mod_icons.update(result)
             for name in result:
-                label=self.mod_icon_labels.get(name)
-                if label is not None and label.winfo_exists():
+                row=self.mod_icon_labels.get(name)
+                if row is not None:
                     img=self.cached_picture({'local_icon':result[name],**self.mod_remote.get(name,{})})
-                    if img is not None:label.configure(image=img,text='',width=0);self.mod_images.append(img)
+                    if img is not None:row.image=img
+            self.mod_cards.request_render()
         self.start_icon_job()
     def mark_mod(self,name):
         if self.busy:return
@@ -608,8 +603,8 @@ class App(PrismStudio,tk.Tk):
         self.update_mod_marks(name)
     def update_mod_marks(self,only=None):
         items=self.mod_marks.items() if only is None else [(only,self.mod_marks[only])] if only in self.mod_marks else []
-        for name,b in items:
-            if b.winfo_exists():b.configure(text='☒' if name in self.mod_marked else '☐')
+        for name,b in items:b.text='☒' if name in self.mod_marked else '☐'
+        self.mod_cards.request_render()
         self.mod_count.set(f'{len(self.visiblemods)} Mods · {len(self.mod_marked)} markiert · Seite {self.mod_page+1}/{max(1,(len(self.visiblemods)+39)//40)}')
     def mark_all_mods(self):
         if self.busy:return
@@ -660,19 +655,18 @@ class App(PrismStudio,tk.Tk):
             if t.selection(): val=items[int(t.selection()[0])][0]; d.destroy(); self.safe(lambda:callback(val))
         ttk.Button(f,text='Auswählen',command=choose).pack(anchor='e',pady=8); t.bind('<Double-1>',lambda e:choose()); d.bind('<Return>',lambda e:choose()); d.bind('<Escape>',lambda e:d.destroy()); t.focus_set()
     def card_area(self,parent):
+        import weakref
         outer=ttk.Frame(parent);outer.pack(fill='both',expand=True)
-        view=design.CardViewport(outer)
-        return view,view.inner
+        view=design.CardViewport(outer,self)
+        if not hasattr(self,'card_views'):self.card_views=weakref.WeakSet()
+        self.card_views.add(view)
+        return view,view
+    def refresh_card_views(self):
+        for view in getattr(self,'card_views',()):
+            if not view.disposed:view.request_render()
     def clear_cards(self,parent):
         for child in parent.winfo_children():child.destroy()
-        if isinstance(parent.master,design.CardViewport):parent.master.request_layout()
         self.buttons[:]=[b for b in self.buttons if b.winfo_exists()]
-    def card(self,parent):
-        # A normal ttk frame paints the rounded border using a shared image.
-        # All controls remain native children, clipped by the viewport.
-        shell=ttk.Frame(parent,style='ScrollCard.TFrame');shell.pack(fill='x',pady=(0,8))
-        body=ttk.Frame(shell,style='Card.TFrame');body.pack(fill='both',expand=True,padx=12,pady=12)
-        return body
     def work_nav_tick(self,frame):
         if not hasattr(self,'chat_tab'):return
         active=self.busy and (self.job_cancel is not None or self.prism_cancel is not None)
@@ -739,27 +733,22 @@ class App(PrismStudio,tk.Tk):
         self.mark_label.set(f'{len(self.marked)} von {n} markiert')
         if self.nb.select()!=str(self.review_tab):
             self.render_chat_actions();return
-        self.clear_cards(self.review_cards);self.review_images=[]
-        if not pending:self.label(self.review_cards,'Alles aufgeräumt. Keine vorgemerkten Änderungen.','Muted.TLabel').pack(anchor='w',pady=16)
-        mode=self.review_filter.get()
-        displayed=set()
+        rows=[];mode=self.review_filter.get();displayed=set()
         for path,c in pending.items():
             if c.group and c.group in displayed:continue
             if c.group:displayed.add(c.group)
             name,kind,action,meta=self.change_info(c)
             if mode=='Mods' and kind!='Mod' or mode=='Configs / Scripts' and kind!='Datei' or mode=='Downloads' and (not meta.get('provider') or c.data is None) or mode=='Entfernen' and c.data is not None:continue
-            card=self.card(self.review_cards);row=ttk.Frame(card,style='Card.TFrame');row.pack(fill='x')
-            self.btn(row,'☒' if path in self.marked else '☐',lambda p=path:self.mark_change(p)).pack(side='left',padx=(0,8))
-            self.picture(row,meta,self.review_images,'−' if action=='Entfernen' else '+' if action=='Hinzufügen' else '≡')
-            body=ttk.Frame(row,style='Card.TFrame');body.pack(side='left',fill='x',expand=True)
-            ttk.Label(body,text=str(name)[:120],style='Card.TLabel',wraplength=390,font='PacksmithBold').pack(anchor='w')
-            ttk.Label(body,text=f"{kind} · {action} · Vorgemerkt"+(' · '+str(meta['provider']) if meta.get('provider') else ''),style='Card.TLabel').pack(anchor='w')
-            if meta.get('version'):ttk.Label(body,text=str(meta['version'])[:100],style='Card.TLabel').pack(anchor='w')
-            if meta.get('description'):ttk.Label(body,text=str(meta['description'])[:150],style='Card.TLabel',wraplength=430).pack(anchor='w')
-            if c.group:ttk.Label(body,text='Zusammengehöriger Vorgang',style='Card.TLabel').pack(anchor='w')
-            self.btn(row,'Details',lambda p=path:self.safe(lambda:self.change_dialog(p))).pack(side='right',padx=3)
-            self.btn(row,'×',lambda p=path:self.discard_paths([p])).pack(side='right',padx=3)
-            self.btn(row,'✓',lambda p=path:self.apply_paths([p])).pack(side='right',padx=3)
+            lines=[f"{kind} · {action} · Vorgemerkt"+(' · '+str(meta['provider']) if meta.get('provider') else '')]
+            if meta.get('version'):lines.append(str(meta['version']))
+            if meta.get('description'):lines.append(str(meta['description']))
+            if c.group:lines.append('Zusammengehöriger Vorgang')
+            actions=[design.CardAction('☒' if path in self.marked else '☐',lambda p=path:self.mark_change(p)),
+                design.CardAction('Details',lambda p=path:self.change_dialog(p)),
+                design.CardAction('× Verwerfen',lambda p=path:self.discard_paths([p])),
+                design.CardAction('✓ Anwenden',lambda p=path:self.apply_paths([p]),True)]
+            rows.append(design.CardRow(path,str(name),tuple(lines),actions,self.cached_picture(meta),'−' if action=='Entfernen' else '+' if action=='Hinzufügen' else '≡'))
+        self.review_cards.set_rows(rows,'Alles aufgeräumt. Keine passenden vorgemerkten Änderungen.')
         self.render_chat_actions()
     def mark_change(self,path):
         if self.busy or not self.ws:return
@@ -817,23 +806,18 @@ class App(PrismStudio,tk.Tk):
         self.safe(f)
     def history(self):
         if self.busy or self.nb.select()!=str(self.history_tab):return
-        self.clear_cards(self.history_cards);self.history_images=[]
-        self.hist=self.ws.history() if self.ws else []
-        if not self.hist:self.label(self.history_cards,'Noch keine angewendeten Änderungen.','Muted.TLabel').pack(anchor='w',pady=16)
+        rows=[];self.hist=self.ws.history() if self.ws else []
         for name,status in self.hist:
-            m=read_json(self.ws.backups/name/'manifest.json',{}) or {};changes=m.get('changes',[]);card=self.card(self.history_cards)
-            row=ttk.Frame(card,style='Card.TFrame');row.pack(fill='x')
+            m=read_json(self.ws.backups/name/'manifest.json',{}) or {};changes=m.get('changes',[])
             meta=(changes[0].get('meta') or {}) if changes else {}
-            self.picture(row,meta,self.history_images,'✓' if status=='applied' else '↶')
-            body=ttk.Frame(row,style='Card.TFrame');body.pack(side='left',fill='x',expand=True)
             title=', '.join(dict.fromkeys(str((c.get('meta') or {}).get('name') or Path(c.get('path','')).name) for c in changes)) or 'Backup'
-            ttk.Label(body,text=title[:150],style='Card.TLabel',wraplength=440,font=('TkDefaultFont',11,'bold')).pack(anchor='w')
             when=name[:8];clock=name[9:15]
             if len(when)==8 and len(clock)==6:when=f'{when[6:8]}.{when[4:6]}.{when[:4]} · {clock[:2]}:{clock[2:4]}'
             status_text={'applied':'Angewendet','restored':'Rückgängig gemacht','rolled_back':'Fehler – zurückgesetzt','prepared':'Wiederherstellung möglich'}.get(status,status)
-            ttk.Label(body,text=f'{when} · {status_text} · {len(changes)} Dateien',style='Card.TLabel').pack(anchor='w')
-            self.btn(row,'Details',lambda n=name:self.safe(lambda:self.history_details(n))).pack(side='right',padx=4)
-            if status in ('applied','prepared'):self.btn(row,'↶ Rückgängig',lambda n=name:self.restore(n)).pack(side='right',padx=4)
+            actions=[design.CardAction('Details',lambda n=name:self.history_details(n))]
+            if status in ('applied','prepared'):actions.append(design.CardAction('↶ Rückgängig',lambda n=name:self.restore(n)))
+            rows.append(design.CardRow(name,title,(f'{when} · {status_text} · {len(changes)} Dateien',),actions,self.cached_picture(meta),'✓' if status=='applied' else '↶'))
+        self.history_cards.set_rows(rows,'Noch keine angewendeten Änderungen.')
     def history_details(self,name):
         m=read_json(self.require().backups/name/'manifest.json',{}) or {}
         lines=[]

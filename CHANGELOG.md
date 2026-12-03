@@ -79,3 +79,6 @@ Update-Sperre, Import-Selbsttest und Rollback; historischer Stand mit separater 
 - Gemeinsamer Karten-Viewport mit nativer Clipping-Geometrie, Mausrad über untergeordneten Widgets und synchronisierter Scrollleiste; native gerundete Kartenfläche ohne Canvas pro Karte. GUI-Regression für Mausrad, Thumb-Kommandos, Resize, Theme-Wechsel, leere und neu befüllte Kartenliste. Stabile Version 1.8.4.
 
 1.8.4: Windows 124 bestanden/2 übersprungen; Linux 123 bestanden/3 übersprungen (je 126 Tests). Neuer Scroll-Regressionstest auf beiden Plattformen erfolgreich; Publish erfolgreich, alle vier ZIP-/SHA-256-/Recovery-Assets hochgeladen. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47210603856) · [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.4). Reale visuelle Abnahme am Nutzer-PC bleibt offen.
+
+## 1.8.5 – Render stability (implementiert, CI/Publish offen)
+- Kartenansichten auf viewport-begrenzten Renderer ohne bewegte Kindfenster umgestellt; große Panel-Hintergründe nativ. GUI-Regression mit 600 Karten, Sichtbarkeits-/Item-Grenzen, Scrollbar, Rad, Aktionen, Kopieren, Fenstergrößen, Themes und Kompatibilitätsmodus. Keine behauptete FPS-Verbesserung ohne reale Messung.

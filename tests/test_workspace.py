@@ -109,7 +109,6 @@ class WorkspaceTests(unittest.TestCase):
             finally:app.destroy()
     def test_card_viewport_wheel_drag_resize_and_rebuild(self):
         import tkinter as tk
-        from tkinter import ttk
         from packsmith import ui
         data=self.root/'data'
         with patch.object(ui,'settings',return_value={}),patch.object(ui,'save_settings'),patch.object(ui.App,'setup_desktop'),patch.object(ui.App,'start_saved_instance'),patch.object(ui,'Session',side_effect=lambda:cg.Session(data/'session.bin')):
@@ -120,59 +119,58 @@ class WorkspaceTests(unittest.TestCase):
             try:
                 app.prism_loaded=True
                 dialog=tk.Toplevel(app);dialog.geometry('640x420')
-                view,cards=app.card_area(dialog)
-                for i in range(40):
-                    body=app.card(cards)
-                    row=ttk.Frame(body,style='Card.TFrame');row.pack(fill='x')
-                    label=ttk.Label(row,text=f'Mod {i}',style='Card.TLabel');label.pack(side='left')
-                    button=app.btn(row,'Details',lambda:None);button.pack(side='right')
-                    if i==0:first_label,first_button=label,button
-                app.update()
-                originals=cards.winfo_children()
-                self.assertEqual(len(originals),40)
-                self.assertIsInstance(view,design.CardViewport)
-                self.assertNotIsInstance(view,tk.Canvas)
-                self.assertEqual(view.yview()[0],0.0)
-                self.assertLess(view.yview()[1],1.0)
-                self.assertEqual(originals[0].cget('style'),'ScrollCard.TFrame')
-                self.assertFalse(any(isinstance(w,tk.Canvas) for w in originals[0].winfo_children()))
-                first_label.event_generate('<MouseWheel>',delta=-120);app.update()
+                view,cards=app.card_area(dialog);called=[]
+                image=tk.PhotoImage(master=app,width=20,height=20);image.put('#447755',to=(0,0,20,20))
+                rows=[design.CardRow(str(i),f'Mod {i}',('Forge · Aktiv',),[design.CardAction('Details',lambda n=i:called.append(n))],image) for i in range(600)]
+                view.set_rows(rows);app.update()
+                self.assertIs(view,cards);self.assertEqual(view.winfo_children(),[])
+                self.assertEqual(len(view.rows),600);self.assertEqual(view.yview()[0],0.0)
+                self.assertLess(view.yview()[1],1.0);self.assertLess(len(view.visible_rows),12)
+                self.assertTrue(any(view.type(item)=='image' for item in view.find_all()))
+                self.assertFalse(any(view.type(item)=='window' for item in view.find_all()))
+                self.assertLess(len(view.find_all()),100)
+                view.event_generate('<MouseWheel>',delta=-120);app.update()
                 self.assertGreater(view.offset,0)
-                first_button.event_generate('<MouseWheel>',delta=120);app.update()
+                view.scroll.event_generate('<MouseWheel>',delta=120);app.update()
                 self.assertEqual(view.offset,0)
-                first_button.event_generate('<MouseWheel>',delta=-30);app.update()
-                self.assertGreater(view.offset,0)
-                self.assertLess(view.offset,48)
+                view.event_generate('<MouseWheel>',delta=-30);app.update()
+                self.assertGreater(view.offset,0);self.assertLess(view.offset,48)
                 if app.tk.call('tk','windowingsystem')=='x11':
-                    first_label.event_generate('<Button-5>');app.update()
-                    self.assertGreater(view.offset,48)
-                    first_label.event_generate('<Button-4>');app.update()
-                    self.assertLess(view.offset,48)
-                # Same command as dragging the real scrollbar thumb.
-                cmd=view.scroll.cget('command')
+                    view.event_generate('<Button-5>');app.update();self.assertGreater(view.offset,48)
+                    view.event_generate('<Button-4>');app.update();self.assertLess(view.offset,48)
+                command=view.scroll.cget('command')
                 for fraction in (.3,.8,.1,1.0):
-                    app.tk.call(cmd,'moveto',fraction);app.update()
-                    self.assertEqual(cards.winfo_y(),-view.offset)
-                    self.assertEqual(cards.winfo_children(),originals)
+                    app.tk.call(command,'moveto',fraction);app.update()
+                    self.assertEqual(view.rows,rows)
                     self.assertEqual(tuple(map(float,view.scroll.get())),view.yview())
+                    self.assertLess(len(view.find_all()),100)
+                    self.assertTrue(all(view.starts[i+1]>view.offset and view.starts[i]<view.offset+view.extent for i in view.visible_rows))
                 self.assertAlmostEqual(view.yview()[1],1.0)
-                dialog.geometry('490x310');app.update()
-                app.tk.call(cmd,'moveto',1.0);app.update()
+                dialog.geometry('490x310');app.update();app.tk.call(command,'moveto',1.0);app.update()
                 self.assertAlmostEqual(view.yview()[1],1.0)
                 for theme in design.THEMES:
                     app.theme.set(theme);app.apply_theme();app.update()
-                    app.tk.call(cmd,'moveto',.25);app.update()
-                    self.assertGreater(view.offset,0)
-                    self.assertEqual(cards.winfo_children(),originals)
-                    self.assertIn('PacksmithV184.card.surface',str(app.style.layout('ScrollCard.TFrame')))
+                    app.tk.call(command,'moveto',.25);app.update()
+                    self.assertGreater(view.offset,0);self.assertEqual(view.rows,rows)
+                    self.assertEqual(view.cget('bg'),app.bg)
+                    self.assertLess(len(view.find_all()),100)
                 app.simple_ui.set(True);app.apply_theme();app.update()
-                self.assertIn('Frame.border',str(app.style.layout('ScrollCard.TFrame')))
-                app.clear_cards(cards);app.update()
-                self.assertEqual(view.yview(),(0.0,1.0));self.assertEqual(cards.winfo_y(),0)
-                for i in range(20):ttk.Label(app.card(cards),text='New mod').pack()
-                view.yview_moveto(1);app.update()
-                self.assertAlmostEqual(view.yview()[1],1.0)
-                dialog.destroy();app.update()
+                self.assertFalse(any(view.type(item)=='polygon' for item in view.find_all()))
+                view.yview_moveto(0);app.update()
+                i,j,x1,y1,x2,y2=view.hitboxes[0]
+                view.event_generate('<Button-1>',x=int((x1+x2)/2),y=int((y1+y2)/2))
+                view.event_generate('<ButtonRelease-1>',x=int((x1+x2)/2),y=int((y1+y2)/2));app.update()
+                self.assertEqual(called,[0])
+                app.busy=True;view.invoke(0,0);self.assertEqual(called,[0]);app.busy=False
+                rows[0].actions[0].enabled=False;view.invoke(0,0);self.assertEqual(called,[0])
+                view.select_row(599);app.update();self.assertAlmostEqual(view.yview()[1],1.0)
+                with patch.object(app,'copy') as copy:view.copy_selected();copy.assert_called_once_with('Mod 599\nForge · Aktiv')
+                view.set_rows([],'Keine Mods');app.update();self.assertEqual(view.yview(),(0.0,1.0))
+                view.set_rows(rows[:20]);view.yview_moveto(1);app.update();self.assertAlmostEqual(view.yview()[1],1.0)
+                for size in ('890x620','1240x780','950x640','1280x800'):
+                    app.geometry(size);app.update()
+                    self.assertEqual(app.nav_shell.winfo_children(),[app.nav_shell.body])
+                view.request_render();dialog.destroy();app.update()
             finally:app.destroy()
     def test_raster_in_chat_all_themes(self):
         import tkinter as tk
