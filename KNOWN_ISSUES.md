@@ -61,3 +61,5 @@ Verifikation: [CI](https://github.com/Tortugagames/Packsmith/actions/runs/471992
 
 ## 1.8.4 – Scroll & Card stability (implementiert, CI/Publish noch offen)
 - Nutzer meldet fehlendes/ungleichmäßiges Mausrad-Scrolling und verzerrte Karten beim Ziehen der vertikalen Scrollleiste. Bestätigter Codebefund: Wheel-Bindings nur auf ausgewählten Widgets; Canvas-Window mit weiteren Canvas-Hintergründen und unmittelbare Geometrieupdates. Letztere sind plausible, nicht am Nutzer-PC nachgewiesene Ursache der Renderingartefakte. Native Viewport-/Frame-Lösung implementiert; automatisierte GUI-Tests, visuelle Windows-Abnahme auf Nutzer-PC noch offen.
+
+- Isolierter Tk/Xvfb-Nachtest während der Entwicklung: bei neu gefüllter Liste konnte ein vor Abschluss der verschachtelten Geometrieberechnung gesetzter Scrollwunsch verloren gehen. Korrigiert durch Beibehalten der gewünschten relativen Position über Geometrieupdates hinweg; Mausrad verwendet Pixelposition. Isolierter Nachtest erfolgreich; vollständige CI erneut erforderlich.

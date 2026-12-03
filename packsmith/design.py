@@ -68,9 +68,9 @@ def style_round(app):
     assets=app.round_assets
     signature=(app.bg,app.panel,app.accent,app.sel,app.fg)
     changed=getattr(app,'round_signature',None)!=signature
-    def surface(key,color,outer,edge=None):
+    def surface(key,color,outer,edge=None,radius=14):
         if not changed and key in assets:return assets[key]
-        fresh=rounded_image(app,color,14,edge,outer)
+        fresh=rounded_image(app,color,radius,edge,outer)
         if key in assets:
             assets[key].blank()
             assets[key].tk.call(str(assets[key]),'copy',str(fresh))
@@ -98,7 +98,7 @@ def style_round(app):
         s.configure(name,foreground=fg,padding=0)
         s.map(name,foreground=[('disabled',muted),('active',app.fg)])
     # A single shared nine-slice surface for scrollable cards, not nested canvases.
-    normal=surface('scroll_card',app.panel,app.bg)
+    normal=surface('scroll_card',app.panel,app.bg,radius=12)
     el='PacksmithV184.card.surface'
     if el not in s.element_names():s.element_create(el,'image',normal,border=12,padding=0,sticky='nsew')
     s.layout('ScrollCard.TFrame',[(el,{'sticky':'nsew'})])
@@ -169,7 +169,8 @@ class CardViewport(ttk.Frame):
         self.extent=max(1,self.winfo_height())
         content=self.inner.winfo_reqheight() if self.inner.winfo_children() else 0
         self.total=max(self.extent,content)
-        fraction=self.requested_fraction;self.requested_fraction=None
+        fraction=self.requested_fraction
+        if not content:self.requested_fraction=None
         self.set_offset(round(fraction*self.total) if fraction is not None else self.offset)
 
     def set_offset(self,offset):
@@ -189,7 +190,7 @@ class CardViewport(ttk.Frame):
 
     def yview_moveto(self,fraction):
         fraction=max(0.0,min(1.0,float(fraction)))
-        if self.layout_job is not None:self.requested_fraction=fraction
+        self.requested_fraction=fraction
         self.set_offset(round(fraction*self.total))
 
     def yview_scroll(self,number,what):
