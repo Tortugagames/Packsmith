@@ -1,0 +1,29 @@
+# Packsmith – Designsystem
+
+Stand 2026-12-03, Soft Studio 1.7.4 + Performance 1.7.5. Quelle für exakte Tokens: packsmith/design.py.
+
+## Gestaltungsprinzip
+Modernes, ruhiges Minecraft-Studio statt klassischer kantiger Windows-Utility. Ivory/Sand als Standard, Sage für Hover/aktive Navigation. Dezente visuelle Ebenen, gut lesbare Schrift, kompakte Bedienelemente, wenig unnötiger Erklärungstext. Funktion und Startstabilität vor dekorativen Effekten.
+
+| Theme | Hintergrund | Panel | Text | Sekundärtext | Akzent | Auswahl/Hover | Rand | Akzenttext |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Ivory | #e9dfce | #fcf9f1 | #202b24 | #465146 | #d3b88f | #c0d0b1 | #cbbda6 | #26392b |
+| Midnight | #1c222c | #272f3b | #edf1f7 | #bdc8d8 | #a7bce0 | #435673 | #455268 | #172333 |
+| Clay | #eaddd4 | #fff5ed | #392a29 | #69534e | #d7a38c | #e9c2ad | #ceb4a7 | #382923 |
+| Glacier | #dce7eb | #f6fbfd | #233842 | #4d6571 | #a3c4d2 | #bdd9e4 | #adc1ca | #20353d |
+| Lavender | #e5deed | #faf7fd | #352e43 | #62566f | #c3addc | #d7c8e8 | #c6b8d2 | #30253e |
+
+Forest wurde auf Wunsch entfernt und migriert zu Midnight. Schriftart, Größe und Stärke bleiben einstellbar; Windows-Standard Segoe UI. Keine fest verdrahteten hellen Farben in dunklen Themes.
+
+## Rundungen und Interaktion
+- Buttons 12 px; Chat und Composer 26 px; Navigation 20 px; Modpack-Leiste 18 px; Arbeitsstatus 18 px; Mod-/Änderungs-/Verlaufskarten zurückhaltende 8 px.
+- Native Tk/ttk mit kleinen Nine-Slice-Buttonbildern, Canvas-Panels und einer nativen Chat-Textfläche. Keine verschachtelten Textfelder im Chat. Kurze eigene Nachrichten rechtsbündig als runde Bildstreifen mit selektierbaren Textglyphen; lange/komplexe Nachrichten als schlichte Darstellung.
+- Buttons bei Arbeit sichtbar, nicht klickbar, farblich ausgegraut (kein plötzliches Verschwinden). Stoppen verfügbar. Tastaturfokus sichtbar halten.
+- Chattexte, eigene Nachrichten, Tabellen selektierbar und kopierbar; Kontextmenü kopiert Originalnachricht bzw. TSV/Code. Scrollen über Tabellen muss funktionieren.
+- Auto-Follow ausschließlich am unteren Ende; beim Lesen älterer Inhalte nicht springen. Expliziter „Ans Ende“-Button.
+- Enter sendet, Shift+Enter neue Zeile; kein zusätzlicher Tastaturhinweis oder Nutzungsbutton im Chat. Modellwahl, Anhänge und erneutes Senden am Composer. Keine nachträgliche Bearbeitung gesendeter Nachrichten.
+- Arbeitsstatus nennt echte Tätigkeit; Prozentwerte nur bei messbaren Schritten, keine erfundenen Zeitprognosen.
+- Seit 1.7.5: kleiner eigener isometrischer hüpfender Grasblock mit Schatten und Ladepunkten, 12,5 FPS, nur ein Timer während laufender Aufgaben; stoppt bei Abschluss, reduzierte Bewegung im Kompatibilitätsmodus.
+
+## Technische Regeln
+Tk nur im UI-Thread; keine blockierenden Archiv-/Netzwerkzugriffe in UI-Callbacks. Bildcaches begrenzen, Layout nicht unnötig neu aufbauen. Kompatibilitätsmodus und sicherer Start beibehalten. Neue UI in allen fünf Themes, mit langen vorhandenen Chats, unterschiedlichen Fenstergrößen, Tastatur-/Mausbedienung und Windows-Tests überprüfen. Ein Mockup oder Linux-Prototyp ist keine Bestätigung der Windows-Darstellung.

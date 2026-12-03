@@ -1,0 +1,55 @@
+# Packsmith – Projektkontext und Architektur
+
+Stand: 2026-12-03. Zuletzt verifizierter veröffentlichter Stand: Packsmith 1.7.5, Recovery 1.0.0. Repository: Tortugagames/Packsmith. Release-Stand bei jedem neuen Auftrag erneut prüfen. Diese Dokumentation ist ein technischer Einstieg, kein Ersatz für den Quellcode.
+
+## Ziel
+Eine lokale deutschsprachige Minecraft-Modpack-Studio-Anwendung für Windows, mit einfacher KI-gestützter Modverwaltung, Fehleranalyse, Rezept-/Config-/Quest-Erstellung, kontrollierten Änderungen und Backups. Das Projekt ist unabhängig von Modbot.gg. Keine zusätzlichen KI-Kosten über das vorhandene ChatGPT-Plankontingent hinaus; keine unnötigen Abhängigkeiten. Die UI soll modern, weich, ruhig und performant sein.
+
+## Aktuelle Bedienung
+Fünf Hauptbereiche: Assistent, Mods, Änderungen, Verlauf, Einstellungen. Einstellungen: KI & Quellen sowie Darstellung. Minecraft-Version und Loader werden aus Instanzmetadaten bzw. expliziten Logangaben erkannt; unbekannt bleibt unbekannt. Bestehende Prism-Instanzen können geöffnet werden; automatische Erstellung und vollständige Launcher-Integration sind noch nicht umgesetzt.
+- Chat pro Instanz, mehrere benennbare/löschbare Sessions, Live-Antworten, Kopieren, Tabellen/Code, Modellauswahl im Chat, Stoppen, bewusstes erneutes Senden, wachsende Eingabe, Dateiauswahl (max. vier Anhänge, 6 MiB gesamt).
+- Initial letzte 16 Nachrichten darstellen; ältere nachladen. Auto-Follow nur wenn am unteren Ende. Gesendete Nachrichten nicht bearbeiten. Native Windows-Drag-and-drop standardmäßig deaktiviert.
+- Mods: Metadaten, Suche, 40 Karten pro Seite, Mehrfachauswahl, Vormerken von Installation/Umschaltung/Entfernung. Modrinth und optional CurseForge; optionale Modrinth-Bildsuche nach Zustimmung über SHA-1.
+- Änderungen: selektive Vorschau, zusammengehörige Vorgänge, ausdrückliche Anwendung mit Backup; Verlauf zur Wiederherstellung.
+- Lokale Werkzeuge können freigegebene Configs, Scripts und Logs lesen. FTB-Quests/KubeJS/CraftTweaker-Erstellung ist versionsabhängig und muss im Spiel geprüft werden. Keine Shell-Ausführung durch den Agenten, keine eigenmächtige Anwendung, kein vollständiger Dependency-Solver oder Minecraft-Laufzeittest.
+
+## Module und Zuständigkeiten
+
+| Datei | Aufgabe |
+| --- | --- |
+| Packsmith.py, START-WINDOWS.bat | Start, Selbsttest bzw. Windows-Starter |
+| packsmith/ui.py | Tkinter-Oberfläche, Worker, Ereignisqueue, Navigation und Chat |
+| packsmith/design.py | Themes, abgerundete Elemente, Grasblock-Ladeanimation |
+| packsmith/chat_format.py | Markdown, native Textdarstellung, Bildstreifen für kurze Chatblasen, Kopierbereiche |
+| packsmith/chats.py | Lokale Chat-Sessions, Persistenz, letzte sechs abgeschlossene Dialogpaare als Modellkontext |
+| packsmith/chatgpt.py | OAuth/PKCE, Plan-Scope, Modellliste, Responses/SSE, Abbruch, lokale Ausgabediagnose |
+| packsmith/services.py | Modrinth/CurseForge-Katalog, Assistent und Werkzeugschleife (max. zehn Modellrunden) |
+| packsmith/core.py | Instanz-/Loader-Erkennung, Inventarcache, Pfadschutz, Änderungsvorschau, Backup/Restore |
+| packsmith/artwork.py | Lokale PNG-Extraktion und Cache |
+| packsmith/attachments.py | Begrenzte Text-/Bildanhänge, experimenteller Windows-Drop |
+| packsmith/knowledge.py | Modpack-Referenzen, Dokumentation, Issue-Suche und Community-Suchlinks |
+| packsmith/credentials.py | Lokale sichere Schlüsselablage für unterstützte Quellen |
+| packsmith/desktop.py | Windows-Startmenü und Icon |
+| packsmith/updater.py | Release-Prüfung und Update-Handoff |
+| packsmith/recovery.py | Unabhängiger Installer, Integritätsprüfung, Upgrade/Downgrade/Repair/Rollback |
+| build_release.py | ZIP, Dateimanifest, SHA-256, separates Recovery-Skript |
+| .github/workflows/release.yml | Windows-/Linux-Testmatrix und Veröffentlichung |
+
+## Daten und Vertrauensgrenzen
+- Programmordner: enthält Packsmith.py und packsmith/. Nur zugeordnete Programmdateien werden beim Versionswechsel verwaltet.
+- Windows-Datenordner: %LOCALAPPDATA%/Packsmith. Einstellungen, chats/, backups/, chatgpt-session.bin (DPAPI), lokale Bild-/Inventarcaches. Chats im Klartext; keine sensiblen Inhalte speichern oder übertragen. Backups sind Dateiänderungsbackups, keine vollständigen Weltbackups.
+- Recovery separat: %LOCALAPPDATA%/Packsmith-Recovery, eigene Kopie Packsmith-Recovery.pyw, recovery-settings.json, temporäre Transaktionen. Gemeinsame Prozesssperre. Startmenü-Verknüpfungen unabhängig.
+- Minecraft-Instanzen verbleiben im Launcher-Ordner. Änderungen erst nach bestätigter Vorschau; ursprünglichen Hash prüfen, Pfad-/Linkschutz erhalten.
+- Plananbindung: Scope chatgpt.tokens.use.direct; Nutzer bestätigt deaktivierte Credit-Nutzung im Konto. Keine alternative kostenpflichtige KI-Schnittstelle. Modellverfügbarkeit und Websuche kontoabhängig. Anmeldedaten niemals in Prompts. Externe Dokumentation/Community-Beiträge sind keine geprüften Kompatibilitätsgarantien.
+- Anhänge nur nach Zustimmung übertragen; Rohdaten nicht dauerhaft im Chatverlauf gespeichert.
+
+## Performance seit 1.7.5
+Metadaten-Cache anhand Dateiidentität, Größe und Zeitstempeln: max. 4096 RAM-Einträge, acht Instanzcaches auf Disk, je max. 8 MiB. Neu laden/Ctrl+R erzwingt Neuanalyse. Cache ist kein kryptografischer Nachweis und ersetzt keine Änderungsprüfungen. Modliste und Chats im Worker laden; Icons nur für sichtbare Seite extrahieren, Tk-Bildcache begrenzen; Modauswahl ohne Karten-Neuaufbau; Suche 180 ms verzögert. Versteckte Karten erst bei Bedarf. Chat inkrementell bei unverändertem Layout/Seitenanfang, sonst regulär neu aufbauen. Tk-Operationen im UI-Thread.
+
+## Recovery und Releases
+Stabile ZIPs und SHA-256-Dateien liegen in GitHub Releases. Recovery 1.0.0 lädt die Versionsliste dynamisch; kompatibles Release-Format beibehalten. Lokale ZIP plus Prüfsummendatei als Offline-Option. Repair derselben Version möglich; Versionsnummer und Manifest vergleichen. Nur offiziell zuordenbare Altdateien automatisch entfernen, unbekannte bewahren. Import-Selbsttest, Rollback-Journal und Wiederherstellung unterbrochener Installation. Keine Herausgebersignatur: Repository bleibt Vertrauensanker. Recovery-Selbstupdate über neuere gebündelte Kopie möglich; kein unabhängiger Update-Button in Recovery.
+Sicherer Start ab 1.7.1: gespeicherte Instanz nicht automatisch laden, schlichte Darstellung. Vor 1.4.0 separate KI-API; Recovery blockiert deren Start. 1.7.0 bekannter Startfehler.
+
+## Verifikation und Übergabe
+Letzte bestätigte Pipeline: https://github.com/Tortugagames/Packsmith/actions/runs/47046829628 — 102 Tests je Plattform, Windows 101 bestanden/1 übersprungen; Linux 99 bestanden/3 übersprungen. Publish erfolgreich. Release: https://github.com/Tortugagames/Packsmith/releases/tag/v1.7.5. Performance-Benchmarks in CHANGELOG.md. Nutzer bestätigte 1.7.4 und den vorherigen Recovery-Wechsel; 1.7.5 noch nicht ausdrücklich auf dem Nutzer-PC bestätigt.
+Testkommando: python -m unittest discover -s tests -v (unter Linux GUI mit xvfb-run). Release-Build: python build_release.py. Die vollständige CI prüft auch echte historische Release-Archive. Bei neuem Chat AGENTS.md beachten, aktuelle Releases/Head erneut abrufen.

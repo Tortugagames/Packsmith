@@ -1,0 +1,31 @@
+# Packsmith – verbindliche Entwicklungsvorgaben
+
+Stand: 2026-12-03, stabile Version 1.7.5. Gilt für das gesamte Repository. Bei einem neuen Chat zuerst diese Datei und PROJECT_CONTEXT.md lesen, danach ROADMAP.md, KNOWN_ISSUES.md, DESIGN.md und CHANGELOG.md sowie die betroffenen Quelldateien. Tatsächlichen Branch- und Release-Stand prüfen, nicht aus alten Chat-Aussagen ableiten. Neuere ausdrückliche Nutzerentscheidungen haben Vorrang.
+
+## Arbeitsweise
+- Deutschsprachige, unkomplizierte Bedienung; funktionierende Lösungen statt unnötiger Komplexität. Nutzer möchte konkrete Umsetzung im Repository, wenn er einen Entwicklungsschritt freigibt. Vorschläge allein sind keine Freigabe.
+- Windows ist Hauptplattform; Linux-Kompatibilität bewahren. Python >= 3.11 mit Tkinter; keine neuen Drittanbieterbibliotheken ohne begründete Zustimmung.
+- Bestehende Funktionen, Design und Datenformate nicht beiläufig verändern. Kleine, nachvollziehbare Änderungen, Regressionstests und sichere Migrationen. Unbekannte Fakten prüfen, nicht erfinden.
+- Main-Head vor Änderungen abrufen; fremde Änderungen respektieren, kein Force-Push, keine Überschreibung veröffentlichter Releases.
+- Keine Zugangsdaten, privaten Chats, lokalen Benutzerpfade, Modpacks, Logs oder personenbezogenen Informationen in GitHub speichern.
+
+## KI, Kosten und Dateisicherheit
+- Nutzer möchte ausschließlich sein vorhandenes ChatGPT-Plankontingent verwenden, keine zusätzliche KI-Abrechnung. Keine API-Key-Route, kostenpflichtigen Fallbacks, automatischen Credit-Käufe oder stillen Modellwechsel hinzufügen.
+- Vor KI-Anfragen Planberechtigung und bestätigte Credit-Sperre verlangen. Credit-Kontoeinstellungen können nicht durch Packsmith garantiert oder geändert werden. Bei Kontingentfehlern stoppen, nicht automatisch erneut anfragen. Offizielle Schnittstellen bei Änderungen aktuell prüfen.
+- Lokale Funktionen ohne KI-Anmeldung erhalten. CurseForge-Key ist optional und nur für den Modkatalog.
+- Datei-Lesefreigabe pro Konto und Instanz respektieren. Schreiboperationen nur vormerken; Anwendung erst nach ausdrücklicher Nutzerbestätigung und Backup. Pfadgrenzen, Linkschutz, Hashprüfung und zusammengehörige Änderungen beibehalten.
+- Stoppen stellt genau den vorgemerkten Zustand vor dem aktuellen Auftrag wieder her; ältere Vorschläge bleiben. Weitere KI-Aufrufe unterbinden. Bereits verwendetes Kontingent wird nicht erstattet.
+- Keine Bearbeitung bereits gesendeter Nachrichten. Wiederholen nur bewusst; keine unbeabsichtigte Wiederholung angewendeter Änderungen.
+
+## Release-Gate – besonders wichtig
+1. Betroffene Quelltexte prüfen, Regressionstests ergänzen; insbesondere Windows-UI, lange vorhandene Chats, Theme-Wechsel, Scrollposition, Abbruch, Datenpersistenz und Update/Recovery bei entsprechenden Änderungen.
+2. Version nur für einen neuen Software-Release in packsmith/__init__.py erhöhen. Dokumentation allein erfordert keinen neuen Release.
+3. Commit auf main nach Prüfung des aktuellen Heads. GitHub Actions führt Windows- und Linux-Tests aus. Bei Fehlern Logs analysieren, Ursache beheben, Tests erneut ausführen. Tests nicht abschwächen, um einen Release zu erzwingen.
+4. **Eine erfolgreiche Veröffentlichung erst melden, wenn beide Testjobs erfolgreich abgeschlossen sind, der Publish-Job erfolgreich war und die korrekte Release-Version samt ZIP und SHA-256-Datei tatsächlich als hochgeladen bestätigt ist.** Auch Recovery-Assets prüfen. Keine vorzeitige abschließende Erfolgsmeldung, solange Tests oder Veröffentlichung laufen. Keine endlosen Statusschleifen; sinnvolle Fortschrittsmeldungen und, falls eine tatsächliche Tool-/Zeitgrenze die Prüfung verhindert, den unvollständigen Status ausdrücklich angeben, nicht Erfolg behaupten.
+5. Tests unterscheiden: automatisierte GUI-/Importtests sind kein vollständiger Test auf dem Nutzer-PC; simulierte KI-Antworten sind kein realer Kontotest. Bei Performance-Aussagen Messbedingungen und Grenzen nennen.
+6. Bei jeder funktionalen Änderung die betroffenen Projektdokumente aktualisieren; CHANGELOG bei Releases, ROADMAP bei Entscheidungen, KNOWN_ISSUES bei Fehlern und DESIGN bei UI-Änderungen. Verifizierten Release-Stand und Nutzerbestätigung nicht verwechseln.
+
+## Recovery
+- Eigenständig nutzbar, auch wenn Packsmith nicht startet. Alte Releases behalten; keine dauerhafte Ansammlung kompletter Programmversionen auf dem PC.
+- Nur zuordenbare Programmdateien ersetzen/entfernen, Konflikte bestätigen, Prüfsummen und Manifest validieren, Transaktion sichern und bei Fehlern zurückrollen. Daten und Minecraft-Instanzen niemals durch Programmupdates überschreiben.
+- Bei Versionswechseln Kompatibilität der Datenformate prüfen; alte Versionen vor 1.4.0 enthalten eine separate kostenpflichtige KI-API und werden von Recovery nicht gestartet. Version 1.7.0 hat einen bekannten Windows-Startfehler.

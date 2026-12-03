@@ -1,0 +1,28 @@
+# Packsmith – bekannte Fehler und Einschränkungen
+
+Stand 2026-12-03, Version 1.7.5 veröffentlicht. Historische Fehler sind nicht automatisch aktuelle Fehler.
+
+| Betroffene Version | Symptom | Status / Vorgehen |
+| --- | --- | --- |
+| 1.6.0 | KI antwortet auch bei einfachen Fragen mit „(Keine Textantwort.)“ | 1.6.1 ergänzt SSE-Zusammenführung und Diagnose. Nutzer bestätigte funktionierende Antworten. Genaue serverseitige Ursache nicht vollständig nachgewiesen. |
+| 1.7.0 | Windows „Keine Rückmeldung“ beim Start mit bestehendem Chatverlauf | 1.7.1 vereinfacht Chatrendering und deaktiviert experimentellen Drop; Nutzer bestätigte stabilen Start. Exakte Ursache des ursprünglichen Hängers nicht isoliert. 1.7.0 nicht empfohlen. |
+| Manuelles Overlay-Downgrade 1.7.0 → 1.6.1 | Updater blockiert unverwaltete Datei (z. B. packsmith/attachments.py); gemischte Installation meldet falsche Version | 1.7.2 Recovery erkennt historische offizielle Dateien, prüft Manifest und repariert vollständig. Nutzer bestätigte erfolgreichen Einsatz. |
+| 1.7.3 | Rundungen im Nutzer-Screenshot optisch noch zu schwach | 1.7.4 Soft Studio mit deutlich sichtbaren Rundungen; Nutzer bestätigte Funktion. |
+| 1.7.4 erster CI-Lauf | Windows-Test für lange Chatverläufe fehlgeschlagen | Seitenlogik bei Bulk-History-Load korrigiert, Regressionstest erweitert, beide Tests und Release abgeschlossen. |
+| 1.7.5 | Keine konkrete neue Fehlermeldung dokumentiert | Automatisierte Tests erfolgreich; reale Installation und Performance auf Nutzer-PC noch nicht ausdrücklich bestätigt. |
+
+## Weiterhin bestehende Grenzen
+- Windows-Explorer-Drop standardmäßig aus; Anhänge über Dateiauswahl. Bilder modellabhängig.
+- Bei sehr langen/komplexen eigenen Nachrichten oder Kompatibilitätsmodus schlichtes Chatlayout; ältere Nachrichten nachladen. Keine eingebetteten Textfenster wieder einführen, ohne Start- und Scrolltests.
+- Keine verlässliche Prozentzahl für Modell-Denkzeit. Messbare Schritte verwenden echte Werte, sonst unbestimmte Anzeige. Abbruch eines laufenden Netzwerk-/Dateischritts ggf. nicht sofort.
+- Websuche und Modelle abhängig vom Konto und der Schnittstelle. Keine automatisch bezahlten Fallbacks. 429 nicht automatisch wiederholen.
+- Metadaten-Cache basiert auf Dateiattributen; bei Verdacht auf veraltete Angaben Neu laden/Ctrl+R. Keine kryptografische Dateiidentität durch Cache garantiert.
+- Recovery-SHA-256 schützt gegen beschädigte Downloads, nicht gegen ein kompromittiertes Repository. Importtest ist kein kompletter GUI-Test. Downgrade kann neuere Datenformate anders interpretieren. Versionen vor 1.4.0 nicht über Recovery starten.
+- Keine vollständige Prism-Integration, kein Minecraft-Laufzeittest, keine universelle Modkonflikt-/Questgarantie. Keine komplette Welt- oder Instanzsicherung durch Datei-Backups.
+
+## Fehlerdiagnose
+- Zuerst Version, OS, reproduzierbare Schritte und sichtbare Fehlermeldung erfassen. Keine persönlichen Pfade oder Zugangsdaten ins Repository übernehmen.
+- Leere KI-Antwort: lokale response-diagnostic.json im Packsmith-Datenordner prüfen (Ereigniszähler/Ausgabetypen, keine Rohprompts); bei Bedarf neue, kurze Testnachricht. Keine ungeprüfte Wiederholung bei Kontingentfehler.
+- Startproblem: Packsmith schließen, Recovery separat starten, Integrität prüfen, ggf. sicheren Start oder letzte funktionierende Version wählen. Persönliche Daten nicht löschen.
+- Updateproblem: Release und Prüfsumme über Recovery prüfen. Keine manuellen Versions-Overlays als Standardlösung.
+- CI-Fehler: tatsächliche Joblogs und exakten Commit prüfen, Fehler korrigieren, vollständige Matrix erneut ausführen; siehe AGENTS.md.

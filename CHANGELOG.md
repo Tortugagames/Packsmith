@@ -1,0 +1,57 @@
+# Packsmith – Versionshistorie
+
+Stand 2026-12-03. Zusammenfassung der 13 tatsächlich veröffentlichten stabilen GitHub-Releases; ältere Details nach Bedarf im jeweiligen Tag prüfen. Keine erfundenen Release-Einträge für nicht vorliegende Versionen. [Alle Releases](https://github.com/Tortugagames/Packsmith/releases).
+
+## [1.7.5](https://github.com/Tortugagames/Packsmith/releases/tag/v1.7.5) – Performance
+- Persistenter stat-basierter Mod-Metadaten-Cache; neue, geänderte und umbenannte Dateien erkennen, manuelle Neuanalyse möglich.
+- Chat/Inventar im Worker, Modlogos bei Bedarf, begrenzter Tk-Bildcache, Modmarkierung ohne Karten-Neuaufbau, Such-Debounce, verzögerter Aufbau versteckter Karten und inkrementelles Chatrendering.
+- Hüpfender Grasblock als globale Arbeitsanimation. Design, Datenformate, KI und Recovery beibehalten.
+- [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47046829628): Windows 101/102 bestanden, 1 übersprungen; Linux 99/102 bestanden, 3 übersprungen; Veröffentlichung erfolgreich.
+
+### Synthetische Benchmarks aus der Windows-CI
+| Anzahl Modarchive | Kalt (ms) | Warm (ms) |
+| ---: | ---: | ---: |
+| 100 | 49,3 | 6,8 |
+| 300 | 126,5 | 18,5 |
+| 600 | 277,9 | 38,8 |
+
+Beim Warmtest keine erneuten JAR-Metadaten-Parser-Aufrufe. Chatrendering bei 10/100/500 gespeicherten Nachrichten: 26,7/44,5/47,1 ms (max. 16 initial sichtbar). Keine Messung realer Nutzer-Modpacks, Gesamtstartzeit, RAM oder Modellantwortzeit.
+
+## [1.7.4](https://github.com/Tortugagames/Packsmith/releases/tag/v1.7.4) – Soft Studio
+Deutlich sichtbare Rundungen, kompakte Buttons, geformte eigene Chatblasen, weichere Panels und Statusbereich. Windows-Regressionsfehler beim Bulk-Chatladen vor Veröffentlichung behoben. Nutzer bestätigte Funktion.
+
+## [1.7.3](https://github.com/Tortugagames/Packsmith/releases/tag/v1.7.3) – Chat Studio
+Rundungen auf stabiler Basis, rechtsbündige Nachrichten, ausgerichtete Texttabellen, Kopier-Kontextmenü, Sprung ans Ende, Kompatibilitätsmodus. Nutzer fand Rundungen noch zu schwach.
+
+## [1.7.2](https://github.com/Tortugagames/Packsmith/releases/tag/v1.7.2) – Recovery
+Eigenständiges Recovery 1.0.0, dynamische Versionsliste, Reparatur/Downgrade/Upgrade, Offline-ZIP, Integritätsprüfung, Transaktionen/Rollback, eigene Startmenü-Verknüpfung. Interner Update-Handoff vereinheitlicht. Nutzer bestätigte erfolgreichen Einsatz.
+
+## [1.7.1](https://github.com/Tortugagames/Packsmith/releases/tag/v1.7.1) – Startup Hotfix
+Einzelne native Chat-Textfläche, letzte 16 Nachrichten zuerst, späterer Aufbau versteckter Karten, sicherer Start, Windows-Drop deaktiviert, temporär vereinfachte Rundungen. Nutzer bestätigte stabilen Start.
+
+## [1.7.0](https://github.com/Tortugagames/Packsmith/releases/tag/v1.7.0) – Chat Experience
+Fünf Themes, Live-Streaming, Stoppen mit Rücknahme neuer Vorschläge, Arbeitsfortschritt, Kopieren, Anhänge, Chat-Seitenleiste, Modellwahl und wachsender Composer. Bekannter Windows-Startfehler: nicht empfohlen.
+
+## [1.6.1](https://github.com/Tortugagames/Packsmith/releases/tag/v1.6.1) – Antwort-Hotfix
+SSE-Textfragmente und Ausgabeelemente zusammenführen, vollständige Toolcalls validieren, Diagnose für leere Antworten, unbrauchbare Dialogpaare nicht erneut senden. Nutzer bestätigte Funktion.
+
+## [1.6.0](https://github.com/Tortugagames/Packsmith/releases/tag/v1.6.0) – Studio Refinement
+Markdown-Chat, Tastaturbedienung, Modkarten/Mehrfachauswahl, Chatlöschung, automatische Versions-/Loader-Erkennung, reduzierter Workspace, erweiterte Wissensreferenzen.
+
+## [1.5.1](https://github.com/Tortugagames/Packsmith/releases/tag/v1.5.1) – Online-Wissen
+Optionale Websuche mit Plananbindung, Quellenanzeige, gruppierte sichere Änderungen und persistente Medienmetadaten.
+
+## [1.5.0](https://github.com/Tortugagames/Packsmith/releases/tag/v1.5.0) – Review & Wissen
+Änderungs-/Verlaufskarten, selektive Anwendung, Chat-Aktionsbuttons, Dokumentations- und Issue-Recherche, Modpack-Wissensquellen.
+
+## [1.4.0](https://github.com/Tortugagames/Packsmith/releases/tag/v1.4.0) – ChatGPT-Plan
+OAuth-Plananbindung, Entfernung alternativer kostenpflichtiger KI-API, lokale Anmeldung unabhängig vom Programmordner. Credit-Kontoeinstellungen beachten.
+
+## [1.3.0](https://github.com/Tortugagames/Packsmith/releases/tag/v1.3.0) – Studio Interface
+Ivory/Sand/Sage-Design, damals Forest-Alternative, Windows-Startmenü und verbesserte Instanz-/Kontofreigaben. Historische Version mit separater kostenpflichtiger KI-API.
+
+## [1.2.0](https://github.com/Tortugagames/Packsmith/releases/tag/v1.2.0) – Foundation
+Update-Sperre, Import-Selbsttest und Rollback; historischer Stand mit separater KI-API, lokaler Schlüssel-/Budgetverwaltung. Ältere Details im Release-Quellcode. Recovery startet Versionen vor 1.4.0 nicht.
+
+## Unreleased
+Nur Projektdokumentation zur Übergabe zwischen Chats; keine Softwareänderung oder neue Versionsnummer.

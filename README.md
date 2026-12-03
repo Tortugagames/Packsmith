@@ -1,6 +1,17 @@
 # Packsmith · Minecraft Studio
 
-Eine lokale, deutschsprachige Desktop-Anwendung zur Verwaltung und KI-gestützten Bearbeitung von Minecraft-Modpacks. Version 1.6.0. Der Quellcode ist vollständig enthalten. Keine Installation von Python-Paketen nötig, keine Cloud-Anmeldung für die lokalen Funktionen.
+Eine lokale, deutschsprachige Desktop-Anwendung zur Verwaltung und KI-gestützten Bearbeitung von Minecraft-Modpacks. Der Quellcode ist vollständig enthalten. Keine Installation von Python-Paketen nötig, keine Cloud-Anmeldung für die lokalen Funktionen.
+
+## Aktueller Projektstand und Entwicklung
+
+**Stabile Version: 1.7.5 (Stand 2026-12-03).** Die folgenden Dokumente sind der aktuelle Einstieg; ältere README-Abschnitte enthalten historische UI- und Update-Beschreibungen, die durch spätere Versionen ersetzt wurden.
+
+- [AGENTS.md](AGENTS.md) – Entwicklungsvorgaben und verbindliches Release-Gate
+- [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) – Architektur, Bedienung und Datengrenzen
+- [ROADMAP.md](ROADMAP.md) – zukünftige Entwicklung
+- [CHANGELOG.md](CHANGELOG.md) – veröffentlichte Versionen
+- [KNOWN_ISSUES.md](KNOWN_ISSUES.md) – Fehlerhistorie und Grenzen
+- [DESIGN.md](DESIGN.md) – Designsystem und UI-Regeln
 
 ## Schnellstart unter Windows
 
