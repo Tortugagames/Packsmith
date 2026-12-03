@@ -289,8 +289,73 @@ def jar_info(p):
     except Exception as e: info['issue']=str(e)
     return info
 
-def inventory(root):
-    return [jar_info(p) for p in sorted((Path(root)/'mods').glob('*'),key=lambda p:p.name.lower()) if p.is_file() and p.name.lower().endswith(('.jar','.jar.disabled')) and not p.is_symlink()]
+# Stat-keyed metadata only; never cache the actual JAR contents or trust this
+# cache for write authorization. Each inventory enumerates the real directory.
+from collections import OrderedDict
+from threading import RLock
+import copy as _copy
+import stat as _stat
+_inventory_cache=OrderedDict()
+_inventory_lock=RLock()
+INVENTORY_LIMIT=4096
+INVENTORY_DISK_LIMIT=8*1024*1024
+
+def _inventory_stamp(st):
+    return [st.st_size,st.st_mtime_ns,st.st_ctime_ns,st.st_ino,st.st_dev]
+
+def _inventory_valid(info,name):
+    return (isinstance(info,dict) and info.get('file')==name and
+            info.get('enabled')==(not name.endswith('.disabled')) and not info.get('issue') and
+            all(isinstance(info.get(k),str) for k in ('name','version','loader','issue')) and
+            all(isinstance(info.get(k),list) and all(isinstance(v,str) for v in info[k]) for k in ('ids','requires')))
+
+def inventory(root,*,persistent=False,force=False):
+    root=Path(root).resolve()
+    directory=APP_DIR/'inventory-cache'
+    cache_path=directory/(hashlib.sha256(str(root).encode()).hexdigest()[:32]+'.json')
+    disk={}
+    if persistent and not force:
+        try:
+            if cache_path.stat().st_size<=INVENTORY_DISK_LIMIT:
+                obj=read_json(cache_path,{})
+                if isinstance(obj,dict) and obj.get('schema')==1 and isinstance(obj.get('entries'),dict):disk=obj['entries']
+        except (OSError,ValueError):pass
+    fresh={};result=[]
+    for p in sorted((root/'mods').glob('*'),key=lambda p:p.name.lower()):
+        if not p.name.lower().endswith(('.jar','.jar.disabled')):continue
+        try:
+            st=p.lstat()
+            if not _stat.S_ISREG(st.st_mode) or p.is_symlink():continue
+        except OSError:continue
+        stamp=_inventory_stamp(st);key=(str(p),tuple(stamp));info=None
+        if not force:
+            with _inventory_lock:
+                info=_inventory_cache.get(key)
+                if info is not None:_inventory_cache.move_to_end(key)
+            entry=disk.get(p.name)
+            if info is None and isinstance(entry,list) and len(entry)==2 and entry[0]==stamp and _inventory_valid(entry[1],p.name):
+                info=entry[1]
+        if info is None:info=jar_info(p)
+        if _inventory_valid(info,p.name):
+            # Do not publish a cache entry if a launcher changed the archive
+            # while we were reading its metadata.
+            try:stable=_inventory_stamp(p.lstat())==stamp
+            except OSError:stable=False
+            if stable:
+                with _inventory_lock:
+                    _inventory_cache[key]=_copy.deepcopy(info);_inventory_cache.move_to_end(key)
+                    while len(_inventory_cache)>INVENTORY_LIMIT:_inventory_cache.popitem(last=False)
+                if len(fresh)<INVENTORY_LIMIT:fresh[p.name]=[stamp,info]
+        result.append(_copy.deepcopy(info))
+    if persistent and fresh!=disk:
+        try:
+            payload=json.dumps({'schema':1,'entries':fresh},ensure_ascii=False,separators=(',',':')).encode()
+            if len(payload)<=INVENTORY_DISK_LIMIT:
+                atomic_write(cache_path,payload)
+                paths=sorted(directory.glob('*.json'),key=lambda p:p.stat().st_mtime_ns,reverse=True)
+                for p in paths[8:]:p.unlink(missing_ok=True)
+        except (OSError,ValueError):pass
+    return result
 
 def diagnose(root,loader=''):
     mods=inventory(root); active=[m for m in mods if m['enabled']]; ids={}; warnings=[]

@@ -95,3 +95,44 @@ class RoundedPanel(ttk.Frame):
                     points.extend((cx+r*math.cos(angle),cy+r*math.sin(angle)))
             c.create_polygon(points,fill=a.panel,outline=outline,tags='surface')
         else:c.create_rectangle(x1,y1,x2,y2,fill=a.panel,outline=outline,tags='surface')
+
+
+class GrassLoader(tk.Canvas):
+    """Small original isometric grass block, one timer and a fixed item set."""
+    def __init__(self,parent,app):
+        super().__init__(parent,width=68,height=42,bd=0,highlightthickness=0,takefocus=0,bg=app.bg)
+        self.app=app;self.timer=None;self.frame=0;self.offset=0
+        self.shadow=self.create_oval(21,29,47,33,fill=blend(app.bg,app.fg,.18),outline='')
+        self.block=[]
+        def poly(points,color):
+            self.block.append(self.create_polygon(points,fill=color,outline=''))
+        poly((34,6,47,13,34,20,21,13),'#8fb866')
+        poly((21,13,34,20,34,31,21,24),'#8b6240')
+        poly((34,20,47,13,47,24,34,31),'#64462f')
+        poly((21,13,34,20,34,23,21,16),'#70a04c')
+        poly((34,20,47,13,47,16,34,23),'#527d39')
+        for x,y,col in [(28,12,'#b4d588'),(37,13,'#6c9b4d'),(25,20,'#b88c62'),(30,25,'#704d33'),(39,23,'#936b48'),(43,19,'#785337')]:
+            self.block.append(self.create_rectangle(x,y,x+2,y+2,fill=col,outline=''))
+        for item in self.block:self.move(item,0,6)
+        self.dots=[self.create_oval(x,38,x+3,41,fill=app.sel,outline='') for x in (4,10,16)]
+    def start(self,*args):
+        if self.timer is not None:return
+        self.configure(bg=self.app.bg);self.itemconfigure(self.shadow,fill=blend(self.app.bg,self.app.fg,.18))
+        self.frame=0;self.tick()
+    def tick(self):
+        # One gentle bounce per second; 12.5 frames/s is enough for pixel art.
+        phase=(self.frame%12)/12
+        h=round(11*abs(math.sin(math.pi*phase)))
+        if self.app.simple_ui.get():h=0
+        for item in self.block:self.move(item,0,self.offset-h)
+        self.offset=h
+        self.coords(self.shadow,21+h*.35,35,47-h*.35,39)
+        for i,item in enumerate(self.dots):self.itemconfigure(item,fill=self.app.fg if i==(self.frame//4)%3 else self.app.sel)
+        self.frame+=1;self.timer=self.after(80,self.tick)
+    def stop(self):
+        if self.timer is not None:
+            self.after_cancel(self.timer);self.timer=None
+        for item in self.block:self.move(item,0,self.offset)
+        self.offset=0
+    def destroy(self):
+        self.stop();super().destroy()

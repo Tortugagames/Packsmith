@@ -12,6 +12,7 @@ from . import credentials
 from .chatgpt import Session, USAGE, Cancelled, CancelToken
 from . import desktop, knowledge, artwork, chat_format, design, attachments
 import copy, time
+from collections import OrderedDict
 import urllib.parse
 
 class App(tk.Tk):
@@ -19,13 +20,13 @@ class App(tk.Tk):
         super().__init__(); self.title('Packsmith · Minecraft Studio · '+__version__); self.geometry('1190x790'); self.minsize(890,620)
         self.cfg=settings(); self.updating=False; self.chats=None; self.ws=None; self.assistant=None; self.busy=False; self.events=queue.Queue(); self.results=[]; self.files=[]; self.mods=[]; self.versions=[]; self.proc=None
         self.rootvar=tk.StringVar(value=self.cfg.get('root','')); self.version=tk.StringVar(value=self.cfg.get('version','')); self.loader=tk.StringVar(value=self.cfg.get('loader',''))
-        self.theme=tk.StringVar(value=design.normalize(self.cfg.get('theme'))); self.scale=tk.StringVar(value=str(self.cfg.get('font',13) if self.cfg.get('font_v16') else max(13,int(self.cfg.get('font',13))))); self.font_family=tk.StringVar(value=self.cfg.get('font_family','Segoe UI' if sys.platform=='win32' else 'DejaVu Sans')); self.font_weight=tk.StringVar(value=self.cfg.get('font_weight','Normal')); self.mod_marked=set(); self.mod_images=[]; self.mod_page=0; self.mod_icons={}; self.mod_remote={}; self.chat_tables=[]; self.instance_image=None
+        self.theme=tk.StringVar(value=design.normalize(self.cfg.get('theme'))); self.scale=tk.StringVar(value=str(self.cfg.get('font',13) if self.cfg.get('font_v16') else max(13,int(self.cfg.get('font',13))))); self.font_family=tk.StringVar(value=self.cfg.get('font_family','Segoe UI' if sys.platform=='win32' else 'DejaVu Sans')); self.font_weight=tk.StringVar(value=self.cfg.get('font_weight','Normal')); self.mod_marked=set(); self.mod_images=[]; self.mod_page=0; self.mod_icons={}; self.mod_remote={}; self.mod_marks={};self.mod_render_key=None;self.mod_icon_labels={};self.icon_generation=0;self.icon_job=None;self.icon_pending=None;self.image_cache=OrderedDict();self.filter_timer=None;self.visiblemods=[];self.chat_tables=[]; self.instance_image=None
         self.session=Session(); self.account_status=tk.StringVar(value=self.session.label()); self.model=tk.StringVar(value=self.cfg.get('chatgpt_model','')); self.cfkey=tk.StringVar(); self.key_status=tk.StringVar(); self.secret_entries=[]; self.load_keys()
         self.update_repo=tk.StringVar(value=updater.DEFAULT_REPO); self.share=tk.BooleanVar(value=False); self.status=tk.StringVar(value='Bereit'); self.pending_label=tk.StringVar(value='Keine Änderungen'); self.launch_cmd=tk.StringVar(value=self.cfg.get('launch_cmd',''))
-        self.job_cancel=None;self.job_pending=None;self.live_started=False;self.live_value='';self.work_steps=[];self.work_started=0;self.work_label=tk.StringVar();self.work_percent=tk.StringVar();self.work_elapsed=tk.StringVar();self.attach_paths=[];self.sidebar_open=False;self.drop_target=None;self.force_follow=False;self.chat_widgets=[];self.bubble_images={};self.bubble_count=0;self.chat_limit=16;self.table_tags=[];self.copy_regions=[];self.chat_session_id=None;self.chat_first=0;self.chat_rendered_count=0;self.chat_layout_width=0;self.chat_resize_timer=None;self.simple_ui=tk.BooleanVar(value=bool(self.cfg.get('simple_ui',False)) or '--safe-mode' in sys.argv);self.startup_pending=True;self.startup_timer=None
+        self.job_cancel=None;self.job_pending=None;self.live_started=False;self.live_value='';self.work_steps=[];self.work_started=0;self.work_label=tk.StringVar();self.work_percent=tk.StringVar();self.work_elapsed=tk.StringVar();self.attach_paths=[];self.sidebar_open=False;self.drop_target=None;self.force_follow=False;self.chat_widgets=[];self.bubble_images={};self.bubble_count=0;self.chat_limit=16;self.table_tags=[];self.copy_regions=[];self.chat_session_id=None;self.chat_first=0;self.chat_rendered_count=0;self.chat_render_key=None;self.chat_rendered_messages=[];self.chat_content_end=None;self.chat_layout_width=0;self.chat_resize_timer=None;self.simple_ui=tk.BooleanVar(value=bool(self.cfg.get('simple_ui',False)) or '--safe-mode' in sys.argv);self.startup_pending=True;self.startup_timer=None
         self.marked=set(); self.review_images=[]; self.history_images=[]; self.chat_media=[]; self.offered=None; self.style=ttk.Style(self); self.style.theme_use('clam'); self.textwidgets=[]; self.trees=[]; self.buttons=[]; self.page_names={}; self.nav_buttons={}; self.apply_theme(); self.build(); self.apply_theme()
         self.after(80,self.poll); self.protocol('WM_DELETE_WINDOW',self.close)
-        self.bind('<Control-o>',lambda e:self.pick_root()); self.bind('<Control-r>',lambda e:self.refresh()); self.bind('<Control-Shift-p>',lambda e:self.nb.select(self.review_tab)); self.nb.enable_traversal()
+        self.bind('<Control-o>',lambda e:self.pick_root()); self.bind('<Control-r>',lambda e:self.refresh(force=True)); self.bind('<Control-Shift-p>',lambda e:self.nb.select(self.review_tab)); self.nb.enable_traversal()
         for i in range(len(self.nb.tabs())): self.bind(f'<Alt-Key-{i+1}>',lambda e,n=i:self.nb.select(n))
         self.bind('<Control-n>',lambda e:self.new_chat())
         self.bind('<Control-comma>',lambda e:self.nb.select(self.settings_tab))
@@ -159,9 +160,9 @@ class App(tk.Tk):
         outer=ttk.Frame(self,padding=(22,15)); outer.pack(fill='both',expand=True)
         h=self.row(outer); self.brandmark=tk.Canvas(h,width=37,height=39,highlightthickness=0,bd=0); self.brandmark.pack(side='left',padx=(0,8)); self.label(h,'packsmith.','Brand.TLabel').pack(side='left'); self.label(h,'  STUDIO','Muted.TLabel').pack(side='left',pady=(8,0)); self.btn(h,'Updates',self.update_dialog).pack(side='right'); self.label(h,'v'+__version__,'Muted.TLabel').pack(side='right',padx=14)
         self.pack_shell=design.RoundedPanel(outer,self,radius=18,padding=10,edge=False);self.pack_shell.pack(fill='x',pady=(2,6))
-        r=ttk.Frame(self.pack_shell.body,style='Card.TFrame');r.pack(fill='x'); self.pack_icon=tk.Canvas(r,width=44,height=44,highlightthickness=0,bd=0,bg=self.panel);self.pack_icon.pack(side='left',padx=(0,10)); self.draw_pack_icon(); self.label(r,'Modpack','Section.TLabel').pack(side='left',padx=(0,12)); self.rootcombo=ttk.Combobox(r,textvariable=self.rootvar,values=known_instances(self.cfg),style='Root.TCombobox'); self.rootcombo.pack(side='left',fill='x',expand=True); self.rootcombo.bind('<<ComboboxSelected>>',lambda e:self.safe(lambda:self.open_root(self.rootvar.get()))); self.rootcombo.bind('<Return>',lambda e:self.safe(lambda:self.open_root(self.rootvar.get()))); self.btn(r,'Öffnen',lambda:self.safe(lambda:self.open_root(self.rootvar.get()))).pack(side='left',padx=6); self.btn(r,'+ Modpack',self.pick_root).pack(side='left')
+        r=ttk.Frame(self.pack_shell.body,style='Card.TFrame');r.pack(fill='x'); self.pack_icon=tk.Canvas(r,width=44,height=44,highlightthickness=0,bd=0,bg=self.panel);self.pack_icon.pack(side='left',padx=(0,10)); self.draw_pack_icon(); self.label(r,'Modpack','Section.TLabel').pack(side='left',padx=(0,12)); self.rootcombo=ttk.Combobox(r,textvariable=self.rootvar,values=([self.rootvar.get()] if self.rootvar.get() else known_instances(self.cfg)),style='Root.TCombobox'); self.rootcombo.pack(side='left',fill='x',expand=True); self.rootcombo.bind('<<ComboboxSelected>>',lambda e:self.safe(lambda:self.open_root(self.rootvar.get()))); self.rootcombo.bind('<Return>',lambda e:self.safe(lambda:self.open_root(self.rootvar.get()))); self.btn(r,'Öffnen',lambda:self.safe(lambda:self.open_root(self.rootvar.get()))).pack(side='left',padx=6); self.btn(r,'+ Modpack',self.pick_root).pack(side='left')
         r=ttk.Frame(self.pack_shell.body,style='Card.TFrame');r.pack(fill='x',pady=(2,0)); self.instance_info=tk.StringVar(value='Keine Instanz ausgewählt'); ttk.Label(r,textvariable=self.instance_info,style='Card.Muted.TLabel').pack(anchor='w',padx=54)
-        r=ttk.Frame(outer); r.pack(side='bottom',fill='x',pady=(4,0)); self.progress=ttk.Progressbar(r,mode='indeterminate',length=90); ttk.Label(r,textvariable=self.status,style='Muted.TLabel').pack(side='left'); self.progress_row=r
+        r=ttk.Frame(outer); r.pack(side='bottom',fill='x',pady=(4,0)); r.configure(height=42);r.pack_propagate(False);self.progress=design.GrassLoader(r,self); ttk.Label(r,textvariable=self.status,style='Muted.TLabel').pack(side='left'); self.progress_row=r
         workspace=ttk.Frame(outer); workspace.pack(fill='both',expand=True,pady=(10,0))
         self.nav_shell=design.RoundedPanel(workspace,self,radius=20,padding=10,edge=False);self.nav_shell.configure(width=190);self.nav_shell.pack(side='left',fill='y',padx=(0,12));self.nav_shell.pack_propagate(False);self.nav=self.nav_shell.body
         self.label(self.nav,'WORKSPACE','Muted.TLabel').pack(anchor='w',padx=14,pady=(8,10))
@@ -193,7 +194,7 @@ class App(tk.Tk):
         self.btn(r,'↻ Erneut',self.retry_last).pack(side='right',padx=5)
         r=self.row(p); self.share_check=ttk.Checkbutton(r,text='Dateizugriff für KI',variable=self.share,command=self.change_share); self.share_check.pack(side='left'); self.buttons.append(self.share_check); ttk.Label(r,textvariable=self.account_status,style='Muted.TLabel').pack(side='left',padx=10)
         self.mods_tab=p=page('Mods'); self.section(p,'Installierte Mods')
-        r=self.row(p); self.filter=tk.StringVar(); ttk.Entry(r,textvariable=self.filter).pack(side='left',fill='x',expand=True); self.btn(r,'Neu laden',self.refresh).pack(side='left',padx=6); self.btn(r,'Bilder ergänzen',self.load_mod_art).pack(side='left',padx=4); self.btn(r,'Import…',self.import_jar).pack(side='left'); self.btn(r,'Export…',self.export_mods).pack(side='left',padx=6)
+        r=self.row(p); self.filter=tk.StringVar(); ttk.Entry(r,textvariable=self.filter).pack(side='left',fill='x',expand=True); self.btn(r,'Neu laden',lambda:self.refresh(force=True)).pack(side='left',padx=6); self.btn(r,'Bilder ergänzen',self.load_mod_art).pack(side='left',padx=4); self.btn(r,'Import…',self.import_jar).pack(side='left'); self.btn(r,'Export…',self.export_mods).pack(side='left',padx=6)
         r=self.row(p); self.btn(r,'☐ Alle Treffer',self.mark_all_mods).pack(side='left'); self.btn(r,'Auswahl aufheben',self.unmark_mods).pack(side='left',padx=4); self.btn(r,'Umschalten',self.toggle).pack(side='right'); self.btn(r,'🗑 Entfernen',self.remove_mod).pack(side='right',padx=4)
         r=self.row(p); self.mod_count=tk.StringVar(value='Keine Mods'); ttk.Label(r,textvariable=self.mod_count,style='Muted.TLabel').pack(side='left'); self.btn(r,'Weiter →',lambda:self.turn_mod_page(1)).pack(side='right'); self.btn(r,'← Zurück',lambda:self.turn_mod_page(-1)).pack(side='right',padx=4)
         self.mod_canvas,self.mod_cards=self.card_area(p); self.filter.trace_add('write',lambda *a:self.filter_changed())
@@ -357,7 +358,7 @@ class App(tk.Tk):
         save_settings(self.cfg); self.status.set('Einstellungen gespeichert.')
     def change_theme(self):
         if self.busy:return
-        self.apply_theme();self.save();self.draw_pack_icon();self.render_chat();self.review();self.render_chat_actions()
+        self.apply_theme();self.save();self.draw_pack_icon();self.mod_render_key=None;self.chat_render_key=None;self.render_chat();self.review()
         if self.nb.select()==str(self.mods_tab):self.filter_mods()
         if self.nb.select()==str(self.history_tab):self.history()
     def pick_root(self):
@@ -376,7 +377,19 @@ class App(tk.Tk):
         self.chat_session_id=None;self.chat_limit=16;self.reset_work_panel();self.attach_paths=[];self.render_attachments();self.marked.clear(); self.mod_marked.clear(); self.mod_page=0;self.mod_icons={};self.mod_remote={};self.mods=[];self.offered=None;self.chat_media=[]; self.ws=Workspace(p); self.rootvar.set(str(self.ws.root)); self.sync_share(); v,l=detect(p)
         self.version.set(v); self.loader.set(l)
         self.instance_info.set('Minecraft '+(v or 'unbekannt')+'   ·   '+({'forge':'Forge','neoforge':'NeoForge','fabric':'Fabric','quilt':'Quilt'}.get(l,'Loader unbekannt')))
-        self.draw_pack_icon();self.filter_mods();self.assistant=None;self.chats=None;self.force_follow=True;self.prompt.delete('1.0','end');self.settext(self.chat,'Chatverlauf wird geladen …');self.load_chats();self.save();self.rootcombo.configure(values=known_instances(self.cfg));self.review();self.refresh()
+        self.draw_pack_icon();self.mod_render_key=None;self.icon_generation+=1;self.icon_pending=None;self.chat_render_key=None;self.assistant=None;self.chats=None;self.force_follow=True;self.prompt.delete('1.0','end');self.settext(self.chat,'Chatverlauf wird geladen …');self.review()
+        root=self.ws.root;cfg=copy.deepcopy(self.cfg)
+        def load():
+            try:chats=Chats(root);error=None
+            except Exception as e:chats=None;error=str(e)
+            return chats,error,inventory(root,persistent=True),known_instances(cfg)
+        def ready(result):
+            self.chats,error,mods,instances=result
+            if error:self.settext(self.chat,'Chatverlauf konnte nicht geladen werden. Die Originaldaten bleiben erhalten.');messagebox.showerror('Chatverlauf',error,parent=self)
+            else:
+                self.chat_media=next((m.get('media',[]) for m in reversed(self.chats.messages()) if m.get('role')=='assistant'),[]);self.render_chat();self.refresh_sidebar()
+            self.got_mods(mods);self.save();self.rootcombo.configure(values=sorted(set(instances)|{str(root)},key=str.casefold))
+        self.task('Modpack und Chatverlauf werden geladen…',load,ready)
     def draw_pack_icon(self):
         if not hasattr(self,'pack_icon'):return
         c=self.pack_icon;c.configure(bg=self.panel);c.delete('all');self.instance_image=None
@@ -422,6 +435,8 @@ class App(tk.Tk):
         try:
             while True:
                 typ,callback,val=self.events.get_nowait()
+                if typ=='icons':
+                    self.safe(lambda:self.finish_icon_job(*val));continue
                 if typ=='drop':
                     if not self.busy:self.safe(lambda:self.accept_attachments(val))
                     continue
@@ -454,19 +469,21 @@ class App(tk.Tk):
         if self.job_cancel is not None:
             seconds=int(time.monotonic()-self.work_started);self.work_elapsed.set(f'{seconds//60:02d}:{seconds%60:02d}')
         self.after(80,self.poll)
-    def refresh(self):
+    def refresh(self,force=False):
         def f():
             w=self.require()
-            self.task('Modliste wird gelesen…',lambda:inventory(w.root),self.got_mods)
+            self.task('Modliste wird gelesen…',lambda:inventory(w.root,persistent=True,force=force),self.got_mods)
         self.safe(f)
     def got_mods(self,result):
-        self.mods=result;self.mod_icons={};self.mod_remote={};self.mod_marked.intersection_update(m['file'] for m in self.mods)
+        self.mods=result;self.mod_render_key=None;self.mod_icons={};self.mod_remote={};self.icon_generation+=1;self.icon_pending=None;self.mod_marked.intersection_update(m['file'] for m in self.mods)
+        self.visiblemods=list(result)
         if self.nb.select()==str(self.mods_tab):self.filter_mods()
-        if self.nb.select()==str(self.history_tab):self.history()
     def load_mod_art(self):
         if self.busy or not self.ws:return
         def f():
-            w=self.require(); mods=self.visiblemods[self.mod_page*40:self.mod_page*40+40]
+            w=self.require()
+            if self.filter_timer is not None:self.filter_mods()
+            mods=self.visiblemods[self.mod_page*40:self.mod_page*40+40]
             if not mods:return
             if not self.cfg.get('mod_art_consent'):
                 if not messagebox.askyesno('Modrinth-Bilder','Für die sichtbaren Mods werden ausschließlich SHA-1-Prüfsummen an Modrinth gesendet, um exakte Projekte und Logos zu erkennen. Keine Dateien oder lokalen Pfade. Erlauben?',parent=self):return
@@ -477,39 +494,79 @@ class App(tk.Tk):
             self.task('Mod-Bilder werden gesucht…',lambda:catalog.installed_art(w.root,mods),done)
         self.safe(f)
     def filter_changed(self):
-        self.mod_page=0;self.mod_canvas.yview_moveto(0);self.filter_mods()
+        self.mod_page=0
+        if self.filter_timer is not None:self.after_cancel(self.filter_timer)
+        self.filter_timer=self.after(180,self.run_filter)
+    def run_filter(self):
+        self.filter_timer=None
+        if self.busy:return
+        self.mod_canvas.yview_moveto(0);self.filter_mods()
     def turn_mod_page(self,step):
         self.mod_page=max(0,self.mod_page+step);self.mod_canvas.yview_moveto(0);self.filter_mods()
     def filter_mods(self):
         if not hasattr(self,'mod_cards') or self.busy:return
+        if self.filter_timer is not None:self.after_cancel(self.filter_timer);self.filter_timer=None
         query=self.filter.get().casefold();self.visiblemods=[m for m in self.mods if query in (str(m.get('name',''))+' '+m['file']+' '+' '.join(m['ids'])).casefold()]
-        old_scroll=self.mod_canvas.yview()[0];self.mod_page=min(self.mod_page,max(0,(len(self.visiblemods)-1)//40));self.clear_cards(self.mod_cards);self.mod_images=[];self.mod_canvas.configure(bg=self.bg)
+        old_scroll=self.mod_canvas.yview()[0];self.mod_page=min(self.mod_page,max(0,(len(self.visiblemods)-1)//40))
+        page=self.visiblemods[self.mod_page*40:self.mod_page*40+40];pending=self.ws.pending if self.ws else {}
+        key=(id(self.mods),query,self.mod_page,tuple(sorted(pending)),tuple((m['file'],repr(self.mod_remote.get(m['file']))) for m in page))
+        if key==self.mod_render_key:self.update_mod_marks();return
+        self.mod_render_key=key;self.clear_cards(self.mod_cards);self.mod_images=[];self.mod_marks={};self.mod_icon_labels={};self.mod_canvas.configure(bg=self.bg)
+        self.icon_generation+=1;needed=[]
         self.mod_count.set(f'{len(self.visiblemods)} Mods · {len(self.mod_marked)} markiert · Seite {self.mod_page+1}/{max(1,(len(self.visiblemods)+39)//40)}')
         if not self.visiblemods:self.label(self.mod_cards,'Keine Mods gefunden.','Muted.TLabel').pack(anchor='w',pady=16)
         pending=self.ws.pending if self.ws else {}
         for m in self.visiblemods[self.mod_page*40:self.mod_page*40+40]:
             name=m['file'];card=self.card(self.mod_cards);row=ttk.Frame(card,style='Card.TFrame');row.pack(fill='x')
-            self.btn(row,'☒' if name in self.mod_marked else '☐',lambda p=name:self.mark_mod(p)).pack(side='left',padx=(0,9))
+            mark=self.btn(row,'☒' if name in self.mod_marked else '☐',lambda p=name:self.mark_mod(p));mark.pack(side='left',padx=(0,9));self.mod_marks[name]=mark
             local=self.mod_icons.get(name)
-            if name not in self.mod_icons or local and not Path(local).exists():
-                self.mod_icons[name]=artwork.mod_icon(self.ws.root/'mods'/name) if self.ws else None
-            self.picture(row,{'local_icon':self.mod_icons.get(name),**self.mod_remote.get(name,{})},self.mod_images,'◆')
+            if name not in self.mod_icons or local and not Path(local).exists():needed.append(name)
+            self.mod_icon_labels[name]=self.picture(row,{'local_icon':self.mod_icons.get(name),**self.mod_remote.get(name,{})},self.mod_images,'◆')
             body=ttk.Frame(row,style='Card.TFrame');body.pack(side='left',fill='x',expand=True)
             ttk.Label(body,text=str(self.mod_remote.get(name,{}).get('name') or m.get('name') or name)[:150],style='Card.TLabel',font='PacksmithBold',wraplength=390).pack(anchor='w')
             status='Vorgemerkt' if 'mods/'+name in pending else 'Aktiv' if m['enabled'] else 'Deaktiviert'
             ttk.Label(body,text=' · '.join(v for v in (m.get('version',''),m.get('loader',''),status) if v),style='Card.TLabel').pack(anchor='w')
             self.btn(row,'Details',lambda v=m:self.details_window(v.get('name') or v['file'],v['file']+'\n\nMod-IDs: '+', '.join(v['ids'])+'\nAbhängigkeiten: '+', '.join(v['requires'])+'\n'+v.get('issue',''))).pack(side='right')
             for widget in (row,body,*body.winfo_children()):self.mod_cards._attach_wheel(widget)
-        artwork.trim_cache();self.mod_canvas.yview_moveto(old_scroll)
+        self.mod_canvas.yview_moveto(old_scroll)
+        if self.ws and needed and self.nb.select()==str(self.mods_tab):
+            self.icon_pending=(self.icon_generation,self.ws.root,needed);self.start_icon_job()
+    def start_icon_job(self):
+        if self.icon_job is not None or not self.icon_pending:return
+        generation,root,names=self.icon_pending;self.icon_pending=None;self.icon_job=generation
+        def run():
+            result={}
+            try:
+                for name in names:result[name]=artwork.mod_icon(root/'mods'/name)
+                artwork.trim_cache()
+            finally:self.events.put(('icons',None,(generation,root,result)))
+        threading.Thread(target=run,daemon=True).start()
+    def finish_icon_job(self,generation,root,result):
+        self.icon_job=None
+        if self.ws and self.ws.root==root and generation==self.icon_generation:
+            self.mod_icons.update(result)
+            for name in result:
+                label=self.mod_icon_labels.get(name)
+                if label is not None and label.winfo_exists():
+                    img=self.cached_picture({'local_icon':result[name],**self.mod_remote.get(name,{})})
+                    if img is not None:label.configure(image=img,text='',width=0);self.mod_images.append(img)
+        self.start_icon_job()
     def mark_mod(self,name):
         if self.busy:return
         if name in self.mod_marked:self.mod_marked.remove(name)
         else:self.mod_marked.add(name)
-        self.filter_mods()
+        self.update_mod_marks(name)
+    def update_mod_marks(self,only=None):
+        items=self.mod_marks.items() if only is None else [(only,self.mod_marks[only])] if only in self.mod_marks else []
+        for name,b in items:
+            if b.winfo_exists():b.configure(text='☒' if name in self.mod_marked else '☐')
+        self.mod_count.set(f'{len(self.visiblemods)} Mods · {len(self.mod_marked)} markiert · Seite {self.mod_page+1}/{max(1,(len(self.visiblemods)+39)//40)}')
     def mark_all_mods(self):
-        if not self.busy:self.mod_marked.update(m['file'] for m in self.visiblemods);self.filter_mods()
+        if self.busy:return
+        if self.filter_timer is not None:self.filter_mods()
+        self.mod_marked.update(m['file'] for m in self.visiblemods);self.update_mod_marks()
     def unmark_mods(self):
-        if not self.busy:self.mod_marked.clear();self.filter_mods()
+        if not self.busy:self.mod_marked.clear();self.update_mod_marks()
     def stage_mod_selection(self,remove=False):
         if self.busy:return
         def f():
@@ -573,7 +630,7 @@ class App(tk.Tk):
         if hasattr(parent,'_attach_wheel'):
             for w in (shell,shell.back,c):parent._attach_wheel(w)
         return c
-    def picture(self,parent,meta,images,fallback='◆'):
+    def cached_picture(self,meta):
         # Network downloads happen in the assistant worker; rendering uses cached PNGs only.
         url=meta.get('icon_url')
         img=None
@@ -582,11 +639,19 @@ class App(tk.Tk):
             p=Path(local) if local else APP_DIR/'mod-icons'/(hashlib.sha256(url.encode()).hexdigest()+'.png')
             if local and not p.resolve().is_relative_to((APP_DIR/'local-icons').resolve()):p=APP_DIR/'missing.png'
             try:
-                if p.is_file() and p.stat().st_size<=800000 and artwork.valid_png(p.read_bytes()):
+                st=p.stat();key=(str(p),st.st_size,st.st_mtime_ns)
+                if key in self.image_cache:
+                    self.image_cache.move_to_end(key);return self.image_cache[key]
+                if p.is_file() and st.st_size<=800000 and artwork.valid_png(p.read_bytes()):
                     img=tk.PhotoImage(file=str(p));factor=max(1,(max(img.width(),img.height())+39)//40)
                     if factor>1:img=img.subsample(factor)
-                    images.append(img)
+                    self.image_cache[key]=img
+                    while len(self.image_cache)>128:self.image_cache.popitem(last=False)
             except (OSError,tk.TclError):img=None
+        return img
+    def picture(self,parent,meta,images,fallback='◆'):
+        img=self.cached_picture(meta)
+        if img is not None:images.append(img)
         label=ttk.Label(parent,image=img,style='Card.TLabel') if img else ttk.Label(parent,text=fallback,style='Card.TLabel',width=3)
         label.pack(side='left',padx=(0,10));return label
     def change_info(self,c):
@@ -601,6 +666,8 @@ class App(tk.Tk):
         self.pending_label.set(f'{n} Dateiänderungen vorgemerkt' if n else 'Keine Änderungen')
         self.nb.tab(self.review_tab,text=f'Änderungen ({n})' if n else 'Änderungen');self.nav_buttons[str(self.review_tab)].configure(text=f'Änderungen ({n})' if n else 'Änderungen')
         self.mark_label.set(f'{len(self.marked)} von {n} markiert')
+        if self.nb.select()!=str(self.review_tab):
+            self.render_chat_actions();return
         self.clear_cards(self.review_cards);self.review_images=[];self.review_canvas.configure(bg=self.bg)
         if not pending:self.label(self.review_cards,'Alles aufgeräumt. Keine vorgemerkten Änderungen.','Muted.TLabel').pack(anchor='w',pady=16)
         mode=self.review_filter.get()
@@ -679,7 +746,7 @@ class App(tk.Tk):
                 self.task('Backup und Änderungen…',lambda:w.apply(selected),lambda n:(self.status.set('Gesichert: '+n),self.history(),self.refresh()))
         self.safe(f)
     def history(self):
-        if self.busy:return
+        if self.busy or self.nb.select()!=str(self.history_tab):return
         self.clear_cards(self.history_cards);self.history_images=[];self.history_canvas.configure(bg=self.bg)
         self.hist=self.ws.history() if self.ws else []
         if not self.hist:self.label(self.history_cards,'Noch keine angewendeten Änderungen.','Muted.TLabel').pack(anchor='w',pady=16)
@@ -770,8 +837,21 @@ class App(tk.Tk):
         growth=len(messages)-self.chat_rendered_count
         if not follow and ident is not None and ident==self.chat_session_id and 0<=growth<=1:
             first=min(first,self.chat_first)
-        self.chat_session_id=ident;self.chat_first=first;self.chat_rendered_count=len(messages)
-        self.chat_layout_width=self.chat.winfo_width()
+        width_now=self.chat.winfo_width()
+        render_key=(ident,first,width_now,self.theme.get(),self.font_size,self.font_family.get(),self.font_weight.get(),self.simple_ui.get())
+        page=messages[first:]
+        incremental=(self.chat_render_key==render_key and self.chat_rendered_messages and len(page)>=len(self.chat_rendered_messages) and page[:len(self.chat_rendered_messages)]==self.chat_rendered_messages and self.chat_content_end is not None)
+        if incremental:
+            self.chat.configure(state='normal')
+            self.chat.delete(self.chat_content_end,'end-1c')
+            for m in page[len(self.chat_rendered_messages):]:self.append_chat_message(m)
+            self.chat_content_end=self.chat.index('end-1c');self.chat_rendered_messages=list(page);self.chat_rendered_count=len(messages);self.live_started=False;self.live_value=''
+            self.chat.tag_raise('sel');self.chat.configure(state='disabled')
+            if follow:self.chat.see('end')
+            else:self.chat.yview(anchor)
+            return
+        self.chat_render_key=render_key;self.chat_session_id=ident;self.chat_first=first;self.chat_rendered_count=len(messages)
+        self.chat_layout_width=width_now
         # Text remains one native widget. Rebuild only the visible page.
         for widget in self.chat_tables+self.chat_widgets:
             if widget.winfo_exists():widget.destroy()
@@ -788,18 +868,20 @@ class App(tk.Tk):
             self.older_button.state(['!disabled'] if first and not self.busy else ['disabled'])
         if not messages:
             self.chat.insert('end','Make it yours.\n','welcome');self.chat.insert('end','Was möchtest du an deinem Modpack verändern?\n','welcome_sub')
-        for m in messages[first:]:
-            start=self.chat.index('end-1c')
-            self.chat.insert('end','Du\n' if m['role']=='user' else 'Packsmith\n','user_name' if m['role']=='user' else 'assistant_name')
-            if m['role']=='user':chat_format.render_user(self.chat,m['content'],self)
-            else:chat_format.render(self.chat,m['content'],self);self.chat.insert('end','\n','md_space')
-            self.copy_regions.append(('message',start,self.chat.index('end-1c'),m['content']))
+        for m in page:self.append_chat_message(m)
+        self.chat_rendered_messages=list(page);self.chat_content_end=self.chat.index('end-1c')
         self.chat.tag_raise('sel');self.chat.configure(state='disabled')
         if follow:self.chat.see('end')
         else:self.chat.yview(anchor)
         if hasattr(self,'quick'):
             if messages:self.quick.pack_forget()
             elif not self.quick.winfo_manager():self.quick.pack(fill='x',pady=(8,0),before=self.composer_shell)
+    def append_chat_message(self,m):
+        start=self.chat.index('end-1c')
+        self.chat.insert('end','Du\n' if m['role']=='user' else 'Packsmith\n','user_name' if m['role']=='user' else 'assistant_name')
+        if m['role']=='user':chat_format.render_user(self.chat,m['content'],self)
+        else:chat_format.render(self.chat,m['content'],self);self.chat.insert('end','\n','md_space')
+        self.copy_regions.append(('message',start,self.chat.index('end-1c'),m['content']))
     def show_live(self,value):
         if not isinstance(value,str) or (not value and not self.live_started):return
         follow=self.chat.yview()[1]>=.998;anchor=self.chat.index('@0,0')
@@ -821,6 +903,7 @@ class App(tk.Tk):
     def refresh_sidebar(self):
         if not hasattr(self,'sidebar_tree'):return
         self.sidebar_items=self.chats.choices() if self.chats else []
+        if not self.sidebar_open:return
         self.filltree(self.sidebar_tree,[(title,) for _,title in self.sidebar_items])
         if self.chats:
             for i,(ident,_) in enumerate(self.sidebar_items):
@@ -940,9 +1023,10 @@ class App(tk.Tk):
     def got_answer(self,answer):
         self.chat_media=list(getattr(self.assistant,'media',[]))[-8:]
         self.chats.append('assistant',self.clean(answer),self.chat_media)
-        self.offered=self.snapshot() if self.snapshot()!=getattr(self,'before_request',()) and self.snapshot() else None
-        self.offer_paths={x[0] for x in self.snapshot() if x not in getattr(self,'before_request',())}
-        self.render_chat();self.render_chat_actions();self.refresh_sidebar()
+        snapshot=self.snapshot();before=set(getattr(self,'before_request',()))
+        self.offered=snapshot if snapshot and snapshot!=getattr(self,'before_request',()) else None
+        self.offer_paths={x[0] for x in snapshot if x not in before}
+        self.render_chat();self.refresh_sidebar()
     def render_chat_actions(self):
         if not hasattr(self,'chat_actions') or self.busy:return
         self.clear_cards(self.chat_actions);self.chat_images=[]
@@ -1040,6 +1124,7 @@ class App(tk.Tk):
         if self.chats:self.chats.save()
         updater.handoff(Path(__file__).resolve().parents[1],data,__version__,v); self.updating=True; self.destroy()
     def destroy(self):
+        if hasattr(self,'progress'):self.progress.stop()
         if getattr(self,'drop_target',None) is not None:
             self.drop_target.close()
         for ident in self.tk.call('after','info'):
