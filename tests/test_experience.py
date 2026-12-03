@@ -67,10 +67,15 @@ class ExperienceTests(unittest.TestCase):
                     app.theme.set(name);app.apply_theme();app.update_idletasks()
                 app.chats=Chats(self.root,self.root/'data');app.chats.append('user','Meine Nachricht');app.chats.append('assistant','| Mod | Status |\n| --- | --- |\n| Test | Aktiv |')
                 app.render_chat();app.update_idletasks()
-                content=app.chat.get('1.0','end');self.assertIn('Meine Nachricht',content);self.assertIn('Mod  │  Status',content)
+                content=app.chat.get('1.0','end');self.assertIn('Meine Nachricht',content);self.assertIn('Mod',content);self.assertIn('Status',content)
                 self.assertEqual(app.chat.window_names(),())
                 app.chat.tag_add('sel','2.0','2.5');self.assertEqual(app.chat.get('sel.first','sel.last'),'Meine')
                 self.assertTrue(app.chat.tag_ranges('md_table_header'))
+                self.assertTrue(any(x[0]=='table' and x[3]=='Mod\tStatus\nTest\tAktiv' for x in app.copy_regions))
+                app.simple_ui.set(True);app.apply_theme();app.render_chat()
+                self.assertIn('Mod  │  Status',app.chat.get('1.0','end'))
+                self.assertEqual(app.table_tags,[])
+                app.simple_ui.set(False);app.apply_theme();app.render_chat()
                 for n in range(80):app.chats.append('assistant',f'Older {n}\n| Mod | Status |\n| --- | --- |\n| Test | Aktiv |')
                 app.render_chat()
                 self.assertNotIn('Older 0\n',app.chat.get('1.0','end'))
@@ -83,5 +88,15 @@ class ExperienceTests(unittest.TestCase):
                 app.stop_chat();self.assertTrue(app.job_cancel.is_set())
                 app.ws.stage_text('config/new.json','{}');app.events.put(('done',lambda v:self.fail('cancelled callback'),None));app.poll()
                 self.assertEqual(set(app.ws.pending),{'config/old.json'});self.assertIsNone(app.job_cancel)
-                app.chat.yview_moveto(0);app.show_live('live text');self.assertIn('live text',app.chat.get('1.0','end'))
+                app.chat.yview_moveto(0);app.update_idletasks();anchor=app.chat.index('@0,0')
+                app.show_live('live text');app.update_idletasks();self.assertIn('live text',app.chat.get('1.0','end'));self.assertEqual(app.chat.index('@0,0'),anchor)
             finally:app.destroy()
+
+
+    def test_table_layout_wraps_and_aligns(self):
+        rows=[['Mod','Beschreibung'],['VeryLongModName'*5,'Viele Wörter für die Beschreibung'],['A','B']]
+        stops,lines=chat_format.table_layout(rows,len,160)
+        self.assertEqual(len(stops),2)
+        self.assertLess(stops[0],stops[1])
+        self.assertTrue(all('\t│\t' in line for row in lines for line in row))
+        self.assertEqual(''.join(line.split('\t│\t')[0] for line in lines[1]),rows[1][0])

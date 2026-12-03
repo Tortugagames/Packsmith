@@ -80,21 +80,68 @@ def bind_scroll(widget,target):
         target.yview_scroll(step*max(1,abs(delta)//120)*3,'units');return 'break'
     for event in ('<MouseWheel>','<Button-4>','<Button-5>'):widget.bind(event,wheel)
 
+def wrap_pixels(value,measure,width):
+    """Wrap words at a pixel width; split long tokens without dropping characters."""
+    lines=[];line=''
+    for word in str(value).split():
+        candidate=(line+' '+word).lstrip()
+        if measure(candidate)<=width:line=candidate;continue
+        if line:lines.append(line);line=''
+        while word and measure(word)>width:
+            lo,hi=1,len(word)
+            while lo<hi:
+                mid=(lo+hi+1)//2
+                if measure(word[:mid])<=width:lo=mid
+                else:hi=mid-1
+            lines.append(word[:lo]);word=word[lo:]
+        line=word
+    if line or not lines:lines.append(line)
+    return lines
+
+def table_layout(rows,measure,available):
+    """One Tk Text, real pixel-aligned tab stops and bounded cell wrapping."""
+    n=len(rows[0]);gap=max(14,measure(' │ ')+8)
+    available=max(n*48+(n-1)*gap,available)
+    usable=available-(n-1)*gap
+    wants=[max(48,min(360,max(measure(plain(r[j])) for r in rows)+10)) for j in range(n)]
+    base=min(80,usable//n);free=max(0,usable-base*n);weight=sum(wants)
+    widths=[base+free*w//weight for w in wants]
+    stops=[];offset=0
+    for w in widths[:-1]:
+        stops.extend((offset+w+3,offset+w+gap));offset+=w+gap
+    formatted=[]
+    for row in rows:
+        cols=[wrap_pixels(plain(v),measure,max(30,widths[j]-8)) for j,v in enumerate(row)]
+        formatted.append(['\t│\t'.join(col[i] if i<len(col) else '' for col in cols) for i in range(max(map(len,cols)))])
+    return stops,formatted
+
 def render(widget,text,app):
-    # A single Text widget: no embedded Tk windows, no nested geometry
-    # negotiation. Tables remain selectable and scroll with the chat.
+    # No Text.window_create or embedded cells: one selectable, scrollable surface.
+    normal=tkfont.nametofont('TkDefaultFont');bold=tkfont.nametofont('PacksmithBold')
+    measure=lambda v:max(normal.measure(v),bold.measure(v))
     for typ,content in blocks(text):
         if typ=='table':
+            widget.insert('end','\n','md_space');start=widget.index('end-1c')
+            width=widget.winfo_width()
+            if width<120:width=600
+            minimum=len(content[0])*48+(len(content[0])-1)*max(14,measure(' │ ')+8)
+            if app.simple_ui.get() or width-80<minimum:
+                for i,row in enumerate(content):
+                    tag='md_table_header' if i==0 else 'md_table_even' if i%2==0 else 'md_table_odd'
+                    widget.insert('end','  │  '.join(plain(v) for v in row)+'\n',tag)
+            else:
+                # Text padding and paragraph margins are excluded from tab stops.
+                stops,rows=table_layout(content,measure,min(850,max(240,width-80)))
+                layout='ps_table_'+str(len(app.table_tags))
+                app.table_tags.append(layout)
+                widget.tag_configure(layout,tabs=tuple(stops),tabstyle='wordprocessor',wrap='none')
+                for i,row in enumerate(rows):
+                    tag='md_table_header' if i==0 else 'md_table_even' if i%2==0 else 'md_table_odd'
+                    for line in row:widget.insert('end',line+'\n',(tag,layout))
+            app.copy_regions.append(('table',start,widget.index('end-1c'),'\n'.join('\t'.join(plain(v) for v in row) for row in content)))
             widget.insert('end','\n','md_space')
-            header=content[0]
-            for i,row in enumerate(content):
-                tag='md_table_header' if i==0 else 'md_table_even' if i%2==0 else 'md_table_odd'
-                for j,v in enumerate(row):
-                    if j:widget.insert('end','  │  ',tag)
-                    inline(widget,v,tag)
-                widget.insert('end','\n',tag)
-            widget.insert('end','\n','md_space')
-        elif typ=='code':widget.insert('end',content+'\n','md_code')
+        elif typ=='code':
+            start=widget.index('end-1c');widget.insert('end',content+'\n','md_code');app.copy_regions.append(('code',start,widget.index('end-1c'),content))
         elif typ=='space':widget.insert('end','\n','md_space')
         else:
             tag={'heading':'md_heading','list':'md_list','body':'md_body'}[typ];inline(widget,content,tag);widget.insert('end','\n',tag)
