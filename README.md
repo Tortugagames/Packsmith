@@ -4,7 +4,7 @@ Eine lokale, deutschsprachige Desktop-Anwendung zur Verwaltung und KI-gestützte
 
 ## Aktueller Projektstand und Entwicklung
 
-**Stabile Version: 1.8.2 (Stand 2026-12-03).** Die folgenden Dokumente sind der aktuelle Einstieg; ältere README-Abschnitte enthalten historische UI- und Update-Beschreibungen, die durch spätere Versionen ersetzt wurden.
+**Stabile Version: 1.8.3 (Stand 2026-12-03).** Die folgenden Dokumente sind der aktuelle Einstieg; ältere README-Abschnitte enthalten historische UI- und Update-Beschreibungen, die durch spätere Versionen ersetzt wurden.
 
 - [AGENTS.md](AGENTS.md) – Entwicklungsvorgaben und verbindliches Release-Gate
 - [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) – Architektur, Bedienung und Datengrenzen
@@ -247,5 +247,10 @@ Verifikation: [CI](https://github.com/Tortugagames/Packsmith/actions/runs/471908
 
 Verifikation: [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47199264051) · [Release 1.8.2](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.2). Windows 122 bestanden/2 übersprungen; Linux 121 bestanden/3 übersprungen (je 124 Tests). Fünf neue lokale Regressionstests je Plattform erfolgreich, zusätzlicher öffentlicher Katalogtest unter Linux erfolgreich: Create für Minecraft 1.20.1/Forge mit Pflichtabhängigkeiten und kontrollierter HTTP 404 für unbekanntes Projekt. Publish erfolgreich; alle vier ZIP-/SHA-256-/Recovery-Assets hochgeladen. Die ursprüngliche 404-Anfrage des Nutzers bleibt unbekannt; echte Nutzer-KI-Antworten, visuelle Darstellung und Minecraft-Spielstart auf Nutzer-PC noch offen.
 
-## 1.8.3 – UI & Catalog polish (implementiert, CI/Veröffentlichung noch zu verifizieren)
+## 1.8.3 – UI & Catalog polish (veröffentlicht)
 - Im Erstellen-Tab ausdrücklich senden (Hinweis: Konzeptchat an ChatGPT); Planprüfung/Installation bleiben getrennt. Ausgewählte Mods mit Kataloglogos und Quellen, Kompatibilität prüfen, Prüfergebnis anzeigen. Modrinth und bei optionalem Key CurseForge durchsuchen; fehlende Mods explizit ersetzen. Keine künstliche 16-Mods-Sperre; technische Grenzen bleiben. Versionsstand erst nach verifiziertem Release aktualisieren.
+
+1.8.3: Windows 123 bestanden/2 übersprungen; Linux 122 bestanden/3 übersprungen (je 125 Tests); Publish erfolgreich, vier Assets bestätigt. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47208086013) · [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.3).
+
+## 1.8.4 – Scroll & Card stability (implementiert, CI/Publish noch offen)
+- Scrollen per Mausrad und Scrollleiste in allen Kartenansichten (Modpacks, Mods, Änderungen, Verlauf, Auswahl und Suchergebnisse) vereinheitlicht. Stabilere native Kartenfläche; sieben Themes und schlichte Darstellung erhalten. Keine Änderung an Modpackdaten.

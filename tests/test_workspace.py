@@ -107,6 +107,73 @@ class WorkspaceTests(unittest.TestCase):
                 self.assertEqual(app.ws.root,game);self.assertEqual(app.nb.select(),str(app.chat_tab));self.assertTrue(app.project_nav.winfo_manager())
                 app.nb.select(app.prism_tab);app.update();self.assertFalse(app.project_nav.winfo_manager());self.assertEqual(app.ws.root,game)
             finally:app.destroy()
+    def test_card_viewport_wheel_drag_resize_and_rebuild(self):
+        import tkinter as tk
+        from tkinter import ttk
+        from packsmith import ui
+        data=self.root/'data'
+        with patch.object(ui,'settings',return_value={}),patch.object(ui,'save_settings'),patch.object(ui.App,'setup_desktop'),patch.object(ui.App,'start_saved_instance'),patch.object(ui,'Session',side_effect=lambda:cg.Session(data/'session.bin')):
+            try:app=ui.App()
+            except tk.TclError as e:
+                if 'display' in str(e).lower():self.skipTest('GUI requires display')
+                raise
+            try:
+                app.prism_loaded=True
+                dialog=tk.Toplevel(app);dialog.geometry('640x420')
+                view,cards=app.card_area(dialog)
+                for i in range(40):
+                    body=app.card(cards)
+                    row=ttk.Frame(body,style='Card.TFrame');row.pack(fill='x')
+                    label=ttk.Label(row,text=f'Mod {i}',style='Card.TLabel');label.pack(side='left')
+                    button=app.btn(row,'Details',lambda:None);button.pack(side='right')
+                    if i==0:first_label,first_button=label,button
+                app.update()
+                originals=cards.winfo_children()
+                self.assertEqual(len(originals),40)
+                self.assertIsInstance(view,design.CardViewport)
+                self.assertNotIsInstance(view,tk.Canvas)
+                self.assertEqual(view.yview()[0],0.0)
+                self.assertLess(view.yview()[1],1.0)
+                self.assertEqual(originals[0].cget('style'),'ScrollCard.TFrame')
+                self.assertFalse(any(isinstance(w,tk.Canvas) for w in originals[0].winfo_children()))
+                first_label.event_generate('<MouseWheel>',delta=-120);app.update()
+                self.assertGreater(view.offset,0)
+                first_button.event_generate('<MouseWheel>',delta=120);app.update()
+                self.assertEqual(view.offset,0)
+                first_button.event_generate('<MouseWheel>',delta=-30);app.update()
+                self.assertGreater(view.offset,0)
+                self.assertLess(view.offset,48)
+                if app.tk.call('tk','windowingsystem')=='x11':
+                    first_label.event_generate('<Button-5>');app.update()
+                    self.assertGreater(view.offset,48)
+                    first_label.event_generate('<Button-4>');app.update()
+                    self.assertLess(view.offset,48)
+                # Same command as dragging the real scrollbar thumb.
+                cmd=view.scroll.cget('command')
+                for fraction in (.3,.8,.1,1.0):
+                    app.tk.call(cmd,'moveto',fraction);app.update()
+                    self.assertEqual(cards.winfo_y(),-view.offset)
+                    self.assertEqual(cards.winfo_children(),originals)
+                    self.assertEqual(tuple(map(float,view.scroll.get())),view.yview())
+                self.assertAlmostEqual(view.yview()[1],1.0)
+                dialog.geometry('490x310');app.update()
+                app.tk.call(cmd,'moveto',1.0);app.update()
+                self.assertAlmostEqual(view.yview()[1],1.0)
+                for theme in design.THEMES:
+                    app.theme.set(theme);app.apply_theme();app.update()
+                    app.tk.call(cmd,'moveto',.25);app.update()
+                    self.assertGreater(view.offset,0)
+                    self.assertEqual(cards.winfo_children(),originals)
+                    self.assertIn('PacksmithV184.card.surface',str(app.style.layout('ScrollCard.TFrame')))
+                app.simple_ui.set(True);app.apply_theme();app.update()
+                self.assertIn('Frame.border',str(app.style.layout('ScrollCard.TFrame')))
+                app.clear_cards(cards);app.update()
+                self.assertEqual(view.yview(),(0.0,1.0));self.assertEqual(cards.winfo_y(),0)
+                for i in range(20):ttk.Label(app.card(cards),text='New mod').pack()
+                view.yview_moveto(1);app.update()
+                self.assertAlmostEqual(view.yview()[1],1.0)
+                dialog.destroy();app.update()
+            finally:app.destroy()
     def test_raster_in_chat_all_themes(self):
         import tkinter as tk
         from packsmith import ui

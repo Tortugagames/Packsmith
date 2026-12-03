@@ -217,7 +217,7 @@ class PrismStudio:
         c=self.prism_connection
         self.prism_connection_text.set(('Prism erkannt' if c.executable else 'Prism-Programmdatei fehlt')+' · '+str(len(self.prism_rows))+' Prism-Modpacks' if c and c.instances else 'Prism-Datenordner auswählen · portable Installation möglich')
         if self.prism_connection_error:self.prism_connection_text.set('Prism-Verbindung prüfen: '+self.clean(self.prism_connection_error))
-        self.prism_canvas.configure(bg=self.bg);self.clear_cards(self.prism_cards)
+        self.clear_cards(self.prism_cards)
         if not self.prism_rows and not self.manual_instances:self.label(self.prism_cards,'Keine erkannten Instanzen. Verbinde deinen Launcher oder erstelle ein Modpack.','Muted.TLabel').pack(anchor='w',pady=12)
         listed={str(i.game.resolve()) for i in self.prism_rows}
         local=[p for p in self.manual_instances if p not in listed]
@@ -231,7 +231,6 @@ class PrismStudio:
             self.btn(r,'Bearbeiten',lambda v=instance:self.prism_edit(v)).pack(side='left')
             self.btn(r,'Starten',lambda v=instance:self.prism_start(v),True).pack(side='left',padx=4)
             self.btn(r,'Test-Logs',lambda v=instance:self.prism_logs(v)).pack(side='left',padx=4)
-            for w in (r,*r.winfo_children()):self.prism_cards._attach_wheel(w)
         for path in local[max(0,start-len(self.prism_rows)):max(0,end-len(self.prism_rows))]:
             card=self.card(self.prism_cards);q=Path(path);self.label(card,q.parent.name if q.name in ('minecraft','.minecraft') else q.name,'Section.TLabel').pack(anchor='w')
             self.label(card,'Lokales Modpack','Muted.TLabel').pack(anchor='w');self.btn(card,'Bearbeiten',lambda v=path:self.safe(lambda:self.open_root(v)),True).pack(anchor='w',pady=4)

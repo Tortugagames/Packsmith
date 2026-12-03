@@ -36,5 +36,10 @@ Stabilität, Datenintegrität, keine Zusatzkosten und Bedienbarkeit vor neuen Fe
 ## 1.8.2 – Workspace & Usability (veröffentlicht)
 Nutzerwünsche: globale Pfadauswahl entfernen, Modpacks als zentraler Einstieg, Erstellen eigener Haupttab, modpackbezogener Assistent und Arbeitsbereich, größere abgerundete Buttons überall, gerundeter Konzeptchat, vollständiger Entwurf-Reset mit Bestätigung, HTTP-404-Diagnose und Korrektur, hochwertige Chatdiagramme, Questbooks immer Englisch. Umfang vom Nutzer freigegeben, implementiert, beide Plattformen und Veröffentlichung geprüft. Reale Nutzerprüfung vor nächstem großen Feature empfohlen. Vorschläge: manuelle Ordner weiterhin über Modpacks öffnen, Katalogauswahl mit validierten Projekt-IDs und verständlicher Fehleranzeige je Mod, strukturierte native Bilddiagramme statt Unicode-Balken, Vorschau/Regressionstests mit realistischen Antworten, visuelle Kontrolle in sieben Themes. Keine neuen Modellaufrufe für Rendern, keine Änderung an Kontingent oder Sicherheitsmechanismen.
 
-## 1.8.3 – UI & Catalog polish (implementiert, CI/Veröffentlichung noch zu verifizieren)
+## 1.8.3 – UI & Catalog polish (veröffentlicht)
 - Nutzerfreigabe: Konzept-Popup und redundanten Schritte-Button entfernen; Auswahl und Prüfergebnis trennen; größere Modpacks ermöglichen; Modbilder und stärker gestaltete Hauptbuttons. Nächste Vorschläge (nicht freigegeben): optionaler Mod-Health-Check, bessere Fehlerbehebung je Mod und erst nach Praxisprüfung weitere große Features.
+
+1.8.3: Windows 123 bestanden/2 übersprungen; Linux 122 bestanden/3 übersprungen (je 125 Tests); Publish erfolgreich, vier Assets bestätigt. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47208086013) · [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.3).
+
+## 1.8.4 – Scroll & Card stability (implementiert, CI/Publish noch offen)
+- Nutzerfreigabe: Karten-/Scrollfehler in allen gemeinsamen Kartenansichten zentral beheben; 1.8.3 war bereits veröffentlicht, deshalb separates kumulatives 1.8.4. Reale Abnahme am Nutzer-PC nach Release.

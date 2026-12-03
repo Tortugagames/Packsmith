@@ -52,7 +52,12 @@ Verifikation: [CI](https://github.com/Tortugagames/Packsmith/actions/runs/471908
 
 Verifikation: [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47199264051) · [Release 1.8.2](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.2). Windows 122 bestanden/2 übersprungen; Linux 121 bestanden/3 übersprungen (je 124 Tests). Fünf neue lokale Regressionstests je Plattform erfolgreich, zusätzlicher öffentlicher Katalogtest unter Linux erfolgreich: Create für Minecraft 1.20.1/Forge mit Pflichtabhängigkeiten und kontrollierter HTTP 404 für unbekanntes Projekt. Publish erfolgreich; alle vier ZIP-/SHA-256-/Recovery-Assets hochgeladen. Die ursprüngliche 404-Anfrage des Nutzers bleibt unbekannt; echte Nutzer-KI-Antworten, visuelle Darstellung und Minecraft-Spielstart auf Nutzer-PC noch offen.
 
-## 1.8.3 – UI & Catalog polish (implementiert, CI/Veröffentlichung noch zu verifizieren)
+## 1.8.3 – UI & Catalog polish (veröffentlicht)
 - Nutzer meldet in 1.8.2 Modrinth-404 für projecte, ftb-quests, ftb-library, ftb-teams. Offizielle CurseForge-Projekte existieren; Konzept bisher ausschließlich vermutete Modrinth-Slugs. 16-Mods-Limit ist nicht Ursache. Quellübergreifende Suche mit expliziter Ersetzung umgesetzt; echter CurseForge-Key, Downloadfreigabe und Nutzer-Plan noch nicht getestet. Modlogos bei PNG nativ, weitere Formate optional mit vorhandenem Pillow; Platzhalter bei fehlendem Bild.
 
-- Testfixture des ersten 1.8.3-Kandidaten korrigiert; wegen möglichem blockierenden Tk-Fehlerdialog und wartendem Nachfolgelauf veralteten CI-Kandidaten explizit superseden. Kein bestätigter Logbefund (laufende Joblogs nicht verfügbar). Release weiterhin nicht verifiziert.
+- Testfixture des ersten 1.8.3-Kandidaten korrigiert; wegen möglichem blockierenden Tk-Fehlerdialog und wartendem Nachfolgelauf veralteten CI-Kandidaten explizit superseden. Kein bestätigter Logbefund (laufende Joblogs nicht verfügbar). Release danach erfolgreich verifiziert.
+
+1.8.3: Windows 123 bestanden/2 übersprungen; Linux 122 bestanden/3 übersprungen (je 125 Tests); Publish erfolgreich, vier Assets bestätigt. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47208086013) · [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.3).
+
+## 1.8.4 – Scroll & Card stability (implementiert, CI/Publish noch offen)
+- Nutzer meldet fehlendes/ungleichmäßiges Mausrad-Scrolling und verzerrte Karten beim Ziehen der vertikalen Scrollleiste. Bestätigter Codebefund: Wheel-Bindings nur auf ausgewählten Widgets; Canvas-Window mit weiteren Canvas-Hintergründen und unmittelbare Geometrieupdates. Letztere sind plausible, nicht am Nutzer-PC nachgewiesene Ursache der Renderingartefakte. Native Viewport-/Frame-Lösung implementiert; automatisierte GUI-Tests, visuelle Windows-Abnahme auf Nutzer-PC noch offen.

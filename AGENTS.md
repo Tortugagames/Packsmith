@@ -1,6 +1,6 @@
 # Packsmith – verbindliche Entwicklungsvorgaben
 
-Stand: 2026-12-03, stabile Version 1.8.2. Gilt für das gesamte Repository. Bei einem neuen Chat zuerst diese Datei und PROJECT_CONTEXT.md lesen, danach ROADMAP.md, KNOWN_ISSUES.md, DESIGN.md und CHANGELOG.md sowie die betroffenen Quelldateien. Tatsächlichen Branch- und Release-Stand prüfen, nicht aus alten Chat-Aussagen ableiten. Neuere ausdrückliche Nutzerentscheidungen haben Vorrang.
+Stand: 2026-12-03, stabile Version 1.8.3. Gilt für das gesamte Repository. Bei einem neuen Chat zuerst diese Datei und PROJECT_CONTEXT.md lesen, danach ROADMAP.md, KNOWN_ISSUES.md, DESIGN.md und CHANGELOG.md sowie die betroffenen Quelldateien. Tatsächlichen Branch- und Release-Stand prüfen, nicht aus alten Chat-Aussagen ableiten. Neuere ausdrückliche Nutzerentscheidungen haben Vorrang.
 
 ## Arbeitsweise
 - Deutschsprachige, unkomplizierte Bedienung; funktionierende Lösungen statt unnötiger Komplexität. Nutzer möchte konkrete Umsetzung im Repository, wenn er einen Entwicklungsschritt freigibt. Vorschläge allein sind keine Freigabe.
@@ -45,3 +45,6 @@ Stand: 2026-12-03, stabile Version 1.8.2. Gilt für das gesamte Repository. Bei 
 
 ## Freigegebene Bedienvorgaben für 1.8.3 (2026-12-03)
 - Keine wiederholte Konzeptchat-Bestätigung beim expliziten Senden; sichtbarer Übertragungshinweis, Plan-/Credit-Schutz und Installations-/Dateifreigaben unverändert. Schritte-Button im Footer entfernen, aktuelle Tätigkeit erhalten. Auswahl und Prüfergebnis klar trennen, Modlogos laden, wichtige Hauptbuttons farblich und mit Icons akzentuieren. 16-Mods-Limit entfernen; technische Datei-/Downloadgrenzen transparent halten.
+
+## Scroll-Anforderung 2026-12-03
+- Mausrad über allen Karten und deren Bedienelementen; stabiler Scrollbar-Drag, keine überlappenden/flackernden Karten. Gemeinsame Lösung für Modpacks, Mods, Änderungen, Verlauf, Modauswahl und Suchergebnisse. Rundungen, Themes und Kompatibilitätsmodus erhalten.

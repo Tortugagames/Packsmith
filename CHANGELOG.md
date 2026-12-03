@@ -70,5 +70,10 @@ Ivory/Sand/Sage-Design, damals Forest-Alternative, Windows-Startmenü und verbes
 ## [1.2.0](https://github.com/Tortugagames/Packsmith/releases/tag/v1.2.0) – Foundation
 Update-Sperre, Import-Selbsttest und Rollback; historischer Stand mit separater KI-API, lokaler Schlüssel-/Budgetverwaltung. Ältere Details im Release-Quellcode. Recovery startet Versionen vor 1.4.0 nicht.
 
-## 1.8.3 – UI & Catalog polish (implementiert, CI/Veröffentlichung noch zu verifizieren)
-- Änderungen am Entwicklungsstand dokumentiert; stabile Version bleibt bis zum verifizierten Publish 1.8.2. Test-/Release-Ergebnisse nach CI ergänzen.
+## 1.8.3 – UI & Catalog polish (veröffentlicht)
+- Konzeptchat ohne wiederholtes Popup, schlankerer Footer, getrennte Modauswahl/Prüfung, Katalogsuche mit optionalem CurseForge und Modlogos, erweiterte technische Plangrenze, Hauptbuttons mit Icons.
+
+1.8.3: Windows 123 bestanden/2 übersprungen; Linux 122 bestanden/3 übersprungen (je 125 Tests); Publish erfolgreich, vier Assets bestätigt. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47208086013) · [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.3).
+
+## 1.8.4 – Scroll & Card stability (implementiert, CI/Publish noch offen)
+- Gemeinsamer Karten-Viewport mit nativer Clipping-Geometrie, Mausrad über untergeordneten Widgets und synchronisierter Scrollleiste; native gerundete Kartenfläche ohne Canvas pro Karte. GUI-Regression für Mausrad, Thumb-Kommandos, Resize, Theme-Wechsel, leere und neu befüllte Kartenliste. Stabile Version bis Verifikation 1.8.3.

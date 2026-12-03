@@ -41,5 +41,10 @@ Studio: Modpacks, Erstellen, Einstellungen. Kontextnavigation mit Name/Version d
 
 Verifiziert auf Windows/Linux mit automatisierten Tkinter-Tests für alle sieben Themes: [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47199264051) · [Release 1.8.2](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.2). Reale visuelle Abnahme am Nutzer-PC offen.
 
-## 1.8.3 – UI & Catalog polish (implementiert, CI/Veröffentlichung noch zu verifizieren)
+## 1.8.3 – UI & Catalog polish (veröffentlicht)
 - Hauptnavigation mit kleinen nativen Symbolen, themenabhängiger Farbbetonung für Modpacks/Erstellen/Updates. Separate Auswahl und Prüfergebnis, paginierte Modkarten mit Quelle, Name, Status und Logo/Fallback; Footer zeigt Tätigkeit und Fortschritt ohne Schritte-Button. Alle sieben Themes und Kompatibilitätsmodus weiterhin prüfen.
+
+1.8.3: Windows 123 bestanden/2 übersprungen; Linux 122 bestanden/3 übersprungen (je 125 Tests); Publish erfolgreich, vier Assets bestätigt. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47208086013) · [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.3).
+
+## 1.8.4 – Scroll & Card stability (implementiert, CI/Publish noch offen)
+- Karten bleiben gerundet (Radius 12, geteilte Nine-Slice-Tk-Bildfläche in ttk.Frame), im schlichten Modus flach. Kein Canvas-Window-Embedding im Scrollcontainer, keine Canvas-Hintergründe pro scrollbarer Karte. Maus über Text, Logos, Buttons und freie Flächen soll scrollen; native eigenständige Text-/Listenfelder behalten eigene Scrolllogik.

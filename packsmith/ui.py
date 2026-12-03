@@ -75,8 +75,10 @@ class App(PrismStudio,tk.Tk):
         s.configure('Workspace.TNotebook',background=self.bg,borderwidth=0,tabmargins=0,bordercolor=self.bg,lightcolor=self.bg,darkcolor=self.bg)
         s.layout('Workspace.TNotebook.Tab',[])
         s.configure('Workspace.TFrame',background=self.bg)
-        # Always configure a visible native fallback first. Rounded images affect
-        # only buttons, not Text or Frame layout, and can be disabled in settings.
+        # Native fallback for scrollable cards; the themed nine-slice surface is optional.
+        s.configure('ScrollCard.TFrame',background=self.panel)
+        s.layout('ScrollCard.TFrame',[('Frame.border',{'sticky':'nsew'})])
+        # Always configure a visible native button fallback first.
         disabled=design.blend(self.bg,'#808080',.22);muted=design.blend(self.fg,disabled,.50)
         for name in design.BUTTON_STYLES:
             s.map(name,background=[('disabled',disabled),('active',self.sel)],foreground=[('disabled',muted),('active',self.fg)],bordercolor=[('disabled',disabled)],lightcolor=[('disabled',disabled)],darkcolor=[('disabled',disabled)])
@@ -560,7 +562,7 @@ class App(PrismStudio,tk.Tk):
         page=self.visiblemods[self.mod_page*40:self.mod_page*40+40];pending=self.ws.pending if self.ws else {}
         key=(id(self.mods),query,self.mod_page,tuple(sorted(pending)),tuple((m['file'],repr(self.mod_remote.get(m['file']))) for m in page))
         if key==self.mod_render_key:self.update_mod_marks();return
-        self.mod_render_key=key;self.clear_cards(self.mod_cards);self.mod_images=[];self.mod_marks={};self.mod_icon_labels={};self.mod_canvas.configure(bg=self.bg)
+        self.mod_render_key=key;self.clear_cards(self.mod_cards);self.mod_images=[];self.mod_marks={};self.mod_icon_labels={}
         self.icon_generation+=1;needed=[]
         self.mod_count.set(f'{len(self.visiblemods)} Mods · {len(self.mod_marked)} markiert · Seite {self.mod_page+1}/{max(1,(len(self.visiblemods)+39)//40)}')
         if not self.visiblemods:self.label(self.mod_cards,'Keine Mods gefunden.','Muted.TLabel').pack(anchor='w',pady=16)
@@ -576,7 +578,6 @@ class App(PrismStudio,tk.Tk):
             status='Vorgemerkt' if 'mods/'+name in pending else 'Aktiv' if m['enabled'] else 'Deaktiviert'
             ttk.Label(body,text=' · '.join(v for v in (m.get('version',''),m.get('loader',''),status) if v),style='Card.TLabel').pack(anchor='w')
             self.btn(row,'Details',lambda v=m:self.details_window(v.get('name') or v['file'],v['file']+'\n\nMod-IDs: '+', '.join(v['ids'])+'\nAbhängigkeiten: '+', '.join(v['requires'])+'\n'+v.get('issue',''))).pack(side='right')
-            for widget in (row,body,*body.winfo_children()):self.mod_cards._attach_wheel(widget)
         self.mod_canvas.yview_moveto(old_scroll)
         if self.ws and needed and self.nb.select()==str(self.mods_tab):
             self.icon_pending=(self.icon_generation,self.ws.root,needed);self.start_icon_job()
@@ -660,25 +661,18 @@ class App(PrismStudio,tk.Tk):
         ttk.Button(f,text='Auswählen',command=choose).pack(anchor='e',pady=8); t.bind('<Double-1>',lambda e:choose()); d.bind('<Return>',lambda e:choose()); d.bind('<Escape>',lambda e:d.destroy()); t.focus_set()
     def card_area(self,parent):
         outer=ttk.Frame(parent);outer.pack(fill='both',expand=True)
-        canvas=tk.Canvas(outer,bg=self.bg,highlightthickness=0);scroll=ttk.Scrollbar(outer,command=canvas.yview);canvas.configure(yscrollcommand=scroll.set)
-        scroll.pack(side='right',fill='y');canvas.pack(side='left',fill='both',expand=True)
-        inner=ttk.Frame(canvas);window=canvas.create_window(0,0,window=inner,anchor='nw')
-        inner.bind('<Configure>',lambda e:canvas.configure(scrollregion=canvas.bbox('all')))
-        canvas.bind('<Configure>',lambda e:canvas.itemconfigure(window,width=e.width))
-        def wheel(e):
-            canvas.yview_scroll(-1 if e.delta>0 or getattr(e,'num',0)==4 else 1,'units')
-        def attach(widget):
-            widget.bind('<MouseWheel>',wheel);widget.bind('<Button-4>',wheel);widget.bind('<Button-5>',wheel)
-        attach(canvas);attach(inner);inner._attach_wheel=attach
-        return canvas,inner
+        view=design.CardViewport(outer)
+        return view,view.inner
     def clear_cards(self,parent):
         for child in parent.winfo_children():child.destroy()
+        if isinstance(parent.master,design.CardViewport):parent.master.request_layout()
         self.buttons[:]=[b for b in self.buttons if b.winfo_exists()]
     def card(self,parent):
-        shell=design.RoundedPanel(parent,self,radius=12,padding=12,edge=False);shell.pack(fill='x',pady=(0,8));c=shell.body
-        if hasattr(parent,'_attach_wheel'):
-            for w in (shell,shell.back,c):parent._attach_wheel(w)
-        return c
+        # A normal ttk frame paints the rounded border using a shared image.
+        # All controls remain native children, clipped by the viewport.
+        shell=ttk.Frame(parent,style='ScrollCard.TFrame');shell.pack(fill='x',pady=(0,8))
+        body=ttk.Frame(shell,style='Card.TFrame');body.pack(fill='both',expand=True,padx=12,pady=12)
+        return body
     def work_nav_tick(self,frame):
         if not hasattr(self,'chat_tab'):return
         active=self.busy and (self.job_cancel is not None or self.prism_cancel is not None)
@@ -745,7 +739,7 @@ class App(PrismStudio,tk.Tk):
         self.mark_label.set(f'{len(self.marked)} von {n} markiert')
         if self.nb.select()!=str(self.review_tab):
             self.render_chat_actions();return
-        self.clear_cards(self.review_cards);self.review_images=[];self.review_canvas.configure(bg=self.bg)
+        self.clear_cards(self.review_cards);self.review_images=[]
         if not pending:self.label(self.review_cards,'Alles aufgeräumt. Keine vorgemerkten Änderungen.','Muted.TLabel').pack(anchor='w',pady=16)
         mode=self.review_filter.get()
         displayed=set()
@@ -766,8 +760,6 @@ class App(PrismStudio,tk.Tk):
             self.btn(row,'Details',lambda p=path:self.safe(lambda:self.change_dialog(p))).pack(side='right',padx=3)
             self.btn(row,'×',lambda p=path:self.discard_paths([p])).pack(side='right',padx=3)
             self.btn(row,'✓',lambda p=path:self.apply_paths([p])).pack(side='right',padx=3)
-            if hasattr(self.review_cards,'_attach_wheel'):
-                for widget in (row,body,*body.winfo_children()):self.review_cards._attach_wheel(widget)
         self.render_chat_actions()
     def mark_change(self,path):
         if self.busy or not self.ws:return
@@ -825,7 +817,7 @@ class App(PrismStudio,tk.Tk):
         self.safe(f)
     def history(self):
         if self.busy or self.nb.select()!=str(self.history_tab):return
-        self.clear_cards(self.history_cards);self.history_images=[];self.history_canvas.configure(bg=self.bg)
+        self.clear_cards(self.history_cards);self.history_images=[]
         self.hist=self.ws.history() if self.ws else []
         if not self.hist:self.label(self.history_cards,'Noch keine angewendeten Änderungen.','Muted.TLabel').pack(anchor='w',pady=16)
         for name,status in self.hist:
