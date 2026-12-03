@@ -1,6 +1,6 @@
 # Packsmith · Minecraft Studio
 
-Eine lokale, deutschsprachige Desktop-Anwendung zur Verwaltung und KI-gestützten Bearbeitung von Minecraft-Modpacks. Version 1.2.0. Der Quellcode ist vollständig enthalten. Keine Installation von Python-Paketen nötig, keine Cloud-Anmeldung für die lokalen Funktionen.
+Eine lokale, deutschsprachige Desktop-Anwendung zur Verwaltung und KI-gestützten Bearbeitung von Minecraft-Modpacks. Version 1.3.0. Der Quellcode ist vollständig enthalten. Keine Installation von Python-Paketen nötig, keine Cloud-Anmeldung für die lokalen Funktionen.
 
 ## Schnellstart unter Windows
 
@@ -8,10 +8,19 @@ Eine lokale, deutschsprachige Desktop-Anwendung zur Verwaltung und KI-gestützte
 2. Falls nötig, Python **3.11 oder neuer** mit Tcl/Tk von https://www.python.org/downloads/windows/ installieren. Bei der Installation den Python Launcher bzw. „Add Python to PATH“ aktivieren. Python 3.12 oder 3.13 sind geeignete Optionen.
 3. `START-WINDOWS.bat` doppelklicken. Alternativ PowerShell im entpackten Ordner öffnen und `py -3 Packsmith.py` ausführen.
 4. Über **Ordner…** den Minecraft-Instanzordner auswählen, der direkt `mods`, `config` usw. enthält. Die Auswahlliste erkennt einige übliche Launcher-Ordner automatisch. Bei individuellen Installationsorten den Pfad manuell auswählen.
-5. Minecraft-Version und Loader kontrollieren bzw. eintragen (z. B. `1.21.1` und `neoforge`). Die Erkennung aus vorhandenen Launcher-Metadaten ist nicht immer möglich. **Übernehmen** klicken.
-6. Zum Einstieg Minecraft schließen und zunächst den Tab **Diagnose** oder **Mods** ausprobieren. Noch besser: zuerst an einer Kopie deiner Instanz testen.
+5. Minecraft-Version und Loader kontrollieren bzw. eintragen (z. B. `1.21.1` und `neoforge`). Die Erkennung aus vorhandenen Launcher-Metadaten ist nicht immer möglich. Unter Einstellungen → Modpack **Speichern** klicken.
+6. Zum Einstieg Minecraft schließen und zunächst den Assistenten oder Tab **Mods** ausprobieren. Noch besser: zuerst an einer Kopie deiner Instanz testen.
 
 Die Anwendung benötigt keine Administratorrechte. Auf Linux/macOS kann man `python3 Packsmith.py` verwenden, sofern Python 3.11+ und Tk installiert sind. Windows ist das primäre Ziel, aber ein nativer Windows-Test konnte bei der Erstellung nicht durchgeführt werden.
+
+## Neu in 1.3.0: Interface
+
+- Ivory/Sand als Standard, Sage für Hover und Auswahl; dunkles Forest-Theme unter Einstellungen → Darstellung.
+- Sechs Bereiche in der Seitenleiste: Assistent, Mods, Dateien, Änderungen, Verlauf, Einstellungen. Katalog und Diagnose bleiben als KI-Werkzeuge verfügbar.
+- Einmalige, widerrufbare Dateifreigabe pro Instanz und KI-Endpunkt. Relevante Configs, Scripts und Logs können danach selbstständig gelesen und an den Anbieter übertragen werden. Dateischreibvorgänge bleiben bestätigungspflichtig.
+- Modrinth ist ohne persönlichen Schlüssel nutzbar; CurseForge optional über eigenen API-Key.
+- Unter Windows startet Packsmith über pythonw.exe ohne dauerhaftes Konsolenfenster und erstellt eine Startmenü-Verknüpfung mit eigenem Icon. Manuell erneut erstellen unter Einstellungen → Windows. Der alte BAT-Starter bleibt für Erststart und Update-Kompatibilität erhalten.
+- Gespeicherte Daten und Schlüssel bleiben bei Updates erhalten. Das alte Hell/Dunkel-Theme wird auf Ivory migriert; Forest ist alternativ auswählbar.
 
 ## Updates (ab 1.1.0)
 
@@ -21,7 +30,7 @@ Ab 1.1.0: oben **Updates** anklicken. Die Update-Quelle `Tortugagames/Packsmith`
 
 GitHub veröffentlichen: https://github.com/Tortugagames/Packsmith/releases öffnen. Unter Releases > Draft a new release einen Tag entsprechend der Version erstellen (z. B. `v1.1.1`), die fertige Datei `Packsmith-1.1.1.zip` und die gleichnamige `.zip.sha256` als Release-Assets hinzufügen. Als stabile Release veröffentlichen. Keine persönlichen Dateien, Mods, Schlüssel oder Chatverläufe hochladen. Für spätere Versionen dieselbe Struktur und eine höhere Versionsnummer verwenden. Die ZIP-Datei ist bereits eine vollständige Distribution; nicht das automatisch erzeugte GitHub-Quellcode-Archiv verwenden.
 
-Der Updater prüft Version, SHA-256 und das Dateimanifest und kompiliert Python-Dateien vor der Installation auf Syntaxfehler. Er ersetzt nur verwaltete Programmdateien, entfernt veraltete verwaltete Dateien und lässt unbekannte Dateien unangetastet. Vorherige Programmdateien werden nur temporär gesichert; bei Erfolg werden ZIP und Sicherung gelöscht. Bei einem normalen Schreibfehler wird zurückgerollt; bei Absturz/Stromausfall kann eine temporäre Sicherung mit `restore.json` zur manuellen Wiederherstellung verbleiben. Der Updater prüft keine kryptografische Herausgebersignatur: Das Repository muss vertrauenswürdig sein. Eine Prüfsumme schützt vor beschädigten Downloads, nicht vor einem kompromittierten Repository. Ab 1.2.0 verhindert eine pro Benutzer gehaltene Dateisperre parallele Schreibzugriffe; ein Import-Selbsttest der neuen Version wird vor dem Aufräumen ausgeführt. Bei fehlgeschlagenem Selbsttest wird zurückgerollt. Ein nativer Windows-Test und echter GitHub-Download müssen noch durchgeführt werden.
+Der Updater prüft Version, SHA-256 und das Dateimanifest und kompiliert Python-Dateien vor der Installation auf Syntaxfehler. Er ersetzt nur verwaltete Programmdateien, entfernt veraltete verwaltete Dateien und lässt unbekannte Dateien unangetastet. Vorherige Programmdateien werden nur temporär gesichert; bei Erfolg werden ZIP und Sicherung gelöscht. Bei einem normalen Schreibfehler wird zurückgerollt; bei Absturz/Stromausfall kann eine temporäre Sicherung mit `restore.json` zur manuellen Wiederherstellung verbleiben. Der Updater prüft keine kryptografische Herausgebersignatur: Das Repository muss vertrauenswürdig sein. Eine Prüfsumme schützt vor beschädigten Downloads, nicht vor einem kompromittierten Repository. Ab 1.2.0 verhindert eine pro Benutzer gehaltene Dateisperre parallele Schreibzugriffe; ein Import-Selbsttest der neuen Version wird vor dem Aufräumen ausgeführt. Bei fehlgeschlagenem Selbsttest wird zurückgerollt. Windows- und Linux-Tests laufen vor jeder Veröffentlichung in GitHub Actions. Ein vollständiger Updatevorgang auf dem eigenen PC muss weiterhin praktisch geprüft werden.
 
 **Dauerhafte Daten:** `%LOCALAPPDATA%\Packsmith\settings.json`, `chats/` (Chatverläufe pro Instanzpfad), `backups/` (Modpack-Transaktionen), Minecraft-Instanzen in ihren Launcher-Ordnern. Keiner dieser Orte gehört zum Update-Paket. API-Keys können ab 1.2.0 explizit in der Windows-Anmeldeinformationsverwaltung gespeichert werden. Sie gehören nicht zum Programmordner und werden nicht exportiert. Verbrauch und Budget werden in usage.json und settings.json lokal gespeichert. Chatdaten werden lokal im Klartext gespeichert. Ab 1.1.1 bleiben auch manuell ausgewählte Instanzen mit Minecraft-Version und Loader in den Einstellungen gespeichert. Andere Packsmith-Instanzen nicht gleichzeitig auf dieselben Daten schreiben lassen.
 
@@ -32,7 +41,7 @@ Die KI ist optional. Modverwaltung, Texteditor, Backups, lokale Diagnose und Mod
 ### OpenAI einrichten
 
 - Erstelle einen API-Schlüssel unter https://platform.openai.com/api-keys (API-Abrechnung ggf. vorher aktivieren). Ein ChatGPT-Plus-Abo beinhaltet kein automatisches API-Guthaben.
-- Im Tab **Setup** API-Basis-URL `https://api.openai.com/v1` belassen, Key einfügen, **API-Modelle laden…** wählen, ein für deinen API-Account verfügbares Modell mit Chat-Completions-Tool-Calling auswählen. Die Liste enthält ggf. auch Modelle, die keine Tools unterstützen; diese können Anfragen ablehnen. Alternativ die Modell-ID manuell eingeben.
+- Im Tab **Einstellungen → KI & Quellen** API-Basis-URL `https://api.openai.com/v1` belassen, Key einfügen, **API-Modelle laden…** wählen, ein für deinen API-Account verfügbares Modell mit Chat-Completions-Tool-Calling auswählen. Die Liste enthält ggf. auch Modelle, die keine Tools unterstützen; diese können Anfragen ablehnen. Alternativ die Modell-ID manuell eingeben.
 - Auf **Sicher speichern** neben dem KI-Key klicken, um ihn im Windows Credential Manager zu speichern. Ohne diesen Schritt bleibt er nur im Sitzungsspeicher. Auf Linux/macOS gibt es keinen Klartext-Fallback. Der Schlüssel ist an die exakte API-Basis-URL gebunden; ein Wechsel der Adresse lädt nur den zugehörigen Schlüssel. „Entfernen“ löscht den Eintrag lokal, widerruft den Schlüssel aber nicht beim Anbieter. Optionale Umgebungsvariable `OPENAI_API_KEY` gilt nur für die Standardadresse von OpenAI und muss separat entfernt werden.
 - Andere Anbieter sind möglich, sofern sie `/chat/completions`, JSON-Tool-Calls und ggf. `/models` OpenAI-kompatibel implementieren. Lokale Endpunkte wie `http://localhost:1234/v1` sind ebenfalls zulässig. Keine beliebigen unverschlüsselten externen HTTP-Adressen.
 - Keine Garantie, dass jeder Anbieter oder jedes Modell dieselbe Tool-Calling-Syntax unterstützt. Die Anwendung nutzt ein allgemeines Protokoll und ist nicht auf einen bestimmten Modellnamen festgelegt.
@@ -52,7 +61,7 @@ Für ein komplett neues Modpack zuerst eine leere, zur Zielversion passende Inst
 
 ### Verbrauch und Monatsbudget
 
-Unter Setup > Verbrauch & Monatsbudget lassen sich ein lokales monatliches USD-Budget und Modellpreise (USD pro Million Input-/Output-Tokens, laut Anbieter) eintragen. Das Budget ist standardmäßig deaktiviert (0). Alle erfolgreich zurückgegebenen Tokenwerte werden lokal erfasst. Preise werden pro API-Adresse und Modell gespeichert. Unbekannte Preise oder fehlende Nutzungsdaten werden ausdrücklich angezeigt; mit aktivem Budget stoppt die App dann konservativ weitere Aufrufe. Ab 80 % warnt sie vor einem weiteren Chat; pro Modellaufruf prüft sie zusätzlich eine grobe Kostenvorschau anhand der Nachrichtenlänge und eines Antwortpuffers. Eine bereits laufende Anfrage kann die Schätzung oder das Budget überschreiten. Das Limit umfasst nur Packsmith, nicht andere Programme, und ist kein garantierter Abrechnungsstopp; Anbieterkosten und Sonderpreise (z. B. Cache/Reasoning) können abweichen. Budget und Preise möglichst vor dem ersten Chat einstellen. Ein HTTP-/Netzwerkfehler kann ebenfalls Kosten verursachen, die lokal nicht bekannt sind. Die Abrechnung beim Anbieter ist maßgeblich.
+Unter Einstellungen → KI & Quellen > Verbrauch & Monatsbudget lassen sich ein lokales monatliches USD-Budget und Modellpreise (USD pro Million Input-/Output-Tokens, laut Anbieter) eintragen. Das Budget ist standardmäßig deaktiviert (0). Alle erfolgreich zurückgegebenen Tokenwerte werden lokal erfasst. Preise werden pro API-Adresse und Modell gespeichert. Unbekannte Preise oder fehlende Nutzungsdaten werden ausdrücklich angezeigt; mit aktivem Budget stoppt die App dann konservativ weitere Aufrufe. Ab 80 % warnt sie vor einem weiteren Chat; pro Modellaufruf prüft sie zusätzlich eine grobe Kostenvorschau anhand der Nachrichtenlänge und eines Antwortpuffers. Eine bereits laufende Anfrage kann die Schätzung oder das Budget überschreiten. Das Limit umfasst nur Packsmith, nicht andere Programme, und ist kein garantierter Abrechnungsstopp; Anbieterkosten und Sonderpreise (z. B. Cache/Reasoning) können abweichen. Budget und Preise möglichst vor dem ersten Chat einstellen. Ein HTTP-/Netzwerkfehler kann ebenfalls Kosten verursachen, die lokal nicht bekannt sind. Die Abrechnung beim Anbieter ist maßgeblich.
 
 ## Tabs und Funktionen
 
