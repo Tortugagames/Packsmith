@@ -41,12 +41,13 @@ class InterfaceTests(unittest.TestCase):
         import tkinter as tk
         from packsmith import ui
         with tempfile.TemporaryDirectory() as d, patch.object(ui,'settings',return_value={}),patch.object(ui,'save_settings'),patch.object(ui,'known_instances',return_value=[]),patch.object(ui.App,'setup_desktop'),patch.object(ui,'Session',side_effect=lambda:Session(Path(d)/'session.bin')):
-            try:app=ui.App()
+            try:
+                app=ui.App();app.prism_loaded=True
             except tk.TclError as e:
                 if 'display' in str(e).lower():self.skipTest('GUI benötigt Display')
                 raise
             try:
-                app.update();self.assertEqual([app.nb.tab(x,'text') for x in app.nb.tabs()],['Assistent','Mods','Änderungen','Verlauf','Einstellungen','Modpacks']);self.assertEqual(app.theme.get(),'Ivory')
+                app.update();self.assertEqual([app.nb.tab(x,'text') for x in app.nb.tabs()],['Assistent','Mods','Änderungen','Verlauf','Einstellungen','Modpacks','Erstellen']);self.assertEqual(app.theme.get(),'Ivory');self.assertEqual(app.nb.select(),str(app.prism_tab));self.assertFalse(app.project_nav.winfo_manager());self.assertFalse(hasattr(app,'rootcombo'))
                 app.nav_buttons[str(app.settings_tab)].invoke();app.update();self.assertEqual(app.nb.select(),str(app.settings_tab));self.assertEqual(app.nav_buttons[str(app.settings_tab)].cget('style'),'Selected.Nav.TButton')
                 app.theme.set('Midnight');app.apply_theme();self.assertEqual(app.bg,'#1c222c')
                 app.ws=core.Workspace(d);app.rootvar.set(d);app.session.data['profiles']={'a':{'client_id':'a','subject':'one'},'b':{'client_id':'b','subject':'two'}};app.session.data['active']='a';app.sync_share();self.assertFalse(app.share.get())

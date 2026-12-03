@@ -52,7 +52,8 @@ class PolishTests(unittest.TestCase):
         import tkinter as tk
         from packsmith import ui
         with patch.object(ui,'settings',return_value={}),patch.object(ui,'save_settings'),patch.object(ui,'known_instances',return_value=[]),patch.object(ui.App,'setup_desktop'),patch.object(ui,'Session',side_effect=lambda:cg.Session(self.root/'session.bin')),patch.object(knowledge,'APP_DIR',self.root):
-            try:app=ui.App()
+            try:
+                app=ui.App();app.prism_loaded=True
             except tk.TclError as e:
                 if 'display' in str(e).lower():self.skipTest('GUI requires display')
                 raise
@@ -60,7 +61,7 @@ class PolishTests(unittest.TestCase):
                 app.update()
                 app.prism_loaded=True
                 path=knowledge.chat_image_path(URL);path.parent.mkdir();path.write_bytes(png())
-                app.chats=Chats(self.root,self.root/'data')
+                app.ws=core.Workspace(self.root);app.chats=Chats(self.root,self.root/'data')
                 fence=chr(96)*3
                 answer='| Mod | Status |\n| --- | --- |\n| Test | Aktiv |\n'+fence+'chart\nA | 10\nB | 2\n'+fence+'\n'+fence+'flow\nErz\nMaschine\n'+fence+'\n![Bild]('+URL+')'
                 app.chats.append('assistant',answer,media=[{'name':'Bild','icon_url':URL}])
@@ -78,7 +79,7 @@ class PolishTests(unittest.TestCase):
                     self.assertTrue(app.chat.tag_ranges('md_chart'))
                     self.assertTrue(app.chat.tag_ranges('md_flow'))
                     self.assertTrue(app.chat.tag_ranges('md_table_header'))
-                    self.assertTrue(app.chat.image_names())
+                    self.assertTrue(app.chat.image_names());self.assertGreaterEqual(len(app.chat._visual_refs),5)
                     self.assertEqual(app.chat.window_names(),())
                     self.assertTrue(app.prism_conversation.image_names())
                     self.assertEqual(app.prism_conversation.window_names(),())
@@ -88,7 +89,7 @@ class PolishTests(unittest.TestCase):
                 self.assertTrue(app.prism_prompt.winfo_ismapped())
                 self.assertEqual(app.step_bar.master.master,app.progress_row)
                 app.busy=True;app.prism_cancel=cg.CancelToken();app.work_nav_tick(0)
-                self.assertNotEqual(app.nav_buttons[str(app.chat_tab)].cget('text'),'Assistent')
+                self.assertNotEqual(app.nav_buttons[str(app.create_tab)].cget('text'),'Erstellen')
                 app.busy=False;app.prism_cancel=None;app.work_nav_tick(0)
-                self.assertEqual(app.nav_buttons[str(app.chat_tab)].cget('text'),'Assistent')
+                self.assertEqual(app.nav_buttons[str(app.create_tab)].cget('text'),'Erstellen')
             finally:app.destroy()

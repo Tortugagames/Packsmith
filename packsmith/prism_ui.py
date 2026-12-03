@@ -1,5 +1,5 @@
 """Prism Studio views; all disk scans and network calls use App.task."""
-import copy,subprocess
+import copy,subprocess,json
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk,filedialog,messagebox
@@ -9,10 +9,12 @@ from .chatgpt import CancelToken
 import time
 from types import SimpleNamespace
 from .services import api
+from .core import known_instances
+from . import knowledge
 
 class PrismStudio:
-    def build_prism(self,p):
-        self.prism_messages=[];self.prism_pending_prompt=''
+    def build_prism(self,p,create_page):
+        self.prism_messages=[];self.prism_pending_prompt='';self.prism_draft_timer=None;self.prism_restoring=True;self.prism_report=[];self.prism_connection_error='';self.prism_versions=[];self.prism_consent=False;self.manual_instances=[]
         self.prism_loaded=False;self.prism_connection=None;self.prism_rows=[];self.prism_page=0;self.prism_tests={};self.prism_plan=None;self.prism_approved_inputs=None
         self.prism_connection_text=tk.StringVar(value='Prism noch nicht geprüft')
         self.prism_state=tk.StringVar(value='Wähle Prism Launcher und seine Datenordner.')
@@ -22,41 +24,91 @@ class PrismStudio:
         r=self.row(self.prism_header);self.label(r,'Prism Studio','Section.TLabel').pack(side='left')
         self.btn(r,'Aktualisieren',self.prism_scan).pack(side='right');self.btn(r,'Verbinden…',self.prism_configure).pack(side='right',padx=4)
         ttk.Label(self.prism_header,textvariable=self.prism_connection_text,style='Muted.TLabel',wraplength=620).pack(anchor='w',pady=(0,5))
-        r=self.row(self.prism_header);self.btn(r,'Prism öffnen',self.prism_open_launcher).pack(side='left');self.btn(r,'Neues Modpack +',self.prism_show_form,True).pack(side='right')
+        r=self.row(self.prism_header);self.btn(r,'Prism öffnen',self.prism_open_launcher).pack(side='left');self.btn(r,'Ordner öffnen…',self.pick_root).pack(side='left',padx=5);self.btn(r,'Neues Modpack +',self.prism_show_form,True).pack(side='right')
         self.prism_overview=ttk.Frame(p);self.prism_overview.pack(fill='both',expand=True)
         r=self.row(self.prism_overview);self.prism_page_text=tk.StringVar(value='')
         ttk.Label(r,textvariable=self.prism_page_text,style='Muted.TLabel').pack(side='left')
         self.btn(r,'Weiter →',lambda:self.prism_turn(1)).pack(side='right');self.btn(r,'← Zurück',lambda:self.prism_turn(-1)).pack(side='right',padx=4)
         self.prism_canvas,self.prism_cards=self.card_area(self.prism_overview)
-        self.prism_form=ttk.Frame(p)
+        self.prism_form=ttk.Frame(create_page);self.prism_form.pack(fill='both',expand=True)
         r=self.row(self.prism_form);self.btn(r,'← Modpacks',self.prism_show_overview).pack(side='left');self.label(r,'Neues Modpack','Section.TLabel').pack(side='left',padx=10)
         form=ttk.Frame(self.prism_form);form.pack(fill='x');form.columnconfigure(1,weight=1)
-        for i,(label,var) in enumerate([('Name',self.prism_name),('Gewünschte Mods',self.prism_projects)]):
-            self.label(form,label).grid(row=i,column=0,sticky='w',padx=(0,8),pady=2)
-            ttk.Entry(form,textvariable=var).grid(row=i,column=1,sticky='ew',pady=2)
+        self.label(form,'Name').grid(row=0,column=0,sticky='w',padx=(0,8),pady=2)
+        ttk.Entry(form,textvariable=self.prism_name).grid(row=0,column=1,sticky='ew',pady=2)
+        self.prism_mod_summary=tk.StringVar(value='Keine Mods ausgewählt')
+        ttk.Label(form,textvariable=self.prism_mod_summary,style='Muted.TLabel').grid(row=1,column=1,sticky='w')
+        self.btn(form,'Modauswahl…',self.prism_selected_dialog).grid(row=1,column=0,sticky='w',padx=(0,8),pady=2)
         self.prism_advanced=ttk.Frame(self.prism_form);self.prism_advanced.columnconfigure(1,weight=1)
         for i,(label,var) in enumerate([('Minecraft-Version',self.prism_mc),('Loader-Version',self.prism_lv)]):
             self.label(self.prism_advanced,label).grid(row=i,column=0,sticky='w',padx=(0,8),pady=2)
-            ttk.Entry(self.prism_advanced,textvariable=var).grid(row=i,column=1,sticky='ew',pady=2)
+            if i==0:
+                self.prism_mc_combo=ttk.Combobox(self.prism_advanced,textvariable=var,values=[''],state='normal');self.prism_mc_combo.grid(row=i,column=1,sticky='ew',pady=2)
+            else:ttk.Entry(self.prism_advanced,textvariable=var).grid(row=i,column=1,sticky='ew',pady=2)
         self.label(self.prism_advanced,'Modloader').grid(row=2,column=0,sticky='w',pady=2)
         ttk.Combobox(self.prism_advanced,textvariable=self.prism_loader,values=['Automatisch','forge','neoforge','fabric','quilt','vanilla'],state='readonly').grid(row=2,column=1,sticky='ew',pady=2)
         self.label(self.prism_advanced,'Leer = passende Version automatisch auswählen.','Muted.TLabel').grid(row=3,column=0,columnspan=2,sticky='w')
+        self.label(self.prism_advanced,'Projekt-IDs (optional)').grid(row=4,column=0,sticky='w',padx=(0,8),pady=2)
+        ttk.Entry(self.prism_advanced,textvariable=self.prism_projects).grid(row=4,column=1,sticky='ew',pady=2)
         r=self.row(self.prism_form);self.prism_controls=r;self.btn(r,'Mods suchen…',lambda:self.safe(self.prism_search)).pack(side='left');self.btn(r,'Version & Loader',self.prism_toggle_advanced,lock=False).pack(side='left',padx=4);self.btn(r,'Plan prüfen',self.prism_prepare,True).pack(side='right')
         ttk.Label(self.prism_form,textvariable=self.prism_state,style='Muted.TLabel',wraplength=620).pack(anchor='w')
         r=self.row(self.prism_form);self.prism_create_button=self.btn(r,'Bestätigen & erstellen',self.prism_create,True);self.prism_create_button.pack(side='right')
-        self.btn(r,'Plan ansehen',self.prism_view_plan,lock=False).pack(side='left');self.btn(r,'Neuer Entwurf',self.prism_reset_concept).pack(side='left',padx=4)
+        self.btn(r,'Plan ansehen',self.prism_view_plan,lock=False).pack(side='left');self.btn(r,'Entwurf löschen',self.prism_reset_concept).pack(side='left',padx=4)
         self.prism_preview=tk.Text(self.prism_form,height=1) # retained for plan text, never packed
         self.prism_preview.configure(state='disabled')
-        composer=ttk.Frame(self.prism_form);composer.pack(side='bottom',fill='x',pady=(4,0))
+        self.prism_composer_shell=design.RoundedPanel(self.prism_form,self,radius=26,padding=12);self.prism_composer_shell.pack(side='bottom',fill='x',pady=(4,0));composer=self.prism_composer_shell.body
         self.prism_prompt=tk.Text(composer,height=2,wrap='word',relief='flat',padx=8,pady=5);self.textwidgets.append(self.prism_prompt);self.prism_prompt.pack(fill='x')
         self.prism_prompt.bind('<Return>',lambda e:(self.prism_concept(),'break')[1]);self.prism_prompt.bind('<Shift-Return>',lambda e:(self.prism_prompt.insert('insert','\n'),'break')[1])
         r=self.row(composer);self.btn(r,'Modell wählen',self.models).pack(side='left')
         self.prism_send_button=self.btn(r,'Senden →',self.prism_concept,True);self.prism_send_button.pack(side='right')
         self.prism_stop_button=self.btn(r,'Stoppen',self.prism_stop,lock=False);self.prism_stop_button.pack(side='right',padx=4);self.prism_stop_button.state(['disabled'])
-        self.prism_conversation=self.text(self.prism_form,height=5,readonly=True);chat_format.readonly(self.prism_conversation)
-        self.prism_render_conversation()
+        self.prism_chat_shell=design.RoundedPanel(self.prism_form,self,radius=26,padding=12);self.prism_chat_shell.pack(fill='both',expand=True)
+        self.prism_conversation=self.text(self.prism_chat_shell.body,height=5,readonly=True);chat_format.readonly(self.prism_conversation)
+        self.prism_restore_draft()
+        self.prism_render_conversation();self.prism_update_summary()
         self.prism_create_button.state(['disabled'])
-        for v in (self.prism_name,self.prism_mc,self.prism_loader,self.prism_lv,self.prism_projects):v.trace_add('write',lambda *_:self.prism_invalidate())
+        self.prism_restoring=False
+        for v in (self.prism_name,self.prism_mc,self.prism_loader,self.prism_lv,self.prism_projects):v.trace_add('write',lambda *_:self.prism_input_changed())
+        self.prism_prompt.bind('<<Modified>>',self.prism_prompt_modified,add='+');self.prism_prompt.edit_modified(False)
+        self.prism_conversation.bind('<Button-3>',self.prism_copy_menu)
+        self.prism_conversation.bind('<Configure>',self.prism_conversation_resize,add='+');self.prism_reflow_timer=None;self.prism_render_width=0
+    def prism_restore_draft(self):
+        d=self.cfg.get('prism_draft',{})
+        if not isinstance(d,dict) or d.get('schema')!=1:return
+        for key,var,default in [('name',self.prism_name,'Mein Modpack'),('projects',self.prism_projects,''),('mc',self.prism_mc,''),('loader',self.prism_loader,'Automatisch'),('lv',self.prism_lv,'')]:
+            value=d.get(key,default)
+            if isinstance(value,str):var.set(value[:4000])
+        rows=d.get('messages',[])
+        if isinstance(rows,list):
+            self.prism_messages=[{'role':m['role'],'content':m['content']} for m in rows if isinstance(m,dict) and m.get('role') in ('user','assistant') and isinstance(m.get('content'),str)]
+        prompt=d.get('prompt','')
+        if isinstance(prompt,str):self.prism_prompt.insert('1.0',prompt[:4000])
+        self.prism_state.set('Entwurf wiederhergestellt · Plan erneut prüfen.')
+    def prism_capture_draft(self):
+        if self.prism_restoring:return
+        name,projects,mc,loader,lv=self.prism_inputs()
+        d={'schema':1,'name':name,'projects':projects,'mc':mc,'loader':loader,'lv':lv,'prompt':self.prism_prompt.get('1.0','end-1c'),'messages':copy.deepcopy(self.prism_messages)}
+        for key in ('name','projects','mc','loader','lv','prompt'):d[key]=self.clean(d[key])
+        for m in d['messages']:m['content']=self.clean(m['content'])
+        if len(json.dumps(d,ensure_ascii=False).encode())>4*1024*1024:raise ValueError('Entwurf zu groß zum Speichern. Bitte Konzept sichern.')
+        self.cfg['prism_draft']=d
+    def prism_save_draft(self):
+        if self.prism_draft_timer is not None:
+            self.after_cancel(self.prism_draft_timer);self.prism_draft_timer=None
+        self.prism_capture_draft();self.persist_draft()
+    def prism_schedule_draft(self):
+        if self.prism_restoring:return
+        if self.prism_draft_timer is not None:self.after_cancel(self.prism_draft_timer)
+        self.prism_draft_timer=self.after(350,lambda:self.safe(self.prism_save_draft))
+    def prism_prompt_modified(self,event=None):
+        if self.prism_prompt.edit_modified():
+            self.prism_prompt.edit_modified(False);self.prism_schedule_draft()
+    def prism_input_changed(self):
+        for row in self.prism_report:row['status']='Erneut prüfen';row['ok']=None
+        self.prism_invalidate();self.prism_update_summary();self.prism_schedule_draft()
+    def prism_update_summary(self):
+        tokens=self.prism_projects.get().split()
+        count=sum(r.get('ok') is False for r in self.prism_report if r.get('token') in tokens)
+        self.prism_mod_summary.set((f'{len(tokens)} Mods ausgewählt'+(f' · {count} prüfen' if count else '')) if tokens else 'Keine Mods ausgewählt')
     def prism_invalidate(self):
         self.prism_plan=None;self.prism_approved_inputs=None
         if hasattr(self,'prism_create_button'):
@@ -69,32 +121,65 @@ class PrismStudio:
     def prism_toggle_advanced(self):
         if self.busy:return
         if self.prism_advanced.winfo_manager():self.prism_advanced.pack_forget()
-        else:self.prism_advanced.pack(fill='x',before=self.prism_controls)
+        else:
+            self.prism_advanced.pack(fill='x',before=self.prism_controls)
+            if not self.prism_versions:
+                def work():return ['']+sorted({v['version'] for v in prism.metadata('net.minecraft') if v.get('type')=='release' and prism.valid_token(v.get('version'))},key=prism.version_key,reverse=True)
+                def done(values):self.prism_versions=values;self.prism_mc_combo.configure(values=values)
+                self.task('Minecraft-Versionen werden geladen…',work,done)
     def prism_view_plan(self):
         if self.prism_plan:self.details_window('Installationsplan',prism.describe(self.prism_plan))
+        elif self.prism_report:self.prism_selected_dialog()
         else:messagebox.showinfo('Installationsplan','Wähle Mods aus und klicke auf Plan prüfen.',parent=self)
     def prism_reset_concept(self):
         if self.busy:return
-        if self.prism_messages and not messagebox.askyesno('Neuer Entwurf','Den bisherigen Konzeptentwurf verwerfen?',parent=self):return
-        self.prism_messages=[];self.prism_prompt.delete('1.0','end');self.prism_render_conversation();self.prism_invalidate()
+        if not messagebox.askyesno('Entwurf löschen','Alle Angaben und den Konzeptchat dieses Entwurfs löschen? Bestehende Modpacks bleiben erhalten.',parent=self):return
+        self.prism_clear_draft()
+    def prism_clear_draft(self):
+        self.prism_restoring=True
+        try:
+            self.prism_messages=[];self.prism_pending_prompt='';self.prism_report=[];self.prism_consent=False
+            for v,value in [(self.prism_name,'Mein Modpack'),(self.prism_projects,''),(self.prism_mc,''),(self.prism_loader,'Automatisch'),(self.prism_lv,'')]:v.set(value)
+            self.prism_prompt.configure(state='normal');self.prism_prompt.delete('1.0','end');self.settext(self.prism_preview,'')
+            self.prism_advanced.pack_forget();self.prism_invalidate();self.prism_update_summary();self.prism_render_conversation()
+            self.prism_state.set('Neuer Entwurf · Beschreibe dein Modpack.')
+        finally:self.prism_restoring=False
+        self.prism_save_draft()
+    def prism_copy_menu(self,event):
+        w=self.prism_conversation;menu=tk.Menu(self,tearoff=False,bg=self.panel,fg=self.fg)
+        at=w.index('@%d,%d'%(event.x,event.y))
+        for kind,start,end,value in reversed(getattr(w,'_copy_regions',[])):
+            if w.compare(start,'<=',at) and w.compare(at,'<',end):
+                menu.add_command(label='Daten kopieren',command=lambda v=value:self.copy(v));break
+        if w.tag_ranges('sel'):menu.add_command(label='Auswahl kopieren',command=lambda:self.copy(w.get('sel.first','sel.last')))
+        menu.add_command(label='Konzept kopieren',command=lambda:self.copy('\n\n'.join(m['content'] for m in self.prism_messages)))
+        try:menu.tk_popup(event.x_root,event.y_root)
+        finally:menu.grab_release();menu.destroy()
+        return 'break'
+    def prism_conversation_resize(self,event=None):
+        if self.prism_reflow_timer is not None:self.after_cancel(self.prism_reflow_timer)
+        self.prism_reflow_timer=self.after(200,self.prism_conversation_reflow)
+    def prism_conversation_reflow(self):
+        self.prism_reflow_timer=None
+        if not self.busy and not self.prism_conversation.tag_ranges('sel') and abs(self.prism_conversation.winfo_width()-self.prism_render_width)>60:self.prism_render_conversation()
     def prism_render_conversation(self):
-        w=self.prism_conversation
+        w=self.prism_conversation;self.prism_render_width=w.winfo_width()
         follow=w.yview()[1]>=.998;anchor=w.index('@0,0')
-        w.configure(state='normal');w.delete('1.0','end');w._media_refs=[]
+        w.configure(state='normal');w.delete('1.0','end');w._media_refs=[];w._visual_refs=[]
         for tag in w.tag_names():
             if tag.startswith('ps_table_'):w.tag_delete(tag)
         for tag in self.chat.tag_names():
             if tag.startswith('md_') or tag in ('user_name','assistant_name','welcome_sub'):
                 options={k:v[-1] for k,v in self.chat.tag_configure(tag).items() if v[-1] not in ('',None)}
                 if options:w.tag_configure(tag,**options)
-        proxy=SimpleNamespace(simple_ui=self.simple_ui,table_tags=[],copy_regions=[],inline_chat_image=self.inline_chat_image)
+        proxy=SimpleNamespace(simple_ui=self.simple_ui,table_tags=[],copy_regions=[],inline_chat_image=self.inline_chat_image,panel=self.panel,bg=self.bg,fg=self.fg,muted=self.muted,accent=self.accent,sel=self.sel,line=self.line)
         if not self.prism_messages:w.insert('end','Was für ein Modpack möchtest du bauen?\nZum Beispiel: Ein Technik-Modpack mit Create und langen Questreihen.\n','md_body')
         for m in self.prism_messages:
             w.insert('end','Du\n' if m['role']=='user' else 'Packsmith\n','assistant_name')
             chat_format.render(w,m['content'],proxy);w.insert('end','\n','md_space')
         if self.prism_pending_prompt:
             w.insert('end','Du\n','assistant_name');chat_format.render(w,self.prism_pending_prompt,proxy);w.insert('end','\nPacksmith arbeitet …\n','md_body')
-        w.configure(state='disabled')
+        w._copy_regions=proxy.copy_regions;w.configure(state='disabled')
         if follow:w.see('end')
         else:w.yview(anchor)
     def prism_stop(self):
@@ -103,18 +188,22 @@ class PrismStudio:
         self.prism_stop_button.state(['disabled']);self.prism_pending_prompt='';self.prism_render_conversation()
     def prism_show_form(self):
         if self.busy:return
-        self.prism_header.pack_forget();self.prism_overview.pack_forget();self.prism_form.pack(fill='both',expand=True)
+        self.nb.select(self.create_tab)
     def prism_show_overview(self):
         if self.busy:return
-        self.prism_form.pack_forget();self.prism_header.pack(fill='x');self.prism_overview.pack(fill='both',expand=True)
+        self.nb.select(self.prism_tab)
     def prism_scan(self):
         if self.busy:return
         self.prism_loaded=True;cfg=copy.deepcopy(self.cfg)
         def work():
-            c=prism.discover(cfg)
-            return c,prism.instances(c)
+            try:
+                c=prism.discover(cfg);rows=prism.instances(c);error=''
+            except (OSError,ValueError) as e:c=prism.Connection('','','');rows=[];error=str(e)
+            try:manual=known_instances(cfg)
+            except OSError:manual=[p for p in cfg.get('instances',{}) if Path(p).is_dir()]
+            return c,rows,manual,error
         def done(result):
-            old=self.prism_connection;self.prism_connection,self.prism_rows=result;self.prism_page=0
+            old=self.prism_connection;self.prism_connection,self.prism_rows,self.manual_instances,self.prism_connection_error=result;self.prism_page=0
             if old!=self.prism_connection:self.prism_invalidate()
             self.prism_render()
         self.task('Prism-Instanzen werden gelesen…',work,done)
@@ -124,11 +213,15 @@ class PrismStudio:
     def prism_render(self):
         if not hasattr(self,'prism_cards'):return
         c=self.prism_connection
-        self.prism_connection_text.set(('Prism erkannt' if c.executable else 'Prism-Programmdatei fehlt')+' · '+str(len(self.prism_rows))+' Modpacks' if c and c.instances else 'Prism-Datenordner auswählen · portable Installation möglich')
+        self.prism_connection_text.set(('Prism erkannt' if c.executable else 'Prism-Programmdatei fehlt')+' · '+str(len(self.prism_rows))+' Prism-Modpacks' if c and c.instances else 'Prism-Datenordner auswählen · portable Installation möglich')
+        if self.prism_connection_error:self.prism_connection_text.set('Prism-Verbindung prüfen: '+self.clean(self.prism_connection_error))
         self.prism_canvas.configure(bg=self.bg);self.clear_cards(self.prism_cards)
-        if not self.prism_rows:self.label(self.prism_cards,'Keine erkannten Instanzen. Verbinde deinen Launcher oder erstelle ein Modpack.','Muted.TLabel').pack(anchor='w',pady=12)
-        self.prism_page=min(self.prism_page,max(0,(len(self.prism_rows)-1)//20));self.prism_page_text.set(f'{len(self.prism_rows)} Modpacks · Seite {self.prism_page+1}/{max(1,(len(self.prism_rows)+19)//20)}')
-        for instance in self.prism_rows[self.prism_page*20:self.prism_page*20+20]:
+        if not self.prism_rows and not self.manual_instances:self.label(self.prism_cards,'Keine erkannten Instanzen. Verbinde deinen Launcher oder erstelle ein Modpack.','Muted.TLabel').pack(anchor='w',pady=12)
+        listed={str(i.game.resolve()) for i in self.prism_rows}
+        local=[p for p in self.manual_instances if p not in listed]
+        total=len(self.prism_rows)+len(local);self.prism_page=min(self.prism_page,max(0,(total-1)//20));self.prism_page_text.set(f'{total} Modpacks · Seite {self.prism_page+1}/{max(1,(total+19)//20)}')
+        start=self.prism_page*20;end=start+20
+        for instance in self.prism_rows[start:end]:
             card=self.card(self.prism_cards);r=ttk.Frame(card,style='Card.TFrame');r.pack(fill='x')
             self.label(r,instance.name[:100],'Section.TLabel').pack(anchor='w')
             self.label(r,f'Minecraft {instance.minecraft} · {instance.loader} {instance.loader_version} · {instance.mods} Mods','Muted.TLabel').pack(anchor='w')
@@ -137,6 +230,9 @@ class PrismStudio:
             self.btn(r,'Starten',lambda v=instance:self.prism_start(v),True).pack(side='left',padx=4)
             self.btn(r,'Test-Logs',lambda v=instance:self.prism_logs(v)).pack(side='left',padx=4)
             for w in (r,*r.winfo_children()):self.prism_cards._attach_wheel(w)
+        for path in local[max(0,start-len(self.prism_rows)):max(0,end-len(self.prism_rows))]:
+            card=self.card(self.prism_cards);q=Path(path);self.label(card,q.parent.name if q.name in ('minecraft','.minecraft') else q.name,'Section.TLabel').pack(anchor='w')
+            self.label(card,'Lokales Modpack','Muted.TLabel').pack(anchor='w');self.btn(card,'Bearbeiten',lambda v=path:self.safe(lambda:self.open_root(v)),True).pack(anchor='w',pady=4)
     def prism_configure(self):
         if self.busy:return
         # Each selection is explicit; cancel does not overwrite previous settings.
@@ -172,7 +268,7 @@ class PrismStudio:
             if not current.game.is_dir():raise ValueError('Spielordner noch nicht vorhanden. Instanz zuerst in Prism starten.')
             self.open_root(str(current.game))
             if self.ws and self.ws.root==current.game:
-                self.version.set(current.minecraft);self.loader.set('' if current.loader=='unbekannt' else current.loader)
+                self.project_name.set(current.name);self.version.set(current.minecraft);self.loader.set('' if current.loader=='unbekannt' else current.loader)
                 self.instance_info.set(f'Minecraft {current.minecraft} · {current.loader} {current.loader_version}')
                 self.nb.select(self.chat_tab)
         self.safe(f)
@@ -204,13 +300,23 @@ class PrismStudio:
         def f():
             inputs=self.prism_inputs();name,projects,mc,loader,lv=inputs;parsed=prism.parse_projects(projects);key=self.cfkey.get().strip()
             self.prism_invalidate()
-            def done(plan):
+            def done(result):
                 if self.prism_inputs()!=inputs:return
+                plan,rows,error=result;self.prism_report=rows;self.prism_update_summary()
+                if error:
+                    self.prism_state.set('Plan nicht freigegeben · Details ansehen.');self.details_window('Planprüfung',self.clean(error));return
                 self.prism_plan=plan;self.prism_approved_inputs=inputs
                 self.settext(self.prism_preview,prism.describe(plan))
-                self.prism_state.set('Plan geprüft · '+plan.minecraft+' / '+plan.loader+' '+plan.loader_version+' · Zielordner separat bestätigen.')
+                self.prism_state.set('Plan geprüft · Minecraft '+plan.minecraft+' · '+plan.loader+' · '+str(len(plan.files))+' Dateien')
                 self.prism_create_button.state(['!disabled'])
-            self.task('Kompatible Versionen und Pflichtabhängigkeiten werden geprüft…',lambda:prism.make_plan(name,parsed,mc,'' if loader=='Automatisch' else loader,lv,key),done)
+            def work():
+                rows=[]
+                try:plan=prism.make_plan(name,parsed,mc,'' if loader=='Automatisch' else loader,lv,key,report=rows);error=None
+                except (ValueError,RuntimeError) as e:plan=None;error=str(e)
+                for row in rows:
+                    if knowledge.image_url(row.get('icon_url')):knowledge.icon_file(row['icon_url'])
+                return plan,rows,error
+            self.task('Kompatible Versionen und Pflichtabhängigkeiten werden geprüft…',work,done)
         self.safe(f)
     def prism_create(self):
         def f():
@@ -232,7 +338,7 @@ class PrismStudio:
                 self.status.set('Neue Instanz erstellt: '+instance.name+' · Bearbeiten oder Starten auswählen.')
                 if error:messagebox.showwarning('Modpack erstellt','Konzept konnte nicht gespeichert werden. Entwurf bleibt erhalten. '+self.clean(error),parent=self)
                 else:
-                    self.prism_messages=[];self.prism_render_conversation()
+                    self.prism_clear_draft()
                     if not (self.ws and self.ws.pending):self.prism_edit(instance)
             self.task('Neue Instanz wird vorbereitet…',work,done)
         self.safe(f)
@@ -244,7 +350,10 @@ class PrismStudio:
             if not prompt:return
             if len(prompt)>4000 or self.clean(prompt)!=prompt:raise ValueError('Text zu lang oder enthält mögliche Zugangsdaten.')
             model=self.model.get().strip();history=copy.deepcopy(self.prism_messages)
-            if not history and not messagebox.askyesno('KI-Konzept','Dein Konzeptchat wird an dein gewähltes ChatGPT-Modell gesendet. Keine lokalen Dateien. Fortfahren?',parent=self):return
+            if not self.prism_consent:
+                if not messagebox.askyesno('KI-Konzept','Dein Konzeptchat wird an dein gewähltes ChatGPT-Modell gesendet. Keine lokalen Dateien. Fortfahren?',parent=self):return
+                self.prism_consent=True
+            self.prism_save_draft()
             self.prism_cancel=CancelToken();cancel=self.prism_cancel;self.work_started=time.monotonic()
             self.prism_stop_button.state(['!disabled']);self.prism_pending_prompt=prompt;self.prism_render_conversation()
             def done(result):
@@ -254,28 +363,74 @@ class PrismStudio:
                 self.prism_name.set(result['name'] or 'Mein Modpack')
                 self.prism_projects.set(' '.join(result['mods']))
                 self.prism_state.set('Modvorschläge prüfen, dann Plan prüfen.')
-                self.prism_render_conversation()
+                self.prism_render_conversation();self.prism_save_draft()
                 if follow:self.prism_conversation.see('end')
             self.task('Modpack-Konzept wird entworfen…',lambda:prism.concept(self.session,model,prompt,history,cancel),done)
         self.safe(f)
-    def prism_search(self):
+    def prism_selected_dialog(self):
+        if self.busy:return
+        d=tk.Toplevel(self,bg=self.bg);d.title('Gewünschte Mods');d.geometry('680x480');d.transient(self)
+        self.section(d,'Deine Modauswahl','Ungeprüfte Vorschläge werden erst bei Plan prüfen bestätigt.')
+        canvas,cards=self.card_area(d);images=[];d._images=images
+        def draw():
+            self.clear_cards(cards);images.clear()
+            by_token={r['token']:r for r in self.prism_report}
+            if not self.prism_projects.get().split():self.label(cards,'Noch keine Mods ausgewählt.','Muted.TLabel').pack(anchor='w')
+            for token in self.prism_projects.get().split():
+                meta=by_token.get(token,{})
+                card=self.card(cards);r=self.row(card)
+                img=self.cached_picture({'icon_url':meta.get('icon_url')}) if meta else None
+                if img:images.append(img);ttk.Label(r,image=img,style='Card.TLabel').pack(side='left',padx=5)
+                body=ttk.Frame(r,style='Card.TFrame');body.pack(side='left',fill='x',expand=True)
+                self.label(body,str(meta.get('name',token))[:100],'Section.TLabel').pack(anchor='w')
+                state=meta.get('ok');prefix='✓ ' if state is True else '⚠ ' if state is False else '○ '
+                ttk.Label(body,text=prefix+meta.get('status','Noch nicht geprüft'),style='Card.Muted.TLabel',wraplength=390).pack(anchor='w')
+                def remove(t=token):
+                    self.prism_projects.set(' '.join(x for x in self.prism_projects.get().split() if x!=t));draw()
+                self.btn(r,'Entfernen',remove,lock=False).pack(side='right')
+                if state is False:self.btn(r,'Suchen…',lambda t=token:(d.destroy(),self.safe(lambda:self.prism_search(t.removeprefix('cf:')))),lock=False).pack(side='right',padx=4)
+        draw()
+        self.btn(d,'Schließen',d.destroy,lock=False).pack(anchor='e',pady=8,padx=12)
+        self.btn(d,'Weitere Mods suchen…',lambda:(d.destroy(),self.safe(self.prism_search)),lock=False).pack(anchor='w',padx=12,pady=4)
+        d.grab_set()
+    def prism_search(self,initial=''):
         if self.busy:return
         from tkinter import simpledialog
-        query=simpledialog.askstring('Modrinth-Suche','Modname oder Stichwort:',parent=self)
+        query=simpledialog.askstring('Modrinth-Suche','Modname oder Stichwort:',parent=self,initialvalue=initial)
         if not query:return
         if self.clean(query)!=query:raise ValueError('Suchbegriff enthält möglicherweise Zugangsdaten.')
         def work():
-            import json
-            return api('https://api.modrinth.com/v2/search',params={'query':query[:200],'facets':json.dumps([['project_type:mod']]),'limit':20})['hits']
+            rows=api('https://api.modrinth.com/v2/search',params={'query':query[:200],'facets':json.dumps([['project_type:mod']]),'limit':20})['hits']
+            for row in rows[:6]:
+                if knowledge.image_url(row.get('icon_url')):knowledge.icon_file(row['icon_url'])
+            return rows
         def done(rows):
-            d=tk.Toplevel(self,bg=self.bg);d.title('Modrinth – Projekte auswählen');d.geometry('700x440');d.transient(self)
-            ttk.Label(d,text='Die Kompatibilität wird erst im Installationsplan geprüft.').pack(anchor='w',padx=10,pady=5)
-            tree=ttk.Treeview(d,columns=('name','slug'),show='headings',selectmode='extended')
-            tree.heading('name',text='Mod');tree.heading('slug',text='Projekt-Slug');tree.pack(fill='both',expand=True,padx=10)
-            for i,row in enumerate(rows):tree.insert('','end',iid=str(i),values=(row.get('title',''),row.get('slug','')))
-            def add():
-                if self.busy:return
-                previous=self.prism_projects.get().strip();slugs=[rows[int(i)]['slug'] for i in tree.selection()]
-                self.prism_projects.set(' '.join([previous,*slugs]).strip());d.destroy()
-            ttk.Button(d,text='Auswahl hinzufügen',command=add,style='Accent.TButton').pack(anchor='e',padx=10,pady=8);d.grab_set()
+            d=tk.Toplevel(self,bg=self.bg);d.title('Mods finden');d.geometry('720x560');d.transient(self)
+            self.section(d,'Passende Mods auswählen','Die Kompatibilität wird anschließend im Installationsplan geprüft.')
+            canvas,cards=self.card_area(d);images=[];d._images=images
+            if not rows:self.label(cards,'Keine Treffer. Versuche einen anderen Suchbegriff.','Muted.TLabel').pack(anchor='w')
+            for hit in rows:
+                pid=hit.get('project_id')
+                if not isinstance(pid,str) or not prism.PROJECT.fullmatch(pid):continue
+                meta={'token':pid,'name':str(hit.get('title') or pid),'icon_url':hit.get('icon_url'),'status':'Noch nicht geprüft','ok':None}
+                card=self.card(cards);r=self.row(card)
+                img=self.cached_picture(meta)
+                if img:images.append(img);ttk.Label(r,image=img,style='Card.TLabel').pack(side='left',padx=5)
+                body=ttk.Frame(r,style='Card.TFrame');body.pack(side='left',fill='x',expand=True)
+                self.label(body,meta['name'][:100],'Section.TLabel').pack(anchor='w')
+                ttk.Label(body,text=str(hit.get('description') or '')[:160],style='Card.Muted.TLabel',wraplength=390).pack(anchor='w')
+                def add(m=meta):
+                    if self.busy:return
+                    tokens=self.prism_projects.get().split()
+                    if m['token'] in tokens:return
+                    if len(tokens)>=16:messagebox.showinfo('Modauswahl','Maximal 16 gewünschte Mods pro Plan.',parent=d);return
+                    self.prism_report=[r for r in self.prism_report if r.get('token')!=m['token']]+[m.copy()]
+                    self.prism_projects.set(' '.join([*tokens,m['token']]))
+                    self.prism_update_summary()
+                    buttons[m['token']].configure(text='Ausgewählt');buttons[m['token']].state(['disabled'])
+                if not hasattr(d,'_buttons'):d._buttons={}
+                buttons=d._buttons
+                btn=self.btn(r,'Hinzufügen',add,True,lock=False);btn.pack(side='right');buttons[pid]=btn
+                if pid in self.prism_projects.get().split():btn.configure(text='Ausgewählt');btn.state(['disabled'])
+            self.btn(d,'Fertig',d.destroy,True,lock=False).pack(anchor='e',pady=8,padx=12);d.grab_set()
         self.task('Modrinth-Projekte werden gesucht…',work,done)

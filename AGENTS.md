@@ -37,3 +37,8 @@ Stand: 2026-12-03, stabile Version 1.8.1. Gilt für das gesamte Repository. Bei 
 
 ## Neue verbindliche Sprachvorgabe (2026-12-03)
 - Der Agent soll Questbooks einschließlich Questtitel, Beschreibungen, Kapitel und Hinweise grundsätzlich auf Englisch erstellen. UI und normale Erklärungen bleiben deutsch bzw. in der Sprache des Nutzers. Vorhandene Questbooks nicht eigenmächtig übersetzen; Änderungen weiterhin nur nach Freigabe. Umsetzung im Agenten für nächste freigegebene Softwareversion offen.
+
+## Freigegebene Bedienvorgaben für 1.8.2
+- Modpacks, Erstellen und Einstellungen als Studio-Ebene; Assistent und Modbearbeitung nur im Projektkontext. Lokale Ordner weiterhin erreichbar; obere Pfadauswahl entfernen.
+- Größere Buttons und gerundete Panels einschließlich Konzeptchat; alle sieben Themes und kleinere Fenster testen. Entwurf lokal speichern; nach bestätigtem Löschen vollständig zurücksetzen, niemals vorhandene Instanzen löschen. Planfreigabe nach Eingabeänderung/Neustart neu prüfen.
+- Katalogfehler je Dienst/Mod verständlich darstellen, keine stillen Ersatzinstallationen. Grafiken aus begrenzten, validierten Daten lokal zeichnen; Kopieren, Scrollen und schlichten Modus erhalten. Kein zusätzlicher KI-Aufruf für Rendering.

@@ -68,7 +68,8 @@ class StudioTests(unittest.TestCase):
         from packsmith import ui
         a=self.mod('a');b=self.mod('b',False)
         with patch.object(ui,'settings',return_value={'font':11}),patch.object(ui,'save_settings'),patch.object(ui,'known_instances',return_value=[]),patch.object(ui.App,'setup_desktop'),patch.object(ui,'Session',side_effect=lambda:Session(self.root/'session.bin')),patch.object(artwork,'APP_DIR',self.root/'data'),patch.object(ui,'APP_DIR',self.root/'data'):
-            try:app=ui.App()
+            try:
+                app=ui.App();app.prism_loaded=True
             except tk.TclError as e:
                 if 'display' in str(e).lower():self.skipTest('GUI benötigt Display')
                 raise

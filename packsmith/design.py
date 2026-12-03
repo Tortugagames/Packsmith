@@ -31,7 +31,7 @@ def rounded_image(master,fill,r=12,edge=None,outer=None):
 BUTTON_STYLES=('TButton','Accent.TButton','Nav.TButton','Selected.Nav.TButton','Card.TButton','Card.Accent.TButton')
 
 def style_round(app):
-    """Compact nine-slice buttons; no overlay widgets or custom event dispatch."""
+    """Comfortable nine-slice buttons; no overlay widgets or custom event dispatch."""
     s=app.style
     if not hasattr(app,'round_assets'):app.round_assets={}
     assets=app.round_assets
@@ -39,7 +39,7 @@ def style_round(app):
     changed=getattr(app,'round_signature',None)!=signature
     def surface(key,color,outer,edge=None):
         if not changed and key in assets:return assets[key]
-        fresh=rounded_image(app,color,12,edge,outer)
+        fresh=rounded_image(app,color,14,edge,outer)
         if key in assets:
             assets[key].blank()
             assets[key].tk.call(str(assets[key]),'copy',str(fresh))
@@ -59,10 +59,10 @@ def style_round(app):
         active=surface(key+'active',app.sel,outer)
         off=surface(key+'off',disabled,outer)
         focus=surface(key+'focus',base,outer,app.fg)
-        el='PacksmithV174.'+key+'.surface'
+        el='PacksmithV182.'+key+'.surface'
         if el not in s.element_names():
             # Image border controls scaling; separate padding controls button height.
-            s.element_create(el,'image',normal,('disabled',off),('pressed',active),('focus',focus),('active',active),border=12,padding=(13,5),sticky='nsew')
+            s.element_create(el,'image',normal,('disabled',off),('pressed',active),('focus',focus),('active',active),border=14,padding=(17,9),sticky='nsew')
         s.layout(name,[(el,{'sticky':'nsew','children':[('Button.label',{'sticky':'nsew'})]})])
         s.configure(name,foreground=fg,padding=0)
         s.map(name,foreground=[('disabled',muted),('active',app.fg)])

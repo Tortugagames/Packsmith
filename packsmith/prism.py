@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import hashlib,json,os,re,shutil,subprocess,sys,tempfile,uuid,zipfile
 from .core import jar_info,log_report,redact
-from .services import Catalog,api,request
+from .services import Catalog,api,request,CatalogHTTPError
 
 UIDS={'forge':'net.minecraftforge','neoforge':'net.neoforged','fabric':'net.fabricmc.fabric-loader','quilt':'org.quiltmc.quilt-loader'}
 META='https://meta.prismlauncher.org/v1/'
@@ -146,7 +146,8 @@ def test_report(game,before):
     return '\n\n'.join(out)
 def metadata(uid):
     if uid not in {'net.minecraft','net.fabricmc.intermediary',*UIDS.values()}:raise ValueError('Unbekannte Metadatenkomponente.')
-    obj=api(META+uid+'/index.json',limit=24*1024*1024,timeout=35)
+    try:obj=api(META+uid+'/index.json',limit=24*1024*1024,timeout=35)
+    except CatalogHTTPError as e:raise ValueError(f'Prism: Versionsliste {uid} nicht abrufbar. {e}') from None
     if obj.get('uid')!=uid or not isinstance(obj.get('versions'),list):raise ValueError('Ungültiger Prism-Metadatenindex.')
     return obj['versions']
 def valid_token(value):
@@ -183,7 +184,7 @@ def concept(session,model,prompt,history=(),cancel=None):
     items=[{'role':m['role'],'content':redact(str(m['content']))[:8000]} for m in list(history)[-12:] if m.get('role') in ('user','assistant')]
     items.append({'role':'user','content':prompt})
     answer=session.response(model,items,
-        'Entwirf oder überarbeite gemeinsam mit dem Nutzer ein Minecraft-Modpack-Konzept. Berücksichtige bisherige Chat-Entscheidungen; erkläre kurz und einfach auf Niveau der 10. Klasse. Gib ausschließlich JSON mit name (kurzer Name), concept (deutscher Entwurf mit Progression, Markdown-Überschriften und Tabellen wenn sinnvoll), mods (Liste von maximal 16 vermuteten Modrinth-Projekt-Slugs) zurück. Keine URLs, lokalen Pfade, Befehle oder behauptete Kompatibilität. Packsmith prüft Vorschläge separat. Keine Werkzeuge.',[],**({'cancel':cancel} if cancel is not None else {}))
+        'Entwirf oder überarbeite gemeinsam mit dem Nutzer ein Minecraft-Modpack-Konzept. Berücksichtige bisherige Chat-Entscheidungen; erkläre kurz und einfach auf Niveau der 10. Klasse. Gib ausschließlich JSON mit name (kurzer Name), concept (deutscher Entwurf mit Progression, Markdown-Überschriften und Tabellen wenn sinnvoll; für Diagramme Codeblöcke chart, pie oder line mit Beschriftung | Zahl, für Abläufe flow mit einem Schritt pro Zeile; Questbook-Texte immer Englisch), mods (Liste von maximal 16 vermuteten Modrinth-Projekt-Slugs) zurück. Keine URLs, lokalen Pfade, Befehle oder behauptete Kompatibilität. Packsmith prüft Vorschläge separat. Keine Werkzeuge.',[],**({'cancel':cancel} if cancel is not None else {}))
     check_cancel(cancel)
     raw='\n'.join(c.get('text','') for o in answer.get('output',[]) if o.get('type')=='message' for c in o.get('content',[]) if c.get('type')=='output_text').strip()
     if raw.startswith(chr(96)*3):raw=re.sub(r'^'+re.escape(chr(96)*3)+r'(?:json)?\s*|\s*'+re.escape(chr(96)*3)+r'$', '',raw)
@@ -192,31 +193,49 @@ def concept(session,model,prompt,history=(),cancel=None):
     return {'name':redact(obj['name'])[:80],'concept':redact(obj['concept'])[:8000],'mods':[x for x in obj['mods'][:16] if isinstance(x,str) and PROJECT.fullmatch(x)]}
 def version_key(v):
     return tuple(int(x) for x in v.split('.')) if re.fullmatch(r'\d+(?:\.\d+)*',v) else ()
-def recommend(projects,mc='',loader='',cf_key='',fetch=None):
+class PlanCheckError(ValueError):
+    def __init__(self,message,rows):
+        super().__init__(message);self.rows=list(rows)
+
+def recommend(projects,mc='',loader='',cf_key='',fetch=None,report=None):
     fetch=fetch or metadata
     if mc and not valid_token(mc):raise ValueError('Ungültige Minecraft-Version.')
     if loader and loader not in {*UIDS,'vanilla'}:raise ValueError('Unbekannter Loader.')
     if projects and loader=='vanilla':raise ValueError('Mods benötigen einen Modloader.')
     if any(p=='CurseForge' for p,_ in projects) and not (mc and loader):raise ValueError('Für CurseForge Minecraft-Version und Loader ausdrücklich auswählen.')
     base=Catalog('unknown','forge',cf_key);canonical=[];common=None
+    rows_report=report if report is not None else []
+    errors=[]
     for provider,pid in projects:
-        if provider=='Modrinth':
-            info=base.mr('project/'+pid)
-            if info.get('project_type')!='mod' or not PROJECT.fullmatch(str(info.get('id',''))):raise ValueError('Kein Mod-Projekt: '+pid)
-            pid=info['id'];rows=base.mr('project/'+pid+'/version',limit=24*1024*1024)
-            combos={(g,l) for v in rows if v.get('version_type')=='release' for g in v.get('game_versions',[]) if valid_token(g) for l in v.get('loaders',[]) if l in UIDS}
-            common=combos if common is None else common&combos
-            canonical.append((provider,pid,str(info.get('title') or pid)))
-        else:
-            c=Catalog(mc,loader,cf_key);info=c.cf('mods/'+str(int(pid)))
-            if not c.versions(pid,provider):raise ValueError('Keine passende CurseForge-Version: '+pid)
-            canonical.append((provider,pid,str(info.get('name') or pid)))
+        original=pid;title=pid;icon=None
+        try:
+            if provider=='Modrinth':
+                info=base.mr('project/'+pid)
+                title=str(info.get('title') or pid);icon=info.get('icon_url')
+                if info.get('project_type')!='mod' or not PROJECT.fullmatch(str(info.get('id',''))):raise ValueError('Kein Mod-Projekt.')
+                pid=info['id'];rows=base.mr('project/'+pid+'/version',limit=24*1024*1024)
+                combos={(g,l) for v in rows if v.get('version_type')=='release' for g in v.get('game_versions',[]) if valid_token(g) for l in v.get('loaders',[]) if l in UIDS and (not mc or mc==g) and (not loader or loader==l)}
+                if not combos:raise ValueError('Keine passende stabile Version. Version oder Loader ändern.')
+                common=combos if common is None else common&combos
+            else:
+                c=Catalog(mc,loader,cf_key);info=c.cf('mods/'+str(int(pid)))
+                title=str(info.get('name') or pid);icon=(info.get('logo') or {}).get('thumbnailUrl')
+                if not c.versions(pid,provider):raise ValueError('Keine passende CurseForge-Version.')
+            canonical.append((provider,pid,title))
+            rows_report.append({'token':('cf:' if provider=='CurseForge' else '')+original,'name':title,'icon_url':icon,'status':'Projekt gefunden','ok':True})
+        except (CatalogHTTPError,ValueError) as e:
+            msg=str(e)
+            if isinstance(e,CatalogHTTPError) and e.status==404:msg=f'{provider}: Projekt oder Version nicht gefunden. Mod suchen oder entfernen.'
+            rows_report.append({'token':('cf:' if provider=='CurseForge' else '')+original,'name':title,'icon_url':icon,'status':msg,'ok':False})
+            errors.append(title+': '+msg)
+            if isinstance(e,CatalogHTTPError) and e.status==429:break
+    if errors:raise PlanCheckError('Plan nicht freigegeben:\n'+'\n'.join(errors),rows_report)
     canonical=list(dict.fromkeys(canonical))
     releases={x['version'] for x in fetch('net.minecraft') if x.get('type')=='release' and valid_token(x.get('version'))}
     if common is None:common={(v,l) for v in releases for l in ([loader] if loader else ['fabric'])}
     options=[(g,l) for g,l in common if g in releases and (not mc or mc==g) and (not loader or loader==l)]
     options.sort(key=lambda p:(version_key(p[0]),p[0],p[1]),reverse=True)
-    if not options:raise ValueError('Keine gemeinsame veröffentlichte Minecraft-/Loader-Version. Modauswahl ändern.')
+    if not options:raise PlanCheckError('Keine gemeinsame veröffentlichte Minecraft-/Loader-Version. Modauswahl ändern.',rows_report)
     cached={}
     def cached_fetch(uid):
         if uid not in cached:cached[uid]=fetch(uid)
@@ -224,7 +243,7 @@ def recommend(projects,mc='',loader='',cf_key='',fetch=None):
     for g,l in options[:30]:
         versions=loader_choices(g,l,cached_fetch)
         if versions:return g,l,versions,canonical
-    raise ValueError('Kein bestätigter Prism-Loader für die geprüften Kandidaten.')
+    raise PlanCheckError('Kein bestätigter Prism-Loader für die geprüften Kandidaten.',rows_report)
 @dataclass(frozen=True)
 class Plan:
     name:str
@@ -235,17 +254,22 @@ class Plan:
     files:tuple
 def valid_name(name):
     return isinstance(name,str) and SAFE_NAME.fullmatch(name) and not name.endswith(('.', ' ')) and name.split('.')[0].lower() not in RESERVED
-def make_plan(name,projects,mc='',loader='',loader_version='',cf_key='',fetch=None):
+def make_plan(name,projects,mc='',loader='',loader_version='',cf_key='',fetch=None,report=None):
     name=name.strip()
     if not valid_name(name):raise ValueError('Kurzen, gültigen Instanznamen eingeben.')
-    mc,loader,versions,canonical=recommend(projects,mc,loader,cf_key,fetch)
+    mc,loader,versions,canonical=recommend(projects,mc,loader,cf_key,fetch,report) if report is not None else recommend(projects,mc,loader,cf_key,fetch)
     lv=loader_version or versions[0]
     if lv not in versions:raise ValueError('Loader-Version nicht in bestätigten Prism-Metadaten.')
     files={};seen={}
     if canonical:
         catalog=Catalog(mc,loader,cf_key)
         for provider,pid,title in canonical:
-            for f in catalog.plan(pid,provider):
+            try:planned=catalog.plan(pid,provider)
+            except (CatalogHTTPError,ValueError) as e:
+                for row in report or []:
+                    if row['name']==title:row['ok']=False;row['status']='Dateien oder Pflichtabhängigkeiten nicht auflösbar: '+str(e)
+                raise PlanCheckError(f'{title}: Dateien oder Pflichtabhängigkeiten nicht auflösbar. {e}',report or []) from None
+            for f in planned:
                 k=(provider,f['project'])
                 if k in seen and seen[k]!=f['version']:raise ValueError('Widersprüchliche Abhängigkeitsversionen.')
                 seen[k]=f['version'];path=f['path'].casefold()
@@ -254,11 +278,14 @@ def make_plan(name,projects,mc='',loader='',loader_version='',cf_key='',fetch=No
                 if len(files)>50:raise ValueError('Installationsplan überschreitet 50 Dateien.')
         for f in files.values():
             if f['provider']=='Modrinth':
-                v=catalog.mr('version/'+f['version'])
+                try:v=catalog.mr('version/'+f['version'])
+                except CatalogHTTPError as e:raise PlanCheckError(f'{f["path"]}: Versionsprüfung fehlgeschlagen. {e}',report or []) from None
                 for d in v.get('dependencies',[]):
                     if d.get('dependency_type')!='incompatible':continue
                     other=seen.get(('Modrinth',d.get('project_id')))
                     if (other and (not d.get('version_id') or other==d['version_id'])) or (d.get('version_id') and d['version_id'] in [ver for (provider,_),ver in seen.items() if provider=='Modrinth']):raise ValueError('Veröffentlichter Modkonflikt im Plan.')
+    if report is not None:
+        for row in report:row['status']='Passende Version und Pflichtabhängigkeiten geprüft'
     return Plan(name,mc,loader,lv,tuple(canonical),tuple(files.values()))
 def describe(plan):
     return '\n'.join([plan.name,f'Minecraft {plan.minecraft} · {plan.loader} {plan.loader_version}',

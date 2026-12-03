@@ -28,8 +28,9 @@ class App(PrismStudio,tk.Tk):
         self.job_cancel=None;self.job_pending=None;self.live_started=False;self.live_value='';self.work_steps=[];self.work_started=0;self.work_label=tk.StringVar();self.work_percent=tk.StringVar();self.work_elapsed=tk.StringVar();self.attach_paths=[];self.sidebar_open=False;self.drop_target=None;self.force_follow=False;self.chat_widgets=[];self.bubble_images={};self.bubble_count=0;self.chat_limit=16;self.table_tags=[];self.copy_regions=[];self.chat_session_id=None;self.chat_first=0;self.chat_rendered_count=0;self.chat_render_key=None;self.chat_rendered_messages=[];self.chat_content_end=None;self.chat_layout_width=0;self.chat_resize_timer=None;self.simple_ui=tk.BooleanVar(value=bool(self.cfg.get('simple_ui',False)) or '--safe-mode' in sys.argv);self.startup_pending=True;self.startup_timer=None
         self.marked=set(); self.review_images=[]; self.history_images=[]; self.chat_media=[]; self.offered=None; self.prism_cancel=None; self.style=ttk.Style(self); self.style.theme_use('clam'); self.textwidgets=[]; self.trees=[]; self.buttons=[]; self.page_names={}; self.nav_buttons={}; self.apply_theme(); self.build(); self.apply_theme()
         self.after(80,self.poll); self.protocol('WM_DELETE_WINDOW',self.close)
-        self.bind('<Control-o>',lambda e:self.pick_root()); self.bind('<Control-r>',lambda e:self.refresh(force=True)); self.bind('<Control-Shift-p>',lambda e:self.nb.select(self.review_tab)); self.nb.enable_traversal()
-        for i in range(len(self.nb.tabs())): self.bind(f'<Alt-Key-{i+1}>',lambda e,n=i:self.nb.select(n))
+        self.bind('<Control-o>',lambda e:self.pick_root()); self.bind('<Control-r>',lambda e:self.refresh(force=True)); self.bind('<Control-Shift-p>',lambda e:self.nb.select(self.review_tab) if self.ws else None); self.nb.enable_traversal()
+        for i,tab in enumerate((self.prism_tab,self.create_tab,self.settings_tab,self.chat_tab,self.mods_tab,self.review_tab,self.history_tab),1):
+            self.bind(f'<Alt-Key-{i}>',lambda e,t=tab:self.nb.select(t) if t in (self.prism_tab,self.create_tab,self.settings_tab) or self.ws else None)
         self.bind('<Control-n>',lambda e:self.new_chat())
         self.bind('<Control-comma>',lambda e:self.nb.select(self.settings_tab))
         self.after(500,self.setup_desktop)
@@ -41,9 +42,8 @@ class App(PrismStudio,tk.Tk):
         if '--safe-mode' in sys.argv:
             self.status.set('Sicherer Start · gespeicherte Instanz nicht automatisch geladen.')
             return
-        if self.rootvar.get() and Path(self.rootvar.get()).is_dir():
-            self.safe(lambda:self.open_root(self.rootvar.get(),initial=True))
-        else:self.status.set('Wähle zuerst deinen Minecraft-Instanzordner.')
+        self.status.set('Wähle ein Modpack aus oder erstelle ein neues.')
+        if not self.prism_loaded:self.prism_scan()
     def apply_theme(self):
         self.bg,self.panel,self.fg,self.muted,self.accent,self.sel,self.line,self.ink,dark=design.THEMES[design.normalize(self.theme.get())]
         design.defaults(self)
@@ -54,16 +54,16 @@ class App(PrismStudio,tk.Tk):
         for n in ('TkDefaultFont','TkTextFont','TkMenuFont','TkHeadingFont'): font.nametofont(n).configure(family=family,size=sz,weight=weight)
         if 'PacksmithBold' not in font.names(self):self.bold_font=font.Font(self,name='PacksmithBold',exists=False,family=family,size=sz,weight='bold')
         font.nametofont('PacksmithBold').configure(family=family,size=sz,weight='bold')
-        s=self.style; s.configure('.',background=self.bg,foreground=self.fg,font=(family,sz,weight)); s.configure('TFrame',background=self.bg); s.configure('TLabel',background=self.bg,foreground=self.fg); s.configure('Muted.TLabel',foreground=self.muted); s.configure('Title.TLabel',font=(family,sz+8,'bold')); s.configure('Section.TLabel',font=(family,sz+2,'bold')); s.configure('TButton',background=self.panel,foreground=self.fg,padding=(11,7),bordercolor=self.line,lightcolor=self.line,darkcolor=self.line,focuscolor=self.accent); s.map('TButton',background=[('active',self.sel),('disabled',self.bg)],foreground=[('disabled',self.muted)]); s.configure('Accent.TButton',background=self.accent,foreground=self.ink,bordercolor=self.accent); s.map('Accent.TButton',background=[('disabled',self.bg),('active',self.sel)],foreground=[('disabled',self.muted),('active',self.fg)]); s.configure('TEntry',fieldbackground=self.panel,foreground=self.fg,insertcolor=self.fg,padding=6,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line); s.configure('TCombobox',fieldbackground=self.panel,foreground=self.fg,arrowcolor=self.fg,padding=4); s.map('TCombobox',fieldbackground=[('readonly',self.panel)],foreground=[('readonly',self.fg)]); s.configure('TNotebook',background=self.bg,borderwidth=0,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line); s.configure('TNotebook.Tab',padding=(17,10),background=self.panel,foreground=self.muted,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line); s.map('TNotebook.Tab',background=[('selected',self.sel),('active',self.sel)],foreground=[('selected',self.fg),('active',self.fg)]); s.configure('Treeview',background=self.panel,fieldbackground=self.panel,foreground=self.fg,rowheight=sz+21); s.map('Treeview',background=[('selected',self.sel)],foreground=[('selected',self.fg)]); s.configure('Treeview.Heading',background=self.bg,foreground=self.fg,font=(family,sz,'bold')); s.configure('Vertical.TScrollbar',background=self.panel,troughcolor=self.bg,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line,arrowcolor=self.muted); s.configure('Horizontal.TScrollbar',background=self.panel,troughcolor=self.bg,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line,arrowcolor=self.muted); s.configure('TCheckbutton',background=self.bg,foreground=self.fg); s.map('TCheckbutton',background=[('active',self.bg)]); s.configure('TLabelframe',background=self.bg); s.configure('TLabelframe.Label',background=self.bg,foreground=self.fg); s.configure('Card.TFrame',background=self.panel); s.configure('Card.TLabel',background=self.panel,foreground=self.fg); s.configure('Brand.TLabel',background=self.bg,foreground=self.fg,font=(family,sz+12,'bold')); s.configure('Horizontal.TProgressbar',background=self.sel,troughcolor=self.bg,bordercolor=self.bg)
+        s=self.style; s.configure('.',background=self.bg,foreground=self.fg,font=(family,sz,weight)); s.configure('TFrame',background=self.bg); s.configure('TLabel',background=self.bg,foreground=self.fg); s.configure('Muted.TLabel',foreground=self.muted); s.configure('Title.TLabel',font=(family,sz+8,'bold')); s.configure('Section.TLabel',font=(family,sz+2,'bold')); s.configure('TButton',background=self.panel,foreground=self.fg,padding=(15,10),bordercolor=self.line,lightcolor=self.line,darkcolor=self.line,focuscolor=self.accent); s.map('TButton',background=[('active',self.sel),('disabled',self.bg)],foreground=[('disabled',self.muted)]); s.configure('Accent.TButton',background=self.accent,foreground=self.ink,bordercolor=self.accent); s.map('Accent.TButton',background=[('disabled',self.bg),('active',self.sel)],foreground=[('disabled',self.muted),('active',self.fg)]); s.configure('TEntry',fieldbackground=self.panel,foreground=self.fg,insertcolor=self.fg,padding=6,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line); s.configure('TCombobox',fieldbackground=self.panel,foreground=self.fg,arrowcolor=self.fg,padding=4); s.map('TCombobox',fieldbackground=[('readonly',self.panel)],foreground=[('readonly',self.fg)]); s.configure('TNotebook',background=self.bg,borderwidth=0,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line); s.configure('TNotebook.Tab',padding=(19,12),background=self.panel,foreground=self.muted,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line); s.map('TNotebook.Tab',background=[('selected',self.sel),('active',self.sel)],foreground=[('selected',self.fg),('active',self.fg)]); s.configure('Treeview',background=self.panel,fieldbackground=self.panel,foreground=self.fg,rowheight=sz+21); s.map('Treeview',background=[('selected',self.sel)],foreground=[('selected',self.fg)]); s.configure('Treeview.Heading',background=self.bg,foreground=self.fg,font=(family,sz,'bold')); s.configure('Vertical.TScrollbar',background=self.panel,troughcolor=self.bg,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line,arrowcolor=self.muted); s.configure('Horizontal.TScrollbar',background=self.panel,troughcolor=self.bg,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line,arrowcolor=self.muted); s.configure('TCheckbutton',background=self.bg,foreground=self.fg); s.map('TCheckbutton',background=[('active',self.bg)]); s.configure('TLabelframe',background=self.bg); s.configure('TLabelframe.Label',background=self.bg,foreground=self.fg); s.configure('Card.TFrame',background=self.panel); s.configure('Card.TLabel',background=self.panel,foreground=self.fg); s.configure('Brand.TLabel',background=self.bg,foreground=self.fg,font=(family,sz+12,'bold')); s.configure('Horizontal.TProgressbar',background=self.sel,troughcolor=self.bg,bordercolor=self.bg)
         # Flat button and panel styles; preserve a visible keyboard focus ring.
         for name in design.BUTTON_STYLES:
             s.layout(name,[('Button.border',{'sticky':'nswe','children':[('Button.focus',{'sticky':'nswe','children':[('Button.padding',{'sticky':'nswe','children':[('Button.label',{'sticky':'nswe'})]})]})]})])
             s.configure(name,width=0,relief='flat',borderwidth=1,lightcolor=self.panel,darkcolor=self.panel,focuscolor=self.fg,focusthickness=1)
         s.configure('TButton',bordercolor=self.panel,lightcolor=self.panel,darkcolor=self.panel)
         s.configure('Accent.TButton',bordercolor=self.accent,lightcolor=self.accent,darkcolor=self.accent)
-        s.configure('Nav.TButton',background=self.bg,foreground=self.fg,anchor='w',padding=(14,11),bordercolor=self.bg,lightcolor=self.bg,darkcolor=self.bg)
+        s.configure('Nav.TButton',background=self.bg,foreground=self.fg,anchor='w',padding=(17,12),bordercolor=self.bg,lightcolor=self.bg,darkcolor=self.bg)
         s.map('Nav.TButton',background=[('active',self.sel),('pressed',self.sel)],foreground=[('active',self.fg)])
-        s.configure('Selected.Nav.TButton',background=self.sel,foreground=self.fg,anchor='w',padding=(14,11),bordercolor=self.sel,lightcolor=self.sel,darkcolor=self.sel)
+        s.configure('Selected.Nav.TButton',background=self.sel,foreground=self.fg,anchor='w',padding=(17,12),bordercolor=self.sel,lightcolor=self.sel,darkcolor=self.sel)
         s.map('Selected.Nav.TButton',background=[('active',self.sel)],foreground=[('active',self.fg)])
         s.configure('Card.TButton',background=design.blend(self.panel,self.bg,.70),foreground=self.fg)
         s.configure('Card.Accent.TButton',background=self.accent,foreground=self.ink)
@@ -100,7 +100,7 @@ class App(PrismStudio,tk.Tk):
             self.chat.tag_configure('user_fallback',foreground=self.fg,background=self.bubble_color,spacing1=7,spacing3=7,lmargin1=30,lmargin2=30,rmargin=20,justify='right',wrap='word')
             self.chat.tag_configure('bubble_line',justify='right',rmargin=20,spacing1=0,spacing2=0,spacing3=0,wrap='none')
             self.chat.tag_configure('bubble_cap',justify='right',rmargin=20,spacing1=0,spacing2=0,spacing3=0,font=(family,1),wrap='none')
-            for tag,bg in [('md_table_header',self.bg),('md_table_even',design.blend(self.panel,self.bg,.4)),('md_table_odd',self.panel)]:
+            for tag,bg in [('md_table_header',design.blend(self.panel,self.sel,.55)),('md_table_even',design.blend(self.panel,self.bg,.55)),('md_table_odd',self.panel)]:
                 self.chat.tag_configure(tag,background=bg,foreground=self.fg,lmargin1=18,lmargin2=18,rmargin=18,spacing1=5,spacing3=5,wrap='word')
             self.chat.tag_configure('md_table_header',font='PacksmithBold')
             self.chat.tag_raise('sel')
@@ -122,8 +122,9 @@ class App(PrismStudio,tk.Tk):
             self.chat.tag_configure('welcome_sub',foreground=self.muted,justify='center',spacing3=8)
         if hasattr(self,'composer_shell'):self.composer_shell.redraw();self.prompt.configure(highlightthickness=0)
         if hasattr(self,'chat_shell'):self.chat_shell.redraw()
-        if hasattr(self,'pack_shell'):self.pack_shell.redraw()
+        if hasattr(self,'prism_chat_shell'):self.prism_chat_shell.redraw();self.prism_composer_shell.redraw()
         design.native_theme(self)
+        if hasattr(self,'prism_prompt'):self.prism_prompt.configure(highlightthickness=0);self.prism_conversation.configure(highlightthickness=0)
         if hasattr(self,'pack_icon'):self.pack_icon.configure(bg=self.panel)
         if hasattr(self,'prism_conversation'):self.prism_render_conversation()
     def label(self,parent,text,style=None):
@@ -144,7 +145,7 @@ class App(PrismStudio,tk.Tk):
         self.label(parent,title,'Section.TLabel').pack(anchor='w',pady=(0,8))
         if sub:self.label(parent,sub,'Muted.TLabel').pack(anchor='w',pady=(0,10))
     def text(self,parent,height=10,readonly=False,wrap='word'):
-        f=ttk.Frame(parent,style='Card.TFrame' if hasattr(self,'chat_shell') and parent is self.chat_shell.body else 'TFrame'); f.pack(fill='both',expand=True); w=tk.Text(f,height=height,wrap=wrap,undo=not readonly,relief='flat',padx=12,pady=10); y=ttk.Scrollbar(f,command=w.yview); w.configure(yscrollcommand=y.set); y.pack(side='right',fill='y'); 
+        f=ttk.Frame(parent,style='Card.TFrame' if isinstance(parent,ttk.Frame) and parent.cget('style')=='Card.TFrame' else 'TFrame'); f.pack(fill='both',expand=True); w=tk.Text(f,height=height,wrap=wrap,undo=not readonly,relief='flat',padx=12,pady=10); y=ttk.Scrollbar(f,command=w.yview); w.configure(yscrollcommand=y.set); y.pack(side='right',fill='y'); 
         if wrap=='none':
             x=ttk.Scrollbar(f,orient='horizontal',command=w.xview); w.configure(xscrollcommand=x.set); x.pack(side='bottom',fill='x')
         w.pack(side='left',fill='both',expand=True); self.textwidgets.append(w)
@@ -169,9 +170,7 @@ class App(PrismStudio,tk.Tk):
     def build(self):
         outer=ttk.Frame(self,padding=(22,15)); outer.pack(fill='both',expand=True)
         h=self.row(outer); self.brandmark=tk.Canvas(h,width=37,height=39,highlightthickness=0,bd=0); self.brandmark.pack(side='left',padx=(0,8)); self.label(h,'packsmith.','Brand.TLabel').pack(side='left'); self.label(h,'  STUDIO','Muted.TLabel').pack(side='left',pady=(8,0)); self.btn(h,'Updates',self.update_dialog).pack(side='right'); self.label(h,'v'+__version__,'Muted.TLabel').pack(side='right',padx=14)
-        self.pack_shell=design.RoundedPanel(outer,self,radius=18,padding=10,edge=False);self.pack_shell.pack(fill='x',pady=(2,6))
-        r=ttk.Frame(self.pack_shell.body,style='Card.TFrame');r.pack(fill='x'); self.pack_icon=tk.Canvas(r,width=44,height=44,highlightthickness=0,bd=0,bg=self.panel);self.pack_icon.pack(side='left',padx=(0,10)); self.draw_pack_icon(); self.label(r,'Modpack','Section.TLabel').pack(side='left',padx=(0,12)); self.rootcombo=ttk.Combobox(r,textvariable=self.rootvar,values=([self.rootvar.get()] if self.rootvar.get() else known_instances(self.cfg)),style='Root.TCombobox'); self.rootcombo.pack(side='left',fill='x',expand=True); self.rootcombo.bind('<<ComboboxSelected>>',lambda e:self.safe(lambda:self.open_root(self.rootvar.get()))); self.rootcombo.bind('<Return>',lambda e:self.safe(lambda:self.open_root(self.rootvar.get()))); self.btn(r,'Öffnen',lambda:self.safe(lambda:self.open_root(self.rootvar.get()))).pack(side='left',padx=6); self.btn(r,'Ordner…',self.pick_root).pack(side='left')
-        r=ttk.Frame(self.pack_shell.body,style='Card.TFrame');r.pack(fill='x',pady=(2,0)); self.instance_info=tk.StringVar(value='Keine Instanz ausgewählt'); ttk.Label(r,textvariable=self.instance_info,style='Card.Muted.TLabel').pack(anchor='w',padx=54)
+        self.instance_info=tk.StringVar(value='Keine Instanz ausgewählt');self.project_name=tk.StringVar(value='')
         r=ttk.Frame(outer); r.pack(side='bottom',fill='x',pady=(4,0)); r.configure(height=42);r.pack_propagate(False);self.progress=design.GrassLoader(r,self); self.progress_row=r
         ttk.Label(r,textvariable=self.status,style='Muted.TLabel',width=43).pack(side='left',fill='x',expand=True)
         self.work_panel=ttk.Frame(r);self.step_bar=ttk.Progressbar(self.work_panel,mode='indeterminate',maximum=100,length=120);self.step_bar.pack(side='left',padx=4)
@@ -181,10 +180,15 @@ class App(PrismStudio,tk.Tk):
         self.steps_text=tk.Text(self.work_panel,height=4,wrap='word');self.textwidgets.append(self.steps_text);chat_format.readonly(self.steps_text)
         workspace=ttk.Frame(outer); workspace.pack(fill='both',expand=True,pady=(10,0))
         self.nav_shell=design.RoundedPanel(workspace,self,radius=20,padding=10,edge=False);self.nav_shell.configure(width=190);self.nav_shell.pack(side='left',fill='y',padx=(0,12));self.nav_shell.pack_propagate(False);self.nav=self.nav_shell.body
-        self.label(self.nav,'WORKSPACE','Muted.TLabel').pack(anchor='w',padx=14,pady=(8,10))
+        self.label(self.nav,'STUDIO','Card.Muted.TLabel').pack(anchor='w',padx=14,pady=(8,10))
+        self.global_nav=ttk.Frame(self.nav,style='Card.TFrame');self.global_nav.pack(fill='x')
+        self.project_nav=ttk.Frame(self.nav,style='Card.TFrame');self.project_active=False
+        ttk.Separator(self.project_nav).pack(fill='x',pady=12)
+        ttk.Label(self.project_nav,textvariable=self.project_name,style='Card.Section.TLabel',wraplength=145).pack(anchor='w',padx=8)
+        ttk.Label(self.project_nav,textvariable=self.instance_info,style='Card.Muted.TLabel',wraplength=145).pack(anchor='w',padx=8,pady=(2,8))
         self.nb=ttk.Notebook(workspace,style='Workspace.TNotebook'); self.nb.pack(side='left',fill='both',expand=True)
         def page(name):
-            f=ttk.Frame(self.nb,padding=(4,7)); self.nb.add(f,text=name); b=ttk.Button(self.nav,text=name,command=lambda:self.nb.select(f),style='Nav.TButton'); b.pack(fill='x',pady=3); self.nav_buttons[str(f)]=b; return f
+            f=ttk.Frame(self.nb,padding=(4,7)); self.nb.add(f,text=name); parent=self.project_nav if name in ('Assistent','Mods','Änderungen','Verlauf') else self.global_nav; b=ttk.Button(parent,text=name,command=lambda:self.nb.select(f),style='Nav.TButton'); b.pack(fill='x',pady=4); self.nav_buttons[str(f)]=b; return f
         self.chat_tab=p=page('Assistent')
         r=self.row(p); self.label(r,'Assistent','Section.TLabel').pack(side='left'); self.btn(r,'+ Neuer Chat',self.new_chat).pack(side='right'); self.btn(r,'Chats',self.toggle_sidebar).pack(side='right',padx=8)
         chatspace=ttk.Frame(p);chatspace.pack(fill='both',expand=True)
@@ -242,20 +246,28 @@ class App(PrismStudio,tk.Tk):
         r=self.row(p); self.label(r,'Schriftart').pack(side='left'); families=sorted(set(font.families(self)),key=str.casefold); choices=[f for f in ('Segoe UI','Segoe UI Variable Text','Arial','Inter','Verdana','DejaVu Sans','Noto Sans') if f in families]; choices=list(dict.fromkeys([self.font_family.get(),*choices])); family=ttk.Combobox(r,textvariable=self.font_family,values=choices,state='readonly',width=22);family.pack(side='left',padx=12);family.bind('<<ComboboxSelected>>',lambda e:self.safe(self.change_theme))
         r=self.row(p); self.label(r,'Schriftstärke').pack(side='left'); weight=ttk.Combobox(r,textvariable=self.font_weight,values=['Normal','Kräftig'],state='readonly',width=15);weight.pack(side='left',padx=12);weight.bind('<<ComboboxSelected>>',lambda e:self.safe(self.change_theme))
         r=self.row(p);self.simple_toggle=ttk.Checkbutton(r,text='Schlichte Darstellung (Kompatibilitätsmodus)',variable=self.simple_ui,command=lambda:self.safe(self.change_theme));self.simple_toggle.pack(side='left');self.buttons.append(self.simple_toggle)
-        self.label(p,'Enter senden · Shift+Enter Absatz · Strg+N neuer Chat · Alt+1–6','Muted.TLabel').pack(anchor='w',pady=8)
+        self.label(p,'Enter senden · Shift+Enter Absatz · Strg+N neuer Chat · Alt+1–7','Muted.TLabel').pack(anchor='w',pady=8)
         self.btn(p,'Datenordner öffnen',lambda:self.safe(self.open_data),lock=False).pack(anchor='w',pady=8)
-        self.prism_tab=page('Modpacks');self.build_prism(self.prism_tab)
-        self.nav_buttons[str(self.prism_tab)].pack(before=self.nav_buttons[str(self.chat_tab)],fill='x',pady=3)
-        self.nb.bind('<<NotebookTabChanged>>',self.tab_changed); self.tab_changed()
+        self.prism_tab=page('Modpacks');self.create_tab=page('Erstellen');self.build_prism(self.prism_tab,self.create_tab)
+        for tab in (self.prism_tab,self.create_tab):self.nav_buttons[str(tab)].pack(before=self.nav_buttons[str(self.settings_tab)],fill='x',pady=4)
+        self.nb.select(self.prism_tab)
+        self.nb.bind('<<NotebookTabChanged>>',self.tab_changed)
     def tab_changed(self,event=None):
         selected=self.nb.select()
+        local={str(t) for t in (self.chat_tab,self.mods_tab,self.review_tab,self.history_tab)}
+        if selected in local and not self.ws:
+            self.nb.select(self.prism_tab);return
+        if self.ws and selected in local:
+            self.project_active=True;self.project_nav.pack(fill='x',pady=(4,0))
+        elif selected not in local:
+            self.project_active=False;self.project_nav.pack_forget()
         for name,button in self.nav_buttons.items():button.configure(style='Selected.Nav.TButton' if name==selected else 'Nav.TButton')
         if selected==str(self.review_tab) and not self.busy:self.review()
         if selected==str(self.history_tab) and not self.busy:self.history()
         if selected==str(self.mods_tab) and not self.busy:self.filter_mods()
-        if hasattr(self,'prism_tab') and selected==str(self.prism_tab) and not self.busy and not self.prism_loaded:self.prism_scan()
+        if hasattr(self,'prism_tab') and selected in (str(self.prism_tab),str(self.create_tab)) and not self.busy and not self.prism_loaded and not self.startup_pending:self.prism_scan()
     def suggest_prompt(self,text):
-        if self.busy:return
+        if self.busy or not self.ws:return
         self.nb.select(self.chat_tab)
         if self.prompt.get('1.0','end-1c').strip():self.prompt.insert('end','\n'+text)
         else:self.prompt.insert('1.0',text)
@@ -367,6 +379,7 @@ class App(PrismStudio,tk.Tk):
         if hasattr(self,'web_enabled'):self.cfg['web_search']=self.web_enabled.get()
         for value in (self.model.get(),self.launch_cmd.get(),self.rootvar.get()):
             if self.clean(value)!=value:raise ValueError('Ein Einstellungsfeld enthält möglicherweise Zugangsdaten.')
+        if hasattr(self,'prism_prompt'):self.prism_capture_draft()
         self.cfg.update(simple_ui=self.simple_ui.get(),font_v16=True,font_family=self.font_family.get(),font_weight=self.font_weight.get(),root=str(self.ws.root) if self.ws else self.rootvar.get(),version=self.version.get(),loader=self.loader.get(),theme=self.theme.get(),font=self.scale.get(),chatgpt_model=self.model.get(),launch_cmd=self.launch_cmd.get(),update_repo=self.update_repo.get()); 
         for legacy in ('base','model','budget'):self.cfg.pop(legacy,None)
         if self.ws: remember_instance(self.cfg,self.ws.root,self.version.get(),self.loader.get())
@@ -384,15 +397,17 @@ class App(PrismStudio,tk.Tk):
     def open_root(self,p,initial=False):
         if self.busy:raise ValueError('Vorgang läuft.')
         if not p:raise ValueError('Ordner fehlt.')
-        if self.ws and self.ws.pending and not messagebox.askyesno('Instanz wechseln','Vorgemerkte Änderungen verwerfen?'): return
         p=Path(p).expanduser();
         if (p/'.minecraft').is_dir() and not (p/'mods').is_dir():p=p/'.minecraft'
         if (p/'minecraft').is_dir() and not (p/'mods').is_dir():p=p/'minecraft'
         if not p.is_dir():raise ValueError('Instanzordner nicht gefunden.')
+        if self.ws and self.ws.root==p.resolve() and self.chats:
+            self.nb.select(self.chat_tab);self.tab_changed();return
+        if self.ws and self.ws.pending and not messagebox.askyesno('Instanz wechseln','Vorgemerkte Änderungen verwerfen?'):return
         if not any((p/n).exists() for n in ('mods','config','options.txt','logs','versions')) and not messagebox.askyesno('Ordner prüfen','Keine typische Minecraft-Struktur gefunden. Trotzdem öffnen?'):return
         self.chat_session_id=None;self.chat_limit=16;self.reset_work_panel();self.attach_paths=[];self.render_attachments();self.marked.clear(); self.mod_marked.clear(); self.mod_page=0;self.mod_icons={};self.mod_remote={};self.mods=[];self.offered=None;self.chat_media=[]; self.ws=Workspace(p); self.rootvar.set(str(self.ws.root)); self.sync_share(); v,l=detect(p)
         self.version.set(v); self.loader.set(l)
-        self.instance_info.set('Minecraft '+(v or 'unbekannt')+'   ·   '+({'forge':'Forge','neoforge':'NeoForge','fabric':'Fabric','quilt':'Quilt'}.get(l,'Loader unbekannt')))
+        self.project_name.set(p.parent.name if p.name in ('minecraft','.minecraft') else p.name);self.instance_info.set('Minecraft '+(v or 'unbekannt')+'   ·   '+({'forge':'Forge','neoforge':'NeoForge','fabric':'Fabric','quilt':'Quilt'}.get(l,'Loader unbekannt')))
         self.draw_pack_icon();self.mod_render_key=None;self.icon_generation+=1;self.icon_pending=None;self.chat_render_key=None;self.assistant=None;self.chats=None;self.force_follow=True;self.prompt.delete('1.0','end');self.settext(self.chat,'Chatverlauf wird geladen …');self.review()
         root=self.ws.root;cfg=copy.deepcopy(self.cfg)
         def load():
@@ -404,7 +419,9 @@ class App(PrismStudio,tk.Tk):
             if error:self.settext(self.chat,'Chatverlauf konnte nicht geladen werden. Die Originaldaten bleiben erhalten.');messagebox.showerror('Chatverlauf',error,parent=self)
             else:
                 self.chat_media=next((m.get('media',[]) for m in reversed(self.chats.messages()) if m.get('role')=='assistant'),[]);self.render_chat();self.refresh_sidebar()
-            self.got_mods(mods);self.save();self.rootcombo.configure(values=sorted(set(instances)|{str(root)},key=str.casefold))
+            self.got_mods(mods);self.save();self.manual_instances=sorted(set(instances)|{str(root)},key=str.casefold)
+            if self.nb.select() in (str(self.chat_tab),str(self.mods_tab),str(self.review_tab),str(self.history_tab)):self.tab_changed()
+        self.nb.select(self.chat_tab);self.tab_changed()
         self.task('Modpack und Chatverlauf werden geladen…',load,ready)
     def draw_pack_icon(self):
         if not hasattr(self,'pack_icon'):return
@@ -488,7 +505,7 @@ class App(PrismStudio,tk.Tk):
                 self.prism_sync_buttons()
                 if not self.busy:
                     self.review()
-                    if self.nb.select()==str(self.prism_tab) and not self.prism_loaded:self.prism_scan()
+                    if self.nb.select() in (str(self.prism_tab),str(self.create_tab)) and not self.prism_loaded:self.prism_scan()
                     if self.nb.select()==str(self.mods_tab):self.filter_mods()
         except queue.Empty:pass
         if newest_live is not None and self.job_cancel is not None and not self.job_cancel.is_set():self.show_live(newest_live)
@@ -652,16 +669,17 @@ class App(PrismStudio,tk.Tk):
         for child in parent.winfo_children():child.destroy()
         self.buttons[:]=[b for b in self.buttons if b.winfo_exists()]
     def card(self,parent):
-        shell=design.RoundedPanel(parent,self,radius=8,padding=12,edge=False);shell.pack(fill='x',pady=(0,8));c=shell.body
+        shell=design.RoundedPanel(parent,self,radius=12,padding=12,edge=False);shell.pack(fill='x',pady=(0,8));c=shell.body
         if hasattr(parent,'_attach_wheel'):
             for w in (shell,shell.back,c):parent._attach_wheel(w)
         return c
     def work_nav_tick(self,frame):
         if not hasattr(self,'chat_tab'):return
         active=self.busy and (self.job_cancel is not None or self.prism_cancel is not None)
-        nav=self.nav_buttons[str(self.chat_tab)]
-        text='Assistent  '+('◐','◓','◑','◒')[(frame//3)%4] if active else 'Assistent'
-        if nav.cget('text')!=text:nav.configure(text=text)
+        glyph=('◐','◓','◑','◒')[(frame//3)%4]
+        for tab,label,working in [(self.chat_tab,'Assistent',self.job_cancel is not None),(self.create_tab,'Erstellen',self.prism_cancel is not None)]:
+            nav=self.nav_buttons[str(tab)];text=label+'  '+glyph if active and working else label
+            if nav.cget('text')!=text:nav.configure(text=text)
     def inline_chat_image(self,widget,url,label='Bild'):
         if self.simple_ui.get() or not knowledge.image_url(url):return False
         refs=getattr(widget,'_media_refs',[])
@@ -681,6 +699,8 @@ class App(PrismStudio,tk.Tk):
             pos=widget.index('end-1c');widget.image_create(pos,image=im);widget.insert('end','\n','md_image');widget.tag_add('md_image',pos,'end-1c')
             widget.insert('end',self.clean(label)[:100]+'\n','md_body');refs.append(im);widget._media_refs=refs;return True
         except (OSError,ValueError,tk.TclError):return False
+    def persist_draft(self):
+        save_settings(self.cfg)
     def cached_picture(self,meta):
         # Network downloads happen in the assistant worker; rendering uses cached PNGs only.
         url=meta.get('icon_url')
@@ -909,7 +929,7 @@ class App(PrismStudio,tk.Tk):
             if widget.winfo_exists():widget.destroy()
         self.chat_tables=[];self.chat_widgets=[];self.copy_regions=[]
         self.chat.configure(state='normal');self.chat.delete('1.0','end')
-        self.bubble_images.clear();self.bubble_count=0;self.chat._media_refs=[]
+        self.bubble_images.clear();self.bubble_count=0;self.chat._media_refs=[];self.chat._visual_refs=[]
         for tag in self.table_tags:self.chat.tag_delete(tag)
         self.table_tags=[];self.live_started=False;self.live_value=''
         width=max(360,self.chat_layout_width if self.chat_layout_width>120 else 600)
@@ -1187,7 +1207,7 @@ class App(PrismStudio,tk.Tk):
     def close(self):
         if self.busy:messagebox.showinfo('Packsmith','Ein Vorgang läuft noch.'); return
         if self.ws and self.ws.pending and not messagebox.askyesno('Beenden','Vorgemerkte Änderungen verwerfen?'):return
-        if self.safe(lambda:(self.save(),True)):
+        if self.safe(lambda:(self.prism_save_draft(),self.save(),True)):
             self.destroy()
 
 if __name__=='__main__':App().mainloop()

@@ -20,7 +20,8 @@ def blocks(text):
             language=trimmed[3:].strip().lower();code=[]
             while i<len(lines) and not lines[i].strip().startswith(chr(96)*3):code.append(lines[i]);i+=1
             if i<len(lines):i+=1
-            if language=='chart' and chart_rows(code):yield 'chart',chart_rows(code)
+            if language in ('chart','pie','line') and chart_rows(code):yield language,chart_rows(code)
+            elif language=='graph' and graph_edges(code):yield 'graph',graph_edges(code)
             elif language=='flow' and 2<=len(code)<=12 and all(0<len(x.strip())<=140 for x in code):yield 'flow',[x.strip() for x in code]
             else:yield 'code','\n'.join(code)
             continue
@@ -199,6 +200,16 @@ def table_layout(rows,measure,available):
         formatted.append(['\t│\t'.join(col[i] if i<len(col) else '' for col in cols) for i in range(max(map(len,cols)))])
     return stops,formatted
 
+def graph_edges(lines):
+    if not 1<=len(lines)<=20:return []
+    edges=[]
+    for line in lines:
+        a,sep,b=line.partition('|');a=a.strip();b=b.strip()
+        if not sep or not a or not b or a==b or max(len(a),len(b))>70 or '|' in b:return []
+        edges.append((a,b))
+    from .visuals import graph_layout
+    return edges if graph_layout(edges) else []
+
 def chart_rows(lines):
     rows=[]
     if not 1<=len(lines)<=12:return []
@@ -233,6 +244,9 @@ def render(widget,text,app):
                 for i,row in enumerate(rows):
                     tag='md_table_header' if i==0 else 'md_table_even' if i%2==0 else 'md_table_odd'
                     for line in row:widget.insert('end',line+'\n',(tag,layout))
+                    if i==0:
+                        from .visuals import table_rule
+                        table_rule(widget,app,min(850,max(240,width-80)))
             app.copy_regions.append(('table',start,widget.index('end-1c'),'\n'.join('\t'.join(plain(v) for v in row) for row in content)))
             widget.insert('end','\n','md_space')
         elif typ=='image':
@@ -240,15 +254,29 @@ def render(widget,text,app):
             if not hasattr(app,'inline_chat_image') or not app.inline_chat_image(widget,url,label):
                 widget.insert('end',(label or 'Bild')+' (Vorschau nicht verfügbar)\n','md_body')
                 if url.startswith('https://'):widget.insert('end',url+'\n','md_link')
+        elif typ=='graph':
+            start=widget.index('end-1c')
+            from . import visuals
+            if app.simple_ui.get() or not visuals.graph(widget,content,app):
+                for a,b in content:widget.insert('end',a+' → '+b+'\n','md_flow')
+            app.copy_regions.append(('table',start,widget.index('end-1c'),'\n'.join(a+'\t'+b for a,b in content)))
         elif typ=='flow':
-            for i,label in enumerate(content):
-                if i:widget.insert('end','    ↓\n','md_arrow')
-                widget.insert('end','  '+label+'  \n','md_flow')
-        elif typ=='chart':
-            start=widget.index('end-1c');maximum=max((r[1] for r in content),default=1) or 1
-            for label,n,value in content:
-                widget.insert('end',label+'  ·  '+value+'\n','md_table_header')
-                widget.insert('end','█'*max(0,round(24*n/maximum))+'\n','md_chart')
+            start=widget.index('end-1c')
+            from . import visuals
+            if app.simple_ui.get() or not visuals.flow(widget,content,app):
+                for i,label in enumerate(content):
+                    if i:widget.insert('end','    ↓\n','md_arrow')
+                    widget.insert('end','  '+label+'  \n','md_flow')
+            app.copy_regions.append(('table',start,widget.index('end-1c'),'\n'.join(content)))
+        elif typ in ('chart','pie','line'):
+            start=widget.index('end-1c')
+            from . import visuals
+            drawn=not app.simple_ui.get() and visuals.chart(widget,content,typ,app)
+            if not drawn:
+                maximum=max((r[1] for r in content),default=1) or 1
+                for label,n,value in content:
+                    widget.insert('end',label+'  ·  '+value+'\n','md_table_header')
+                    widget.insert('end','█'*max(0,round(24*n/maximum))+'\n','md_chart')
             app.copy_regions.append(('table',start,widget.index('end-1c'),'\n'.join(label+'\t'+value for label,_,value in content)))
         elif typ=='code':
             start=widget.index('end-1c');widget.insert('end',content+'\n','md_code');app.copy_regions.append(('code',start,widget.index('end-1c'),content))

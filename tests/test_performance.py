@@ -59,7 +59,8 @@ class PerformanceTests(unittest.TestCase):
         from packsmith import ui
         for i in range(3):self.mod(i)
         with patch.object(ui,'settings',return_value={}),patch.object(ui,'save_settings'),patch.object(ui,'known_instances',return_value=[]),patch.object(ui.App,'setup_desktop'),patch.object(ui.App,'start_icon_job'),patch.object(ui,'Session',side_effect=lambda:Session(self.root/'session.bin')):
-            try:app=ui.App()
+            try:
+                app=ui.App();app.prism_loaded=True
             except tk.TclError as e:
                 if 'display' in str(e).lower():self.skipTest('GUI requires display')
                 raise

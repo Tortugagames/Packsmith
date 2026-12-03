@@ -36,6 +36,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PACKSMITH_RECOVERY_REAL_TEST: '1'
+          PACKSMITH_LIVE_CATALOG_TEST: '1'
         run: xvfb-run -a /usr/bin/python3 -m unittest discover -s tests -v
   publish:
     if: github.ref == 'refs/heads/main'

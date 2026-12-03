@@ -125,7 +125,8 @@ class PrismTests(unittest.TestCase):
         from packsmith import ui,design
         self.existing()
         with patch.object(ui,'settings',return_value={}),patch.object(ui,'save_settings'),patch.object(ui,'known_instances',return_value=[]),patch.object(ui.App,'setup_desktop'),patch.object(ui,'Session',side_effect=lambda:Session(self.data/'session.bin')):
-            try:app=ui.App()
+            try:
+                app=ui.App();app.prism_loaded=True
             except tk.TclError as e:
                 if 'display' in str(e).lower():self.skipTest('GUI requires display')
                 raise

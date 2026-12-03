@@ -2,6 +2,12 @@
 
 Stand 2026-12-03. Zusammenfassung der 15 tatsächlich veröffentlichten stabilen GitHub-Releases; ältere Details nach Bedarf im jeweiligen Tag prüfen. Keine erfundenen Release-Einträge für nicht vorliegende Versionen. [Alle Releases](https://github.com/Tortugagames/Packsmith/releases).
 
+## Unreleased – 1.8.2 Workspace & Usability
+- Studio-/Projekt-Navigation und eigener Erstellen-Tab, keine obere Pfadauswahl; manuelle Modpacks weiterhin erreichbar.
+- Größere abgerundete Buttons und Panels, lokaler Entwurf mit Wiederherstellung und bestätigtem vollständigem Reset, Modkarten und Versionsauswahl.
+- Quellen-/projektbezogene 404- und Planprüfung; keine automatische Ersatzinstallation. Lokale Rasterdiagramme, Flows, Graphen und Tabellenpolitur. Englische Questbooks als Agentvorgabe.
+- Neue Regressionstests einschließlich öffentlichem Katalog-Smoke-Test. CI und Veröffentlichung noch nicht bestätigt.
+
 ## [1.8.1](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.1) – Chat & Theme Studio
 - Theme-Dialogkorrektur, Obsidian und Deep Ocean, sieben Themes.
 - Inline-Katalogbilder, Markdown-Tabellen, begrenzte Balken- und Ablaufvisualisierungen; verständlichere Antworten.

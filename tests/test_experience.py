@@ -57,7 +57,8 @@ class ExperienceTests(unittest.TestCase):
         import tkinter as tk
         from packsmith import ui
         with patch.object(ui,'settings',return_value={}),patch.object(ui,'save_settings'),patch.object(ui,'known_instances',return_value=[]),patch.object(ui.App,'setup_desktop'),patch.object(ui.App,'setup_drop'),patch.object(ui,'Session',side_effect=lambda:cg.Session(self.root/'session.bin')):
-            try:app=ui.App()
+            try:
+                app=ui.App();app.prism_loaded=True
             except tk.TclError as e:
                 if 'display' in str(e).lower():self.skipTest('GUI benötigt Display')
                 raise
@@ -70,7 +71,7 @@ class ExperienceTests(unittest.TestCase):
                 content=app.chat.get('1.0','end');self.assertIn('Meine Nachricht',content);self.assertIn('Mod',content);self.assertIn('Status',content)
                 self.assertEqual(app.chat.window_names(),())
                 self.assertFalse(app.simple_ui.get())
-                self.assertTrue(app.style.layout('TButton')[0][0].startswith('PacksmithV174.'))
+                self.assertTrue(app.style.layout('TButton')[0][0].startswith('PacksmithV182.'))
                 im=app.round_assets['TButtonnormal'];rgb=lambda c:tuple(int(c[i:i+2],16) for i in (1,3,5))
                 self.assertEqual(im.get(0,0),rgb(app.bg));self.assertEqual(im.get(14,14),rgb(app.panel))
                 self.assertTrue(app.chat.image_names());self.assertEqual(app.chat.window_names(),())
