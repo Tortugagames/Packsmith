@@ -3,7 +3,8 @@ from __future__ import annotations
 import json, urllib.request, urllib.parse, urllib.error, hashlib, re, os
 from pathlib import Path
 from .core import inventory,diagnose,redact,log_report
-from .chatgpt import Session, PlanError, save_response_diagnostic
+from .chatgpt import Session, PlanError, save_response_diagnostic, Cancelled, check_cancel, CancelToken
+import copy, time
 from . import knowledge
 import uuid
 UA='Packsmith/1.0 (personal Minecraft desktop utility)'
@@ -15,7 +16,8 @@ class SafeRedirect(urllib.request.HTTPRedirectHandler):
         if (old.scheme,old.netloc)!=(new.scheme,new.netloc) and any(k.lower() in ('authorization','x-api-key') for k in req.headers): raise ValueError('Weiterleitung mit API-Schlüssel blockiert.')
         return super().redirect_request(req,fp,code,msg,headers,newurl)
 
-def request(url,params=None,headers=None,data=None,limit=8*1024*1024,timeout=45):
+def request(url,params=None,headers=None,data=None,limit=8*1024*1024,timeout=45,*,cancel=None,on_bytes=None):
+    check_cancel(cancel)
     if params: url+='?'+urllib.parse.urlencode(params)
     u=urllib.parse.urlparse(url)
     if u.scheme!='https' and not (u.scheme=='http' and u.hostname in ('localhost','127.0.0.1','::1')): raise ValueError('Nur HTTPS oder lokale HTTP-Endpunkte.')
@@ -24,7 +26,28 @@ def request(url,params=None,headers=None,data=None,limit=8*1024*1024,timeout=45)
     try:
         with urllib.request.build_opener(SafeRedirect()).open(urllib.request.Request(url,data=data,headers=h),timeout=timeout) as r:
             if urllib.parse.urlparse(r.geturl()).scheme!='https' and u.scheme=='https': raise ValueError('Unsichere Weiterleitung.')
-            b=r.read(limit+1)
+            if cancel is None and on_bytes is None:b=r.read(limit+1)
+            else:
+                if isinstance(cancel,CancelToken):cancel.watch(r)
+                try:
+                    raw=r.headers.get('Content-Length','')
+                    total=int(raw) if raw.isdigit() and 0<int(raw)<=limit else None
+                    parts=[];n=0;last=0.0
+                    if on_bytes:on_bytes(0,total)
+                    while True:
+                        check_cancel(cancel)
+                        chunk=r.read(min(65536,limit+1-n))
+                        check_cancel(cancel)
+                        if not chunk:break
+                        parts.append(chunk);n+=len(chunk)
+                        if n>limit:raise ValueError('Antwort/Datei überschreitet Größenlimit.')
+                        if on_bytes and time.monotonic()-last>=.12:
+                            on_bytes(n,total);last=time.monotonic()
+                    b=b''.join(parts)
+                    if total is not None and n!=total:raise ValueError('Unvollständiger Download.')
+                    if on_bytes:on_bytes(n,total)
+                finally:
+                    if isinstance(cancel,CancelToken):cancel.unwatch()
     except urllib.error.HTTPError as e:
         raise RuntimeError(f'HTTP {e.code}: Anfrage fehlgeschlagen. Prüfe Schlüssel, Modell und Anbieter.') from None
     if len(b)>limit: raise ValueError('Antwort/Datei überschreitet Größenlimit.')
@@ -146,7 +169,7 @@ class Catalog:
         paths={f['project']:f['path'] for f in files}
         for f in files:f['required_paths']=[paths[d] for d in f['depends'] if d in paths]
         return files
-    def stage(self,workspace,plan):
+    def stage(self,workspace,plan,*,cancel=None,on_step=None):
         # Atomic staging: failure never leaves half an installation plan.
         original=workspace.pending.copy(); occupied={}
         try:
@@ -157,13 +180,18 @@ class Catalog:
                 if pending.data is not None and pending.path.startswith('mods/') and pending.path.endswith('.jar'):
                     with tempfile.TemporaryDirectory() as td:
                         tmp=Path(td)/Path(pending.path).name; tmp.write_bytes(pending.data); occupied.update({i:pending.path for i in jar_info(tmp)['ids']})
-            for f in plan:
+            for index,f in enumerate(plan):
+                check_cancel(cancel)
+                if on_step:on_step('Installationsdateien prüfen',index,len(plan))
                 p=workspace.path(f['path'],write=True)
                 if p.exists():
                     if any(hashlib.new(a,p.read_bytes()).hexdigest().lower()==v.lower() for a,v in f['hashes'].items() if a in ('sha512','sha1','md5')): continue
                     raise ValueError('Datei existiert mit anderem Inhalt: '+f['path'])
                 if f['path'] in workspace.pending: raise ValueError('Datei schon vorgemerkt: '+f['path'])
-                data=request(f['url'],limit=160*1024*1024,timeout=120)
+                if cancel is None and on_step is None:data=request(f['url'],limit=160*1024*1024,timeout=120)
+                else:
+                    data=request(f['url'],limit=160*1024*1024,timeout=120,cancel=cancel,on_bytes=(lambda n,t:on_step(f'Download {index+1}/{len(plan)}',n,t)) if on_step else None)
+                check_cancel(cancel)
                 hs=[(a,v) for a,v in f['hashes'].items() if a in ('sha512','sha1','md5')]
                 if not hs or any(hashlib.new(a,data).hexdigest().lower()!=v.lower() for a,v in hs): raise ValueError('Fehlende/falsche Prüfsumme: '+f['path'])
                 if f['path'].endswith('.jar'):
@@ -183,7 +211,9 @@ class Catalog:
                         meta.update({k:v for k,v in detail.items() if k in ('name','description','icon_url','url','gallery') and v})
                         knowledge.icon_file(meta.get('icon_url'))
                     except Exception:pass
+                    check_cancel(cancel)
                     change.meta=meta
+            if on_step:on_step('Installationsdateien prüfen',len(plan),len(plan))
         except Exception: workspace.pending=original; raise
         return len(workspace.pending)-len(original)
 
@@ -242,25 +272,53 @@ class Assistant:
             if name not in {m['file'] for m in inventory(self.w.root)}:raise ValueError('Nur eine installierte Mod kann zur Entfernung vorgemerkt werden.')
             self.w.stage_asset('mods/'+name,None,'KI-Vorschlag: Mod entfernen'); return 'Vorgemerkt, nicht angewendet.'
         if name=='stage_install':
-            p=self.catalog.plan(a['project'],a.get('provider','Modrinth'),a.get('kind','mod')); n=self.catalog.stage(self.w,p); self.media.extend(c.meta for f in p if (c:=self.w.pending.get(f['path'])) and c.meta); return {'staged':n,'files':[f['path'] for f in p]}
+            p=self.catalog.plan(a['project'],a.get('provider','Modrinth'),a.get('kind','mod')); check_cancel(getattr(self,'cancel',None)); n=self.catalog.stage(self.w,p,cancel=self.cancel,on_step=self.on_step) if getattr(self,'cancel',None) is not None or getattr(self,'on_step',None) is not None else self.catalog.stage(self.w,p); self.media.extend(c.meta for f in p if (c:=self.w.pending.get(f['path'])) and c.meta); return {'staged':n,'files':[f['path'] for f in p]}
         raise ValueError('Unbekanntes Werkzeug')
-    def ask(self,prompt,progress=lambda s:None):
+    def ask(self,prompt,progress=lambda s:None,*,cancel=None,on_text=None,on_step=None,attachments=None):
+        # The worker is the sole writer until it exits. Restore even overwritten
+        # pending changes, including their grouping and metadata.
+        self.cancel=cancel;self.on_step=on_step
+        previous=copy.deepcopy(self.w.pending) if self.w is not None and cancel is not None else None
+        try:
+            result=self._ask(prompt,progress,cancel,on_text,on_step,attachments)
+            check_cancel(cancel)
+            return result
+        except BaseException:
+            if previous is not None and cancel.is_set():self.w.pending=previous
+            raise
+        finally:self.cancel=None;self.on_step=None
+
+    def _ask(self,prompt,progress,cancel,on_text,on_step,attachments):
+        def step(label,current=None,total=None):
+            check_cancel(cancel)
+            if on_step:on_step(label,current,total)
+            else:progress(label)
+        def request_response(items,tools):
+            check_cancel(cancel)
+            if on_text:on_text('')
+            if cancel is None and on_text is None and on_step is None:
+                return self.session.response(self.model,items,instructions,tools)
+            return self.session.response(self.model,items,instructions,tools,cancel=cancel,on_text=(lambda v:on_text(self.clean(v))) if on_text else None,on_activity=lambda label:step(label))
+
         if not self.model:raise ValueError('Bitte ein ChatGPT-Modell auswählen.')
         if not self.session.ready:raise ValueError('Bitte zuerst die ChatGPT-Anmeldung und die Credit-Sperre in den Einstellungen bestätigen.')
         if self.clean(prompt)!=prompt:raise ValueError('Nachricht enthält möglicherweise Zugangsdaten.')
         context=[{'role':m['role'],'content':self.clean(m['content'])} for m in self.history[-12:] if m['role'] in ('user','assistant') and m.get('content')!='(Keine Textantwort.)']
-        items=[*context,{'role':'user','content':prompt}]
+        content=prompt if not attachments else [{'type':'input_text','text':prompt},*attachments]
+        items=[*context,{'role':'user','content':content}]
         instructions=SYSTEM+f'\nInstanz: Minecraft {getattr(self.catalog,"version","?")}, Loader {getattr(self.catalog,"loader","?")}. Dateien freigegeben: {self.allow_files}. CurseForge verfügbar: {bool(getattr(self.catalog,"cf_key",""))}.'
         tools=[{'type':'namespace','name':'packsmith','description':'Lokale Minecraft-Modpack-Werkzeuge; Änderungen nur vormerken.','tools':[{'type':'function',**t['function'],'strict':False} for t in TOOLS]}]
         web_requested=self.web;web_unavailable=False
         if web_requested:tools.append({'type':'web_search'})
-        for step in range(10):
-            progress(f'ChatGPT verarbeitet Anfrage · Schritt {step+1}/10')
-            try:response=self.session.response(self.model,items,instructions,tools)
+        for round_index in range(10):
+            step_label='Aufgabe wird analysiert' if round_index==0 else 'Werkzeugergebnisse werden ausgewertet'
+            step(step_label)
+            try:response=request_response(items,tools)
             except PlanError as e:
-                if step!=0 or not web_requested or e.status!=400 or e.code!='subscription_sharing_unsupported_capability':raise
-                tools=[t for t in tools if t['type']!='web_search'];web_unavailable=True;progress('Websuche für dieses Modell nicht verfügbar; lokale Quellen werden genutzt.')
-                response=self.session.response(self.model,items,instructions,tools)
+                if round_index!=0 or not web_requested or e.status!=400 or e.code!='subscription_sharing_unsupported_capability':raise
+                tools=[t for t in tools if t['type']!='web_search'];web_unavailable=True;step('Websuche nicht verfügbar · lokale Quellen werden genutzt')
+                response=request_response(items,tools)
+            check_cancel(cancel)
             output=response['output']
             calls=[o for o in output if o.get('type')=='function_call']
             if not calls:
@@ -284,15 +342,22 @@ class Assistant:
             # Stateless Responses requires replaying output items before function outputs.
             if self.clean(json.dumps(output,ensure_ascii=False))!=json.dumps(output,ensure_ascii=False):raise ValueError('Modellantwort enthält möglicherweise Zugangsdaten. Auftrag gestoppt.')
             items.extend(output)
-            for call in calls:
-                raw_name=call.get('name','')
-                name=raw_name.removeprefix('packsmith.')
+            for call_index,call in enumerate(calls):
+                check_cancel(cancel)
+                raw_name=call.get('name','');label='Werkzeug ausführen'
+                name=raw_name.removeprefix('packsmith.') if isinstance(raw_name,str) else ''
                 try:
                     if call.get('namespace') not in (None,'packsmith') or name not in {t['function']['name'] for t in TOOLS}:raise ValueError('Unbekanntes Werkzeug.')
-                    progress('Werkzeug: '+name)
+                    labels={'list_mods':'Installierte Mods erfassen','diagnose':'Modkonflikte analysieren','list_files':'Dateien erfassen','read_file':'Datei lesen','search_catalog':'Passende Mods suchen','stage_file':'Dateiänderung vorbereiten','stage_toggle':'Mod umschalten','stage_remove':'Mod-Entfernung vorbereiten','stage_install':'Mods und Abhängigkeiten herunterladen','project_info':'Modinformationen abrufen','read_documentation':'Dokumentation lesen','search_issues':'Bekannte Fehler recherchieren','search_modpacks':'Modpacks recherchieren','modpack_info':'Modpackinformationen abrufen','modpack_reference':'Progressionsreferenzen prüfen','knowledge_reference':'Wissensquellen prüfen','reddit_research_link':'Community-Recherche vorbereiten'}
+                    label=labels.get(name,'Werkzeug ausführen')
+                    step(label,0,1)
                     args=json.loads(call['arguments'])
                     if not isinstance(args,dict):raise ValueError('Ungültige Werkzeugparameter.')
                     result=self.execute(name,args); content=json.dumps(result,ensure_ascii=False)[:150000]
+                except Cancelled:raise
                 except Exception as e:content='Fehler: '+str(e)
+                check_cancel(cancel)
+                step(label,1,1)
+                if on_step:on_step('Werkzeuggruppe',call_index+1,len(calls))
                 items.append({'type':'function_call_output','call_id':call['call_id'],'output':self.clean(content)})
         return 'Werkzeuglimit erreicht. Prüfe die vorgemerkten Änderungen und setze den Auftrag bei Bedarf in einer weiteren Nachricht fort.'

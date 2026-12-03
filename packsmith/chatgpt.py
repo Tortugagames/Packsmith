@@ -1,6 +1,6 @@
 """Official Sign in with ChatGPT (local OSS flow). No API-key inference path."""
 from __future__ import annotations
-import base64, ctypes, hashlib, hmac, json, os, re, secrets, time, uuid, webbrowser
+import base64, ctypes, hashlib, hmac, json, os, re, secrets, time, uuid, webbrowser, threading, socket
 import urllib.request, urllib.parse, urllib.error
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -47,7 +47,7 @@ def _open(url, *, form=None, body=None, token=None, timeout=40):
         raise ValueError('Unzulässiger ChatGPT-Endpunkt.')
     if token is not None and (u.netloc != 'api.openai.com' or not isinstance(token,str) or not token or token.startswith('sk-') or any(c.isspace() for c in token)):
         raise ValueError('Nur eine OAuth-Anmeldung ist für die KI zugelassen.')
-    headers = {'User-Agent':'Packsmith/1.6.1','Accept':'application/json'}
+    headers = {'User-Agent':'Packsmith/1.7.0','Accept':'application/json'}
     data = None
     if form is not None:
         data = urllib.parse.urlencode(form).encode()
@@ -196,9 +196,33 @@ def _token_fields(response,old=None):
     scopes=scopes.split() if isinstance(scopes,str) else old.get('scopes',[])
     return {'access_token':access,'refresh_token':refresh,'expires_at':time.time()+seconds,'scopes':scopes}
 
-def parse_stream(response):
+class Cancelled(RuntimeError):
+    pass
+
+class CancelToken(threading.Event):
+    """Stop subsequent requests and best-effort interrupt a live HTTP read."""
+    def __init__(self):
+        super().__init__();self.lock=threading.Lock();self.sock=None
+    def watch(self,response):
+        with self.lock:
+            self.sock=getattr(getattr(getattr(response,'fp',None),'raw',None),'_sock',None)
+            if self.is_set():self._interrupt()
+    def unwatch(self):
+        with self.lock:self.sock=None
+    def _interrupt(self):
+        if self.sock is not None:
+            try:self.sock.shutdown(socket.SHUT_RDWR)
+            except (OSError,AttributeError):pass
+    def set(self):
+        super().set()
+        with self.lock:self._interrupt()
+
+def check_cancel(cancel):
+    if cancel is not None and cancel.is_set():raise Cancelled('Auftrag gestoppt.')
+
+def parse_stream(response, cancel=None, on_text=None, on_activity=None):
     """Recover completed output items and text from SSE, never run partial calls."""
-    total=0; parts=[]; done={}; texts={}; deltas={}; counts={}
+    total=0; parts=[]; done={}; texts={}; deltas={}; counts={}; last_emit=0.0
     def index(event,key):
         x=event.get(key)
         return x if type(x) is int and 0<=x<10000 else None
@@ -239,8 +263,15 @@ def parse_stream(response):
         final=[merged[k] for k in sorted(merged)]
         return {**result,'output':final}
     def handle():
+        nonlocal last_emit
         event=json.loads(b'\n'.join(parts))
         typ=event.get('type')
+        check_cancel(cancel)
+        if on_activity and typ in ('response.web_search_call.searching','response.web_search_call.in_progress'):on_activity('Webquellen werden recherchiert')
+        elif on_activity and typ=='response.output_item.added' and isinstance(event.get('item'),dict):
+            kind=event['item'].get('type')
+            if kind=='reasoning':on_activity('ChatGPT analysiert die Aufgabe')
+            elif kind=='message':on_activity('Antwort wird formuliert')
         # Whitelisted, content-free counters only; no prompts, paths or credentials.
         label=typ if typ in ('response.created','response.in_progress','response.output_item.added','response.output_item.done','response.output_text.delta','response.output_text.done','response.completed','response.failed','response.incomplete','error') else 'other'
         counts[label]=counts.get(label,0)+1
@@ -256,6 +287,9 @@ def parse_stream(response):
             if isinstance(value,str):
                 if typ.endswith('.delta'):deltas.setdefault((k,c),[]).append(value)
                 else:texts[(k,c)]=value
+                if on_text and (typ.endswith('.done') or time.monotonic()-last_emit>=.12):
+                    last_emit=time.monotonic()
+                    on_text('\n'.join(texts.get(key,''.join(deltas.get(key,[]))) for key in sorted(set(texts)|set(deltas))))
         if typ=='response.completed':
             result=event.get('response')
             if not isinstance(result,dict) or result.get('status')!='completed':
@@ -265,7 +299,9 @@ def parse_stream(response):
                 save_response_diagnostic(counts,[])
             return result
     while True:
+        check_cancel(cancel)
         line=response.readline(MAX+1)
+        check_cancel(cancel)
         if not line:break
         total+=len(line)
         if total>MAX:raise ValueError('Modellantwort überschreitet Größenlimit.')
@@ -382,14 +418,19 @@ class Session:
         models=[(m['slug'],m.get('display_name') or m['slug']) for m in data.get('models',[]) if m.get('visibility')=='list' and isinstance(m.get('slug'),str)]
         if not models:raise RuntimeError('Keine verfügbaren ChatGPT-Modelle gefunden.')
         return models
-    def response(self,model,items,instructions,tools):
+    def response(self,model,items,instructions,tools,*,cancel=None,on_text=None,on_activity=None):
+        check_cancel(cancel)
         if not self.ready:raise ValueError('ChatGPT anmelden und Credit-Sperre in den Einstellungen bestätigen.')
         token=self.access()
+        check_cancel(cancel)
         payload={'model':model,'input':items,'instructions':instructions,'tools':tools,'store':False,'stream':True}
         # Only the official OAuth endpoint; no retries, API key or alternate billing.
         try:
             with _open(RESOURCE+'/responses',body=payload,token=token,timeout=120) as response:
-                return parse_stream(response)
+                if isinstance(cancel,CancelToken):cancel.watch(response)
+                try:return parse_stream(response,cancel,on_text,on_activity)
+                finally:
+                    if isinstance(cancel,CancelToken):cancel.unwatch()
         except PlanError as e:
             if e.status==429 or e.code=='subscription_sharing_usage_limit_exceeded':
                 self.active['limit_reached']=True;self.active['credits_confirmed']=False;self.save()

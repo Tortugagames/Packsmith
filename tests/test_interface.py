@@ -48,7 +48,7 @@ class InterfaceTests(unittest.TestCase):
             try:
                 app.update();self.assertEqual([app.nb.tab(x,'text') for x in app.nb.tabs()],['Assistent','Mods','Änderungen','Verlauf','Einstellungen']);self.assertEqual(app.theme.get(),'Ivory')
                 app.nav_buttons[str(app.settings_tab)].invoke();app.update();self.assertEqual(app.nb.select(),str(app.settings_tab));self.assertEqual(app.nav_buttons[str(app.settings_tab)].cget('style'),'Selected.Nav.TButton')
-                app.theme.set('Forest');app.apply_theme();self.assertEqual(app.bg,'#252b27')
+                app.theme.set('Midnight');app.apply_theme();self.assertEqual(app.bg,'#1c222c')
                 app.ws=core.Workspace(d);app.rootvar.set(d);app.session.data['profiles']={'a':{'client_id':'a','subject':'one'},'b':{'client_id':'b','subject':'two'}};app.session.data['active']='a';app.sync_share();self.assertFalse(app.share.get())
                 with patch.object(ui.messagebox,'askyesno',return_value=True) as consent:app.ensure_share();app.ensure_share();self.assertEqual(consent.call_count,1)
                 self.assertTrue(app.share.get());app.session.data['active']='b';app.sync_share();self.assertFalse(app.share.get());app.session.data['active']='a';app.sync_share();self.assertTrue(app.share.get());app.set_share(False);self.assertFalse(app.share.get());self.assertFalse(hasattr(app,'key'));self.assertFalse(hasattr(app,'base'))

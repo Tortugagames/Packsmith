@@ -46,5 +46,16 @@ class Chats:
                 if m.get('content')!='(Keine Textantwort.)':pairs.extend((pending,m))
                 pending=None
         return pairs[-12:]
+    def rename(self,id,title):
+        title=str(title).strip()[:100]
+        if not title:raise ValueError('Name darf nicht leer sein.')
+        session=next((x for x in self.data['sessions'] if x['id']==id),None)
+        if session is None:raise ValueError('Chat nicht gefunden.')
+        old=session.get('title');session['title']=title
+        try:self.save()
+        except Exception:
+            if old is None:session.pop('title',None)
+            else:session['title']=old
+            raise
     def choices(self):
-        return [(s['id'],s['created'].replace('T',' ')+' · '+next((m['content'].replace('\n',' ')[:65] for m in s['messages'] if m['role']=='user'),'Neuer Chat')) for s in reversed(self.data['sessions'])]
+        return [(s['id'],s['created'].replace('T',' ')+' · '+(s.get('title') or next((m['content'].replace('\n',' ')[:65] for m in s['messages'] if m['role']=='user'),'Neuer Chat'))) for s in reversed(self.data['sessions'])]
