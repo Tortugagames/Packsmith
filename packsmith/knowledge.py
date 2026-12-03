@@ -62,15 +62,21 @@ def reddit_link(query):
     return 'https://www.reddit.com/r/feedthebeast/search/?'+urllib.parse.urlencode({'q':query,'restrict_sr':'on'})
 def icon_file(url):
     """Only trusted source PNGs, bounded dimensions; Tk supports PNG without dependencies."""
-    import hashlib,struct
-    if not url:return None
+    import hashlib,struct,io
+    if not image_url(url):return None
     target=APP_DIR/'mod-icons'/ (hashlib.sha256(url.encode()).hexdigest()+'.png')
     if target.is_file():return target
     try:
         raw=fetch(url,800000)
-        if raw[:8]!=b'\x89PNG\r\n\x1a\n' or len(raw)<33 or raw[12:16]!=b'IHDR':return None
-        w,h=struct.unpack('>II',raw[16:24])
-        if not 0<w<=512 or not 0<h<=512:return None
+        if raw[:8]==b'\x89PNG\r\n\x1a\n' and len(raw)>=33 and raw[12:16]==b'IHDR':
+            w,h=struct.unpack('>II',raw[16:24])
+            if not 0<w<=512 or not 0<h<=512:return None
+        else:
+            from PIL import Image  # Optional; never install a new dependency.
+            with Image.open(io.BytesIO(raw)) as im:
+                if im.format not in ('JPEG','WEBP','GIF','PNG') or not (0<im.width<=2048 and 0<im.height<=2048):return None
+                im.thumbnail((128,128));buf=io.BytesIO();im.convert('RGBA').save(buf,format='PNG');raw=buf.getvalue()
+        if len(raw)>800000:return None
         target.parent.mkdir(parents=True,exist_ok=True)
         for old in sorted(target.parent.glob('*.png'),key=lambda p:p.stat().st_mtime)[:-149]:old.unlink(missing_ok=True)
         atomic_write(target,raw);return target

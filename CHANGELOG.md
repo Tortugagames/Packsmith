@@ -69,3 +69,6 @@ Ivory/Sand/Sage-Design, damals Forest-Alternative, Windows-Startmenü und verbes
 
 ## [1.2.0](https://github.com/Tortugagames/Packsmith/releases/tag/v1.2.0) – Foundation
 Update-Sperre, Import-Selbsttest und Rollback; historischer Stand mit separater KI-API, lokaler Schlüssel-/Budgetverwaltung. Ältere Details im Release-Quellcode. Recovery startet Versionen vor 1.4.0 nicht.
+
+## 1.8.3 – UI & Catalog polish (implementiert, CI/Veröffentlichung noch zu verifizieren)
+- Änderungen am Entwicklungsstand dokumentiert; stabile Version bleibt bis zum verifizierten Publish 1.8.2. Test-/Release-Ergebnisse nach CI ergänzen.

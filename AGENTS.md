@@ -42,3 +42,6 @@ Stand: 2026-12-03, stabile Version 1.8.2. Gilt für das gesamte Repository. Bei 
 - Modpacks, Erstellen und Einstellungen als Studio-Ebene; Assistent und Modbearbeitung nur im Projektkontext. Lokale Ordner weiterhin erreichbar; obere Pfadauswahl entfernen.
 - Größere Buttons und gerundete Panels einschließlich Konzeptchat; alle sieben Themes und kleinere Fenster testen. Entwurf lokal speichern; nach bestätigtem Löschen vollständig zurücksetzen, niemals vorhandene Instanzen löschen. Planfreigabe nach Eingabeänderung/Neustart neu prüfen.
 - Katalogfehler je Dienst/Mod verständlich darstellen, keine stillen Ersatzinstallationen. Grafiken aus begrenzten, validierten Daten lokal zeichnen; Kopieren, Scrollen und schlichten Modus erhalten. Kein zusätzlicher KI-Aufruf für Rendering.
+
+## Freigegebene Bedienvorgaben für 1.8.3 (2026-12-03)
+- Keine wiederholte Konzeptchat-Bestätigung beim expliziten Senden; sichtbarer Übertragungshinweis, Plan-/Credit-Schutz und Installations-/Dateifreigaben unverändert. Schritte-Button im Footer entfernen, aktuelle Tätigkeit erhalten. Auswahl und Prüfergebnis klar trennen, Modlogos laden, wichtige Hauptbuttons farblich und mit Icons akzentuieren. 16-Mods-Limit entfernen; technische Datei-/Downloadgrenzen transparent halten.

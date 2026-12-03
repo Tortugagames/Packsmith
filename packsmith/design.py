@@ -28,7 +28,38 @@ def rounded_image(master,fill,r=12,edge=None,outer=None):
         if edge and 0<y<n-1 and n-2*x>2:im.put(fill,to=(x+1,y,n-x-1,y+1))
     return im
 
-BUTTON_STYLES=('TButton','Accent.TButton','Nav.TButton','Selected.Nav.TButton','Card.TButton','Card.Accent.TButton')
+BUTTON_STYLES=('TButton','Accent.TButton','Nav.TButton','Selected.Nav.TButton','Card.TButton','Card.Accent.TButton','Studio.Nav.TButton','Selected.Studio.Nav.TButton','Create.Nav.TButton','Selected.Create.Nav.TButton','Update.TButton')
+
+def primary_styles(app):
+    # Theme-derived soft fills with readable theme foreground, no fixed light text.
+    return [
+        ('Studio.Nav.TButton',blend(app.panel,app.sel,.55),app.panel,app.fg),
+        ('Selected.Studio.Nav.TButton',app.sel,app.panel,app.fg),
+        ('Create.Nav.TButton',blend(app.panel,app.accent,.35),app.panel,app.fg),
+        ('Selected.Create.Nav.TButton',blend(app.panel,app.accent,.65),app.panel,app.fg),
+        ('Update.TButton',blend(app.panel,app.sel,.65),app.bg,app.fg),
+    ]
+
+def nav_icon(app,kind):
+    """Small transparent native pixel icons; no external assets or icon fonts."""
+    marks={
+        'packs':[(2,4,6,9),(8,4,13,9),(5,10,10,14)],
+        'create':[(7,2,9,14),(2,7,14,9)],
+        'settings':[(2,7,14,9),(7,2,9,14),(4,4,12,12)],
+        'chat':[(2,3,14,12),(4,12,7,15)],
+        'mods':[(2,2,7,7),(9,2,14,7),(2,9,7,14),(9,9,14,14)],
+        'review':[(3,2,13,14),(6,7,10,10)],
+        'history':[(3,3,13,13),(7,5,9,9),(9,7,12,9)],
+        'update':[(7,2,9,11),(4,7,7,9),(9,7,12,9),(3,12,13,14)],
+    }
+    im=tk.PhotoImage(master=app,width=18,height=18)
+    for x1,y1,x2,y2 in marks[kind]:
+        if kind in ('create','update'):im.put(app.fg,to=(x1+1,y1+1,x2+1,y2+1))
+        else:
+            for x,y in ((x1,y1),(x2-1,y1),(x1,y2-1),(x2-1,y2-1)):im.put(app.fg,to=(x+1,y+1,x+2,y+2))
+            im.put(app.fg,to=(x1+1,y1+1,x2+1,y1+2));im.put(app.fg,to=(x1+1,y2,x2+1,y2+1))
+            im.put(app.fg,to=(x1+1,y1+1,x1+2,y2+1));im.put(app.fg,to=(x2,y1+1,x2+1,y2+1))
+    return im
 
 def style_round(app):
     """Comfortable nine-slice buttons; no overlay widgets or custom event dispatch."""
@@ -52,7 +83,7 @@ def style_round(app):
         ('Nav.TButton',app.panel,app.panel,app.fg),
         ('Selected.Nav.TButton',app.sel,app.panel,app.fg),
         ('Card.TButton',card_button,app.panel,app.fg),
-        ('Card.Accent.TButton',app.accent,app.panel,app.ink)]:
+        ('Card.Accent.TButton',app.accent,app.panel,app.ink),*primary_styles(app)]:
         key=name.replace('.','_')
         disabled=blend(outer,'#808080',.19);muted=blend(app.fg,disabled,.50)
         normal=surface(key+'normal',base,outer)

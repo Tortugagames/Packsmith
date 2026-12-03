@@ -167,14 +167,15 @@ def loader_choices(mc,loader,fetch):
         valid.append(x)
     valid.sort(key=lambda x:(bool(x.get('recommended')),x.get('releaseTime','')),reverse=True)
     return list(dict.fromkeys(x['version'] for x in valid))
+MAX_PLAN_FILES=1024  # Technical safety bound, not a 16-mod selection cap.
+
 def parse_projects(text):
-    result=[]
+    result=[];seen=set()
     for token in re.split(r'[\s,;]+',text.strip()):
         if not token:continue
         provider,pid=('CurseForge',token[3:]) if token.startswith('cf:') else ('Modrinth',token.removeprefix('mr:'))
         if not PROJECT.fullmatch(pid) or provider=='CurseForge' and not pid.isdigit():raise ValueError('Modrinth-ID/Slug oder cf:Zahl verwenden, keine URLs.')
-        if (provider,pid) not in result:result.append((provider,pid))
-    if len(result)>16:raise ValueError('Maximal 16 gewünschte Mods pro Plan.')
+        if (provider,pid) not in seen:seen.add((provider,pid));result.append((provider,pid))
     return result
 def concept(session,model,prompt,history=(),cancel=None):
     if not session.ready or not model:raise ValueError('ChatGPT-Anmeldung, Credit-Sperre und Modell erforderlich.')
@@ -184,13 +185,62 @@ def concept(session,model,prompt,history=(),cancel=None):
     items=[{'role':m['role'],'content':redact(str(m['content']))[:8000]} for m in list(history)[-12:] if m.get('role') in ('user','assistant')]
     items.append({'role':'user','content':prompt})
     answer=session.response(model,items,
-        'Entwirf oder überarbeite gemeinsam mit dem Nutzer ein Minecraft-Modpack-Konzept. Berücksichtige bisherige Chat-Entscheidungen; erkläre kurz und einfach auf Niveau der 10. Klasse. Gib ausschließlich JSON mit name (kurzer Name), concept (deutscher Entwurf mit Progression, Markdown-Überschriften und Tabellen wenn sinnvoll; für Diagramme Codeblöcke chart, pie oder line mit Beschriftung | Zahl, für Abläufe flow mit einem Schritt pro Zeile; Questbook-Texte immer Englisch), mods (Liste von maximal 16 vermuteten Modrinth-Projekt-Slugs) zurück. Keine URLs, lokalen Pfade, Befehle oder behauptete Kompatibilität. Packsmith prüft Vorschläge separat. Keine Werkzeuge.',[],**({'cancel':cancel} if cancel is not None else {}))
+        'Entwirf oder überarbeite gemeinsam mit dem Nutzer ein Minecraft-Modpack-Konzept. Berücksichtige bisherige Chat-Entscheidungen; erkläre kurz und einfach auf Niveau der 10. Klasse. Gib ausschließlich JSON mit name (kurzer Name), concept (deutscher Entwurf mit Progression, Markdown-Überschriften und Tabellen wenn sinnvoll; für Diagramme Codeblöcke chart, pie oder line mit Beschriftung | Zahl, für Abläufe flow mit einem Schritt pro Zeile; Questbook-Texte immer Englisch), mods (Liste gewünschter Modrinth-Slugs; für sicher bekannte CurseForge-IDs cf:Zahl, ansonsten verständlicher vermuteter Slug; keine künstliche Mengenbegrenzung, nur notwendige Mods, keine erfundenen IDs) zurück. Keine URLs, lokalen Pfade, Befehle oder behauptete Kompatibilität. Packsmith prüft Vorschläge separat. Keine Werkzeuge.',[],**({'cancel':cancel} if cancel is not None else {}))
     check_cancel(cancel)
     raw='\n'.join(c.get('text','') for o in answer.get('output',[]) if o.get('type')=='message' for c in o.get('content',[]) if c.get('type')=='output_text').strip()
     if raw.startswith(chr(96)*3):raw=re.sub(r'^'+re.escape(chr(96)*3)+r'(?:json)?\s*|\s*'+re.escape(chr(96)*3)+r'$', '',raw)
     obj=json.loads(raw)
     if not isinstance(obj,dict) or not isinstance(obj.get('name'),str) or not isinstance(obj.get('concept'),str) or not isinstance(obj.get('mods'),list):raise ValueError('KI-Konzept hat kein gültiges Format.')
-    return {'name':redact(obj['name'])[:80],'concept':redact(obj['concept'])[:8000],'mods':[x for x in obj['mods'][:16] if isinstance(x,str) and PROJECT.fullmatch(x)]}
+    mods=[]
+    for token in obj['mods']:
+        if not isinstance(token,str) or not (PROJECT.fullmatch(token) or re.fullmatch(r'cf:[0-9]{1,101}',token)):continue
+        mods.append(token)
+    return {'name':redact(obj['name'])[:80],'concept':redact(obj['concept'])[:8000],'mods':list(dict.fromkeys(mods))}
+def catalog_search(query,mc='',loader='',cf_key=''):
+    """Public search across configured sources; results require explicit selection."""
+    c=Catalog(mc or 'unknown',loader if loader in UIDS else 'forge',cf_key)
+    rows=[];warnings=[]
+    facets=[['project_type:mod']]
+    if mc:facets.append(['versions:'+mc])
+    if loader in UIDS:facets.append(['categories:'+loader])
+    try:
+        for x in c.mr('search',params={'query':query,'facets':json.dumps(facets),'limit':12})['hits']:
+            pid=x.get('project_id')
+            if isinstance(pid,str) and PROJECT.fullmatch(pid):
+                rows.append(dict(token=pid,name=x.get('title') or pid,description=x.get('description',''),icon_url=x.get('icon_url'),provider='Modrinth',status='Noch nicht geprüft',ok=None))
+    except (CatalogHTTPError,ValueError,OSError) as e:warnings.append('Modrinth: '+str(e))
+    if cf_key:
+        params={'gameId':432,'classId':6,'searchFilter':query,'pageSize':12}
+        if mc:params['gameVersion']=mc
+        if loader in UIDS:params['modLoaderType']=c.cf_loader
+        try:
+            for x in c.cf('mods/search',params=params):
+                pid=str(x.get('id',''))
+                if pid.isdigit():
+                    rows.append(dict(token='cf:'+pid,name=x.get('name') or pid,description=x.get('summary',''),icon_url=(x.get('logo') or {}).get('thumbnailUrl'),provider='CurseForge',status='Noch nicht geprüft',ok=None))
+        except (CatalogHTTPError,ValueError,OSError) as e:warnings.append('CurseForge: '+str(e))
+    else:warnings.append('CurseForge nicht durchsucht: optionaler API-Key fehlt (Einstellungen).')
+    return rows,warnings
+
+def catalog_card(token,cf_key=''):
+    """Resolve metadata only. Never change selection or approve a plan."""
+    parsed=parse_projects(token)
+    if len(parsed)!=1:raise ValueError('Ungültige Projektkennung.')
+    provider,pid=parsed[0]
+    c=Catalog('unknown','forge',cf_key)
+    row=dict(token=token,name=pid,provider=provider,icon_url=None,status='Noch nicht geprüft',ok=None)
+    try:
+        if provider=='Modrinth':
+            data=c.mr('project/'+pid)
+            if data.get('project_type')!='mod':raise ValueError('Kein Mod-Projekt.')
+            row.update(name=data.get('title') or pid,icon_url=data.get('icon_url'))
+        else:
+            data=c.cf('mods/'+str(int(pid)))
+            row.update(name=data.get('name') or pid,icon_url=(data.get('logo') or {}).get('thumbnailUrl'))
+    except (CatalogHTTPError,ValueError,OSError) as e:
+        row.update(status=str(e)+(' · Auch auf CurseForge suchen.' if provider=='Modrinth' and isinstance(e,CatalogHTTPError) and e.status==404 else ''),ok=False)
+    return row
+
 def version_key(v):
     return tuple(int(x) for x in v.split('.')) if re.fullmatch(r'\d+(?:\.\d+)*',v) else ()
 class PlanCheckError(ValueError):
@@ -199,6 +249,7 @@ class PlanCheckError(ValueError):
 
 def recommend(projects,mc='',loader='',cf_key='',fetch=None,report=None):
     fetch=fetch or metadata
+    if len(projects)>MAX_PLAN_FILES:raise ValueError(f'Technische Sicherheitsgrenze: {MAX_PLAN_FILES} Projekte.')
     if mc and not valid_token(mc):raise ValueError('Ungültige Minecraft-Version.')
     if loader and loader not in {*UIDS,'vanilla'}:raise ValueError('Unbekannter Loader.')
     if projects and loader=='vanilla':raise ValueError('Mods benötigen einen Modloader.')
@@ -225,7 +276,7 @@ def recommend(projects,mc='',loader='',cf_key='',fetch=None,report=None):
             rows_report.append({'token':('cf:' if provider=='CurseForge' else '')+original,'name':title,'icon_url':icon,'status':'Projekt gefunden','ok':True})
         except (CatalogHTTPError,ValueError) as e:
             msg=str(e)
-            if isinstance(e,CatalogHTTPError) and e.status==404:msg=f'{provider}: Projekt oder Version nicht gefunden. Mod suchen oder entfernen.'
+            if isinstance(e,CatalogHTTPError) and e.status==404:msg=f'{provider}: Projekt oder Version nicht gefunden. '+('Auch auf CurseForge suchen; '+('API-Key in Einstellungen hinterlegen, falls nötig. ' if not cf_key else '') if provider=='Modrinth' else '')+'Mod ersetzen oder entfernen.'
             rows_report.append({'token':('cf:' if provider=='CurseForge' else '')+original,'name':title,'icon_url':icon,'status':msg,'ok':False})
             errors.append(title+': '+msg)
             if isinstance(e,CatalogHTTPError) and e.status==429:break
@@ -275,7 +326,7 @@ def make_plan(name,projects,mc='',loader='',loader_version='',cf_key='',fetch=No
                 seen[k]=f['version'];path=f['path'].casefold()
                 if path in files and files[path]!=f:raise ValueError('Kollidierende Installationsdateien.')
                 files[path]=f
-                if len(files)>50:raise ValueError('Installationsplan überschreitet 50 Dateien.')
+                if len(files)>MAX_PLAN_FILES:raise ValueError(f'Installationsplan überschreitet {MAX_PLAN_FILES} Dateien.')
         for f in files.values():
             if f['provider']=='Modrinth':
                 try:v=catalog.mr('version/'+f['version'])
@@ -297,7 +348,7 @@ def create(connection,plan,progress=lambda s:None):
     """Only writes a brand-new instance; instance.cfg is published last."""
     root=checked_root(connection);data=safe_dir(connection.data)
     if not valid_name(plan.name) or not valid_token(plan.minecraft) or plan.loader not in {*UIDS,'vanilla'} or (plan.loader!='vanilla' and not valid_token(plan.loader_version)):raise ValueError('Ungültiger Instanzplan.')
-    if len(plan.files)>50 or (plan.loader=='vanilla' and plan.files):raise ValueError('Ungültiger Installationsplan.')
+    if len(plan.files)>MAX_PLAN_FILES or (plan.loader=='vanilla' and plan.files):raise ValueError('Ungültiger Installationsplan.')
     slug=re.sub(r'[^A-Za-z0-9_-]+','-',plan.name).strip('-_')[:48] or 'modpack'
     target=root/('packsmith-'+slug+'-'+uuid.uuid4().hex[:12])
     with tempfile.TemporaryDirectory(prefix='.packsmith-',dir=root) as tmp:

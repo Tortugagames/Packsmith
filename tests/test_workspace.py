@@ -25,6 +25,25 @@ class WorkspaceTests(unittest.TestCase):
     def test_prism_metadata_error_context(self):
         with patch.object(prism,'api',side_effect=services.CatalogHTTPError(404,'meta.prismlauncher.org')):
             with self.assertRaisesRegex(ValueError,'net.minecraft'):prism.metadata('net.minecraft')
+    def test_large_concept_and_sources(self):
+        mods=['mod'+str(i) for i in range(80)]+['cf:289412','https://bad','mod0']
+        s=Mock();s.ready=True;s.response.return_value={'output':[{'type':'message','content':[{'type':'output_text','text':json.dumps({'name':'Pack','concept':'Tech','mods':mods})}]}]}
+        result=prism.concept(s,'model','Tech')
+        self.assertEqual(len(result['mods']),81)
+        self.assertEqual(len(prism.parse_projects(' '.join(result['mods']))),81)
+        self.assertIn(('CurseForge','289412'),prism.parse_projects(' '.join(result['mods'])))
+        self.assertGreaterEqual(prism.MAX_PLAN_FILES,512)
+        with patch.object(prism.Catalog,'mr',return_value={'hits':[{'project_id':'abc','title':'Example'}]}),patch.object(prism.Catalog,'cf',return_value=[{'id':289412,'name':'FTB Quests'}]) as cf:
+            rows,warnings=prism.catalog_search('quests','1.20.1','forge','test-key')
+            self.assertEqual([x['token'] for x in rows],['abc','cf:289412']);self.assertFalse(warnings)
+            self.assertEqual(cf.call_args.kwargs['params']['modLoaderType'],1)
+            rows,warnings=prism.catalog_search('quests')
+            self.assertEqual(len(rows),1);self.assertIn('API-Key',warnings[0])
+            self.assertEqual(cf.call_count,1)
+        with patch.object(prism.Catalog,'mr',return_value={'project_type':'mod','title':'Create','icon_url':'https://cdn.modrinth.com/test.png'}):
+            row=prism.catalog_card('create')
+            self.assertEqual(row['name'],'Create');self.assertIsNone(row['ok'])
+            self.assertIn('cdn.modrinth.com',row['icon_url'])
     def test_numeric_graphics_and_limits(self):
         rows=[('A',1.,'1'),('B',2.,'2'),('C',3.,'3')]
         for theme in design.THEMES.values():
@@ -56,6 +75,14 @@ class WorkspaceTests(unittest.TestCase):
                 app.prism_show_form();app.update()
                 self.assertEqual(app.nb.select(),str(app.create_tab));self.assertEqual(app.prism_chat_shell.radius,26);self.assertEqual(app.prism_composer_shell.radius,26)
                 self.assertGreaterEqual(app.prism_send_button.winfo_reqheight(),35)
+                self.assertFalse(hasattr(app,'steps_text'))
+                self.assertEqual(app.nav_buttons[str(app.create_tab)].cget('style'),'Selected.Create.Nav.TButton')
+                self.assertTrue(app.nav_buttons[str(app.create_tab)].cget('image'))
+                self.assertEqual(app.update_button.cget('style'),'Update.TButton')
+                fake=Mock();fake.ready=True;app.session=fake;app.model.set('test-model');app.prism_prompt.insert('1.0','Concept')
+                with patch.object(app,'task') as task,patch.object(ui.messagebox,'askyesno') as ask:
+                    app.prism_concept();task.assert_called_once();ask.assert_not_called()
+                app.prism_cancel=None;app.prism_concept_finished();app.prism_prompt.delete('1.0','end')
                 app.prism_name.set('Expert Pack');app.prism_projects.set('create');app.prism_mc.set('1.20.1');app.prism_loader.set('forge');app.prism_lv.set('47.3.0')
                 app.prism_messages=[{'role':'user','content':'Technik'},{'role':'assistant','content':'Create und Quests'}]
                 app.prism_prompt.insert('1.0','Noch mehr Quests');app.prism_schedule_draft()

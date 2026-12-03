@@ -65,6 +65,8 @@ class App(PrismStudio,tk.Tk):
         s.map('Nav.TButton',background=[('active',self.sel),('pressed',self.sel)],foreground=[('active',self.fg)])
         s.configure('Selected.Nav.TButton',background=self.sel,foreground=self.fg,anchor='w',padding=(17,12),bordercolor=self.sel,lightcolor=self.sel,darkcolor=self.sel)
         s.map('Selected.Nav.TButton',background=[('active',self.sel)],foreground=[('active',self.fg)])
+        for name,base,outer,fg in design.primary_styles(self):
+            s.configure(name,background=base,foreground=fg,anchor='w' if 'Nav.' in name else 'center',padding=(17,12),bordercolor=base,lightcolor=base,darkcolor=base)
         s.configure('Card.TButton',background=design.blend(self.panel,self.bg,.70),foreground=self.fg)
         s.configure('Card.Accent.TButton',background=self.accent,foreground=self.ink)
         s.configure('Card.Section.TLabel',background=self.panel,foreground=self.fg,font=(family,sz+2,'bold'))
@@ -84,6 +86,11 @@ class App(PrismStudio,tk.Tk):
                 self.simple_ui.set(True)
                 self.apply_theme();return
         if hasattr(self,'nav_shell'):self.nav_shell.configure(width=max(190,sz*14));self.nav_shell.redraw()
+        if hasattr(self,'update_button') and hasattr(self,'create_tab'):
+            self.nav_icons={kind:design.nav_icon(self,kind) for kind in ('packs','create','settings','chat','mods','review','history','update')}
+            for tab,kind in ((self.prism_tab,'packs'),(self.create_tab,'create'),(self.settings_tab,'settings'),(self.chat_tab,'chat'),(self.mods_tab,'mods'),(self.review_tab,'review'),(self.history_tab,'history')):
+                self.nav_buttons[str(tab)].configure(image=self.nav_icons[kind],compound='left')
+            self.update_button.configure(image=self.nav_icons['update'],compound='left')
         if hasattr(self,'brandmark'):
             self.brandmark.configure(background=self.bg); self.brandmark.delete('all')
             self.brandmark.create_polygon(18,3,33,12,18,21,3,12,fill='#b7caa5',outline='')
@@ -169,15 +176,13 @@ class App(PrismStudio,tk.Tk):
         return int(s[0])
     def build(self):
         outer=ttk.Frame(self,padding=(22,15)); outer.pack(fill='both',expand=True)
-        h=self.row(outer); self.brandmark=tk.Canvas(h,width=37,height=39,highlightthickness=0,bd=0); self.brandmark.pack(side='left',padx=(0,8)); self.label(h,'packsmith.','Brand.TLabel').pack(side='left'); self.label(h,'  STUDIO','Muted.TLabel').pack(side='left',pady=(8,0)); self.btn(h,'Updates',self.update_dialog).pack(side='right'); self.label(h,'v'+__version__,'Muted.TLabel').pack(side='right',padx=14)
+        h=self.row(outer); self.brandmark=tk.Canvas(h,width=37,height=39,highlightthickness=0,bd=0); self.brandmark.pack(side='left',padx=(0,8)); self.label(h,'packsmith.','Brand.TLabel').pack(side='left'); self.label(h,'  STUDIO','Muted.TLabel').pack(side='left',pady=(8,0)); self.update_button=self.btn(h,'Updates',self.update_dialog);self.update_button.configure(style='Update.TButton');self.update_button.pack(side='right'); self.label(h,'v'+__version__,'Muted.TLabel').pack(side='right',padx=14)
         self.instance_info=tk.StringVar(value='Keine Instanz ausgewählt');self.project_name=tk.StringVar(value='')
         r=ttk.Frame(outer); r.pack(side='bottom',fill='x',pady=(4,0)); r.configure(height=42);r.pack_propagate(False);self.progress=design.GrassLoader(r,self); self.progress_row=r
         ttk.Label(r,textvariable=self.status,style='Muted.TLabel',width=43).pack(side='left',fill='x',expand=True)
         self.work_panel=ttk.Frame(r);self.step_bar=ttk.Progressbar(self.work_panel,mode='indeterminate',maximum=100,length=120);self.step_bar.pack(side='left',padx=4)
         ttk.Label(self.work_panel,textvariable=self.work_percent,style='Muted.TLabel',width=6).pack(side='left')
         ttk.Label(self.work_panel,textvariable=self.work_elapsed,style='Muted.TLabel').pack(side='left',padx=4)
-        self.btn(self.work_panel,'Schritte',self.toggle_steps,lock=False).pack(side='left')
-        self.steps_text=tk.Text(self.work_panel,height=4,wrap='word');self.textwidgets.append(self.steps_text);chat_format.readonly(self.steps_text)
         workspace=ttk.Frame(outer); workspace.pack(fill='both',expand=True,pady=(10,0))
         self.nav_shell=design.RoundedPanel(workspace,self,radius=20,padding=10,edge=False);self.nav_shell.configure(width=190);self.nav_shell.pack(side='left',fill='y',padx=(0,12));self.nav_shell.pack_propagate(False);self.nav=self.nav_shell.body
         self.label(self.nav,'STUDIO','Card.Muted.TLabel').pack(anchor='w',padx=14,pady=(8,10))
@@ -261,7 +266,9 @@ class App(PrismStudio,tk.Tk):
             self.project_active=True;self.project_nav.pack(fill='x',pady=(4,0))
         elif selected not in local:
             self.project_active=False;self.project_nav.pack_forget()
-        for name,button in self.nav_buttons.items():button.configure(style='Selected.Nav.TButton' if name==selected else 'Nav.TButton')
+        for name,button in self.nav_buttons.items():
+            kind='Create.Nav.TButton' if name==str(self.create_tab) else 'Studio.Nav.TButton' if name==str(self.prism_tab) else 'Nav.TButton'
+            button.configure(style=('Selected.' if name==selected else '')+kind)
         if selected==str(self.review_tab) and not self.busy:self.review()
         if selected==str(self.history_tab) and not self.busy:self.history()
         if selected==str(self.mods_tab) and not self.busy:self.filter_mods()
@@ -444,7 +451,6 @@ class App(PrismStudio,tk.Tk):
         self.busy=True; self.status.set(title); self.progress.pack(side='right'); self.work_panel.pack(side='right'); self.progress.start(12)
         if self.job_cancel is None:
             self.work_elapsed.set('');self.work_percent.set('—');self.step_bar.configure(mode='indeterminate',value=0);self.step_bar.start(12)
-            self.steps_text.configure(state='normal');self.steps_text.delete('1.0','end');self.steps_text.insert('end',title);self.steps_text.configure(state='disabled')
         self.buttons[:]=[b for b in self.buttons if b.winfo_exists()]
         for b in self.buttons:b.state(['disabled'])
         self.lock_controls(True)
@@ -1050,17 +1056,11 @@ class App(PrismStudio,tk.Tk):
         self.status.set(label);self.work_label.set(label)
         entry=(label,current,total)
         if self.work_steps and self.work_steps[-1][0]==label:self.work_steps[-1]=entry
-        else:self.work_steps.append(entry)
+        else:self.work_steps.append(entry);self.work_steps=self.work_steps[-100:]
         self.step_bar.stop()
         if total is not None and total>0 and current is not None:
             n=max(0,min(100,round(current/total*100)));self.step_bar.configure(mode='determinate',value=n);self.work_percent.set(f'{n} %')
         else:self.step_bar.configure(mode='indeterminate',value=0);self.step_bar.start(12);self.work_percent.set('—')
-        self.steps_text.configure(state='normal');self.steps_text.delete('1.0','end')
-        for name,c,t in self.work_steps[-100:]:
-            self.steps_text.insert('end',name+(' · '+str(round(c/t*100))+' %' if t and c is not None else ' · nicht messbar')+'\n')
-        self.steps_text.configure(state='disabled');self.steps_text.see('end')
-    def toggle_steps(self):
-        self.details_window('Arbeitsschritte',self.steps_text.get('1.0','end-1c') or self.status.get())
     def stop_chat(self):
         if self.job_cancel is not None and not self.job_cancel.is_set():
             self.job_cancel.set();self.stop_button.state(['disabled']);self.status.set('Auftrag wird gestoppt…');self.work_label.set('Warte auf Abschluss des laufenden Netzwerk- oder Dateischritts…')
@@ -1071,7 +1071,6 @@ class App(PrismStudio,tk.Tk):
             self.work_label.set('Auftrag gestoppt' if cancelled else 'Auftrag fehlgeschlagen');self.step_bar.configure(mode='determinate',value=0);self.work_percent.set('—')
         else:
             self.work_label.set('Auftrag beendet');self.step_bar.configure(mode='determinate',value=100);self.work_percent.set('100 %')
-        if self.steps_text.winfo_manager():self.steps_text.pack_forget()
         if cancelled:self.offered=None;self.chat_media=[]
     def reset_work_panel(self):
         if hasattr(self,'work_panel'):self.work_panel.pack_forget()
