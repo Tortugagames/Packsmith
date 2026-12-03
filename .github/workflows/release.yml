@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['packsmith/__init__.py']
+    paths: ['packsmith/__init__.py', 'packsmith/recovery.py', 'tests/test_recovery.py', '.github/workflows/release.yml']
 permissions:
   contents: read
 concurrency:

@@ -83,6 +83,7 @@ def unpack(data, current, expected=None):
 
 def checked_path(root, name):
     if not allowed(name): raise ValueError('Nicht verwaltete Datei.')
+    root=Path(root).resolve()
     p=root/name
     for a in (p,*p.parents):
         if a==root: break
@@ -256,7 +257,8 @@ def preview(root,data,expected=None):
     return {'version':v,'replace':replace,'remove':remove,'preserve':preserve,'conflicts':conflicts,'fingerprints':fingerprints}
 
 def transaction_path(root):
-    return RECOVERY_DIR/'transactions'/sha(str(root).casefold().encode())[:32]
+    if any(is_link(a) for a in (RECOVERY_DIR,*RECOVERY_DIR.parents)):raise ValueError('Verknüpfung im Recovery-Ordner.')
+    return RECOVERY_DIR.resolve()/'transactions'/sha(os.path.normcase(str(Path(root).resolve())).encode())[:32]
 
 def clear_cache(root):
     for folder in (root/'packsmith',root/'tests'):
@@ -274,13 +276,14 @@ def smoke(root):
     if proc.returncode:raise RuntimeError('Import-Selbsttest fehlgeschlagen.')
 
 def rollback(root,journal):
-    root=root_path(root);journal=Path(journal)
+    root=root_path(root);journal=Path(journal).absolute()
     if not journal.is_dir() or any(is_link(a) for a in (journal,*journal.parents)):raise ValueError('Keine sichere Sicherung vorhanden.')
+    journal=journal.resolve(strict=True)
     if is_link(journal/'journal.json') or is_link(journal/'backup'):raise ValueError('Verknüpfung in der Sicherung.')
     raw=(journal/'journal.json').read_bytes()
     if len(raw)>1024*1024:raise ValueError('Sicherungsmanifest zu groß.')
     record=json.loads(raw)
-    if record.get('root')!=str(root) or not isinstance(record.get('files'),dict) or len(record['files'])>200:raise ValueError('Sicherung passt nicht zur Installation.')
+    if not isinstance(record.get('root'),str) or Path(record['root']).resolve()!=root or not isinstance(record.get('files'),dict) or len(record['files'])>200:raise ValueError('Sicherung passt nicht zur Installation.')
     restore={}
     for name,digest in record['files'].items():
         checked_path(root,name)
@@ -300,7 +303,9 @@ def rollback(root,journal):
 
 def install(root,data,expected=None,*,allow_conflicts=False,validate=smoke,journal=None,approved=None):
     """Caller must hold the shared application lock. Only exact app paths are touched."""
-    root=root_path(root);journal=Path(journal or transaction_path(root))
+    root=root_path(root);journal=Path(journal or transaction_path(root)).absolute()
+    if any(is_link(a) for a in (journal,*journal.parents)):raise ValueError('Verknüpfung im Recovery-Ordner.')
+    journal=journal.resolve()
     if journal.exists():raise RuntimeError('Unvollständige Reparatur vorhanden. Zuerst Sicherung wiederherstellen.')
     plan=preview(root,data,expected)
     if approved is not None and plan!=approved:raise RuntimeError('Dateizustand hat sich geändert. Bitte erneut prüfen.')
