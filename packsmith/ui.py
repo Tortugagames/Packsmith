@@ -150,6 +150,7 @@ class App(tk.Tk):
         self.btn(form,'Sicher speichern',lambda:self.safe(self.store_key)).grid(row=0,column=2,padx=4); self.btn(form,'Entfernen',lambda:self.safe(self.remove_key)).grid(row=0,column=3,padx=4)
         r=self.row(p); self.show_keys=tk.BooleanVar(value=False); ttk.Checkbutton(r,text='Schlüssel anzeigen',variable=self.show_keys,command=lambda:[e.configure(show='' if self.show_keys.get() else '•') for e in self.secret_entries]).pack(side='left'); ttk.Label(r,textvariable=self.key_status,style='Muted.TLabel').pack(side='left',padx=8)
         self.btn(r,'Speichern',lambda:self.safe(self.save),True).pack(side='right')
+        self.web_enabled=tk.BooleanVar(value=self.cfg.get('web_search',True));ttk.Checkbutton(p,text='Webrecherche (Dokumentationen, GitHub, Reddit) erlauben',variable=self.web_enabled,command=lambda:self.safe(self.save)).pack(anchor='w',pady=8)
         p=subpage('Darstellung'); self.section(p,'Darstellung')
         r=self.row(p); self.label(r,'Theme').pack(side='left'); theme=ttk.Combobox(r,textvariable=self.theme,values=['Ivory','Forest'],state='readonly',width=15); theme.pack(side='left',padx=12); theme.bind('<<ComboboxSelected>>',lambda e:self.safe(self.change_theme))
         r=self.row(p); self.label(r,'Schriftgröße').pack(side='left'); size=ttk.Combobox(r,textvariable=self.scale,values=['10','11','12','14','16','18','20'],state='readonly',width=8); size.pack(side='left',padx=12); size.bind('<<ComboboxSelected>>',lambda e:self.safe(self.change_theme))
@@ -281,6 +282,7 @@ class App(tk.Tk):
         return self.ws
     def catalog(self): return Catalog(self.version.get().strip(),self.loader.get(),self.cfkey.get().strip())
     def save(self):
+        if hasattr(self,'web_enabled'):self.cfg['web_search']=self.web_enabled.get()
         for value in (self.model.get(),self.launch_cmd.get(),self.rootvar.get()):
             if self.clean(value)!=value:raise ValueError('Ein Einstellungsfeld enthält möglicherweise Zugangsdaten.')
         self.cfg.update(root=str(self.ws.root) if self.ws else self.rootvar.get(),version=self.version.get(),loader=self.loader.get(),theme=self.theme.get(),font=self.scale.get(),chatgpt_model=self.model.get(),launch_cmd=self.launch_cmd.get(),update_repo=self.update_repo.get()); 
@@ -435,7 +437,10 @@ class App(tk.Tk):
         self.clear_cards(self.review_cards);self.review_images=[];self.review_canvas.configure(bg=self.bg)
         if not pending:self.label(self.review_cards,'Alles aufgeräumt. Keine vorgemerkten Änderungen.','Muted.TLabel').pack(anchor='w',pady=16)
         mode=self.review_filter.get()
+        displayed=set()
         for path,c in pending.items():
+            if c.group and c.group in displayed:continue
+            if c.group:displayed.add(c.group)
             name,kind,action,meta=self.change_info(c)
             if mode=='Mods' and kind!='Mod' or mode=='Configs / Scripts' and kind!='Datei' or mode=='Downloads' and (not meta.get('provider') or c.data is None) or mode=='Entfernen' and c.data is not None:continue
             card=self.card(self.review_cards);row=ttk.Frame(card,style='Card.TFrame');row.pack(fill='x')
@@ -551,7 +556,7 @@ class App(tk.Tk):
         if not self.chats:raise ValueError('Chatverlauf nicht verfügbar.')
         self.chats.new(); self.assistant=None; self.offered=None; self.chat_media=[]; self.render_chat(); self.render_chat_actions()
     def load_chats(self):
-        try: self.chats=Chats(self.ws.root); self.render_chat()
+        try: self.chats=Chats(self.ws.root);self.chat_media=next((m.get('media',[]) for m in reversed(self.chats.messages()) if m.get('role')=='assistant'),[]); self.render_chat()
         except Exception as e:
             self.chats=None; self.settext(self.chat,'Chatverlauf konnte nicht geladen werden. Die Originaldaten bleiben erhalten.'); messagebox.showerror('Chatverlauf',str(e),parent=self)
     def render_chat(self):
@@ -572,11 +577,12 @@ class App(tk.Tk):
             self.choose_dialog('Gespeicherte Chats',self.chats.choices(),self.select_chat)
         self.safe(f)
     def select_chat(self,id):
-        self.require(); self.chats.select(id); self.assistant=None; self.offered=None; self.chat_media=[]; self.render_chat(); self.render_chat_actions()
+        self.require(); self.chats.select(id); self.assistant=None; self.offered=None; self.chat_media=next((m.get('media',[]) for m in reversed(self.chats.messages()) if m.get('role')=='assistant'),[]); self.render_chat(); self.render_chat_actions()
     def got_answer(self,answer):
-        self.chats.append('assistant',self.clean(answer))
-        self.chat_media=list(getattr(self.assistant,'media',[]))[-4:]
+        self.chat_media=list(getattr(self.assistant,'media',[]))[-8:]
+        self.chats.append('assistant',self.clean(answer),self.chat_media)
         self.offered=self.snapshot() if self.snapshot()!=getattr(self,'before_request',()) and self.snapshot() else None
+        self.offer_paths={x[0] for x in self.snapshot() if x not in getattr(self,'before_request',())}
         self.render_chat();self.render_chat_actions()
     def render_chat_actions(self):
         if not hasattr(self,'chat_actions') or self.busy:return
@@ -587,10 +593,11 @@ class App(tk.Tk):
             ttk.Label(row,text=str(meta.get('name') or 'Mod')[:80],style='Card.TLabel').pack(side='left')
             self.btn(row,'Bilder & Infos',lambda m=meta:self.details_window(m.get('name') or 'Mod',str(m.get('description') or ''),m)).pack(side='right')
         if self.offered and self.offered==self.snapshot():
-            count=len(self.offered)
+            paths=getattr(self,'offer_paths',None)
+            count=len(self.ws.expanded_selection(paths)) if paths else len(self.offered)
             self.label(self.chat_actions,f'{count} vorgemerkte Dateiänderungen anwenden? Minecraft und Launcher vorher schließen.','Muted.TLabel').pack(anchor='w')
             row=ttk.Frame(self.chat_actions);row.pack(fill='x',pady=4)
-            self.btn(row,'Ja, anwenden & sichern',lambda snap=self.offered:self.apply_paths(approved=snap),True).pack(side='left')
+            self.btn(row,'Ja, anwenden & sichern',lambda snap=self.offered,paths=paths:self.apply_paths(paths=paths,approved=snap),True).pack(side='left')
             self.btn(row,'Erst überprüfen',lambda:self.nb.select(self.review_tab)).pack(side='left',padx=7)
 
     def send(self):
@@ -609,7 +616,7 @@ class App(tk.Tk):
             if not self.chats:raise ValueError('Chatverlauf nicht verfügbar.')
             self.ensure_share()
             self.before_request=self.snapshot();self.offered=None;self.chat_media=[];self.render_chat_actions()
-            a=Assistant(w,c,self.session,model,self.share.get());self.assistant=a
+            a=Assistant(w,c,self.session,model,self.share.get());self.assistant=a;a.web=self.web_enabled.get()
             a.history=self.chats.context();self.chats.append('user',p);self.prompt.delete('1.0','end');self.render_chat();self.task('ChatGPT antwortet…',lambda:a.ask(p,lambda s:self.events.put(('progress',None,s))),self.got_answer)
         self.safe(f)
     def models(self):

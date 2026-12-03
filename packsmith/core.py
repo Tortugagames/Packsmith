@@ -188,6 +188,13 @@ class Workspace:
         if not selected: raise ValueError('Keine Änderungen.')
         changes=[c for p,c in self.pending.items() if p in selected]; record=[]
         for c in changes:
+            for dep in (c.meta or {}).get('required_paths',[]):
+                d=self.pending.get(dep)
+                if dep in selected:
+                    if d and d.data is not None:continue
+                    raise ValueError('Pflichtabhängigkeit wird entfernt: '+dep)
+                if not self.path(dep,write=True).is_file():raise ValueError('Pflichtabhängigkeit fehlt: '+dep+'. Bitte zuerst vormerken/anwenden oder die abhängige Mod verwerfen.')
+        for c in changes:
             p=self.path(c.path,write=True,text=Path(c.path).suffix.lower() in TEXT_EXT)
             if filehash(p)!=c.before: raise ValueError(f'Datei extern geändert: {c.path}. Plan verwerfen und neu erstellen.')
         dest=self.backups/(datetime.now().strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:8]); dest.mkdir(parents=True)

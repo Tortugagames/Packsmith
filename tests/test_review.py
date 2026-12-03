@@ -66,3 +66,29 @@ class ReviewTests(unittest.TestCase):
                 self.w.stage_text('config/c.json','{}');app.review()
                 self.assertFalse(any(isinstance(w,ui.ttk.Button) and w.cget('text')=='Ja, anwenden & sichern' for row in app.chat_actions.winfo_children() for w in row.winfo_children()))
             finally:app.destroy()
+
+    def test_dependency_selection_is_safe(self):
+        for name in ('a','b'):
+            data=io.BytesIO()
+            with zipfile.ZipFile(data,'w') as z:z.writestr('example',name)
+            self.w.stage_asset('mods/'+name+'.jar',data.getvalue(),'Test')
+        self.w.pending['mods/a.jar'].meta={'required_paths':['mods/b.jar']}
+        self.assertEqual(self.w.expanded_selection(['mods/a.jar']),{'mods/a.jar'})
+        with self.assertRaisesRegex(ValueError,'Pflichtabhängigkeit'):self.w.apply(['mods/a.jar'])
+        self.w.apply(['mods/b.jar']);self.w.apply(['mods/a.jar'])
+        self.assertTrue((self.root/'mods/a.jar').exists())
+    def test_web_search_uses_plan_and_citations(self):
+        from packsmith.chatgpt import DIRECT, PlanError
+        session=Session(self.root/'session.bin')
+        session.data['active']='test';session.data['profiles']['test']={'access_token':'oauth-test','scopes':[DIRECT],'credits_confirmed':True}
+        a=Assistant(self.w,None,session,'model')
+        end={'output':[{'type':'message','content':[{'type':'output_text','text':'Ein Erfahrungsbericht.','annotations':[{'type':'url_citation','url':'https://www.reddit.com/r/feedthebeast/comments/example/'}]}]}]}
+        with patch.object(session,'response',return_value=end) as request:
+            self.assertIn('reddit.com',a.ask('Community'))
+            self.assertIn({'type':'web_search'},request.call_args.args[3])
+        with patch.object(session,'response',side_effect=[PlanError(400,'subscription_sharing_unsupported_capability'),end]) as request:
+            self.assertIn('Websuche für dieses Modell',a.ask('Community'))
+            self.assertNotIn({'type':'web_search'},request.call_args.args[3])
+        with patch.object(session,'response',side_effect=PlanError(429,'subscription_sharing_usage_limit_exceeded')) as request:
+            with self.assertRaises(PlanError):a.ask('Community')
+            self.assertEqual(request.call_count,1)

@@ -1,6 +1,6 @@
 # Packsmith · Minecraft Studio
 
-Eine lokale, deutschsprachige Desktop-Anwendung zur Verwaltung und KI-gestützten Bearbeitung von Minecraft-Modpacks. Version 1.5.0. Der Quellcode ist vollständig enthalten. Keine Installation von Python-Paketen nötig, keine Cloud-Anmeldung für die lokalen Funktionen.
+Eine lokale, deutschsprachige Desktop-Anwendung zur Verwaltung und KI-gestützten Bearbeitung von Minecraft-Modpacks. Version 1.5.1. Der Quellcode ist vollständig enthalten. Keine Installation von Python-Paketen nötig, keine Cloud-Anmeldung für die lokalen Funktionen.
 
 ## Schnellstart unter Windows
 
@@ -160,3 +160,9 @@ Version 1.1.0 ergänzt acht automatisierte Tests für Versionsvergleich, Reposit
 ## 1.5.0 – Review & Wissen
 
 Änderungskarten mit Modnamen, Quellen, lokalen PNG-Icons, Details, Mehrfachauswahl, selektivem Verwerfen und Anwenden. Zusammengehörige Installationen und Mod-Umschaltungen bleiben atomar. Chat-Aktionsbuttons bestätigen die exakte aktuelle Vorschau. Minecraft und Launcher vor dem Anwenden schließen. Verlaufskarten lesen vorhandene Backup-Manifeste; alte Backups ohne Metadaten zeigen Dateinamen. Projektinfos und Galerielinks, offizielle Dokumentationen (KubeJS, CraftTweaker, FTB Quests, Forge, NeoForge, Fabric, Quilt, Datapacks), Performance- und Technikhinweise sowie öffentliche GitHub-Issue-Suche. Externe Recherche ist versionsabhängig und keine Kompatibilitätsgarantie. Reddit: nur Suchlinks, keine automatisierte Massenerfassung ohne Reddit-Freigabe. Icons sind best effort (PNG, begrenzter Cache); andere Formate zeigen Ersatzsymbol. Keine zusätzliche KI-Abrechnung.
+
+## 1.5.1 – Online-Wissen und unabhängige Modauswahl
+
+Die optionale Websuche nutzt die bestehende ChatGPT-Plananmeldung. Sie kann offizielle Dokumentationen und indexierte Community-Beiträge (auch Reddit) recherchieren, sofern Modell und Konto dies unterstützen. Keine zusätzliche KI-API, keine Reddit-Massensammlung. Bei fehlender Unterstützung werden lokale Dokumentationswerkzeuge genutzt; tatsächliche Webquellen werden als solche angezeigt. Die Quellen sind versionsabhängig und Erfahrungsberichte keine bestätigten Regeln. In Einstellungen → KI & Quellen kann die Webrecherche deaktiviert werden.
+
+Einzelne Downloads können verworfen oder separat angewendet werden. Vor dem Anwenden prüft Packsmith bekannte Pflichtabhängigkeiten des Downloadplans. Mod-Umschaltungen bleiben ein zusammengehöriger Vorgang. Chat-Aktionsbuttons beziehen sich auf die neuen Vorschläge des aktuellen Auftrags. Bildmetadaten der letzten Antwort bleiben im Chatverlauf erhalten.

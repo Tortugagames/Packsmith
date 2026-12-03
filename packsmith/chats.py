@@ -21,8 +21,10 @@ class Chats:
     def select(self,id):
         if not any(x['id']==id for x in self.data['sessions']): raise ValueError('Chat nicht gefunden.')
         self.data['active']=id; self.save()
-    def append(self,role,content):
-        self.active()['messages'].append({'role':role,'content':str(content)}); self.save()
+    def append(self,role,content,media=None):
+        m={'role':role,'content':str(content)}
+        if role=='assistant' and media:m['media']=[{k:v for k,v in x.items() if k in ('name','description','icon_url','url','gallery','provider','version')} for x in media[:8]]
+        self.active()['messages'].append(m); self.save()
     def messages(self): return list(self.active()['messages'])
     def context(self):
         # Only completed user/assistant pairs; an interrupted prompt is visible but not re-sent.
