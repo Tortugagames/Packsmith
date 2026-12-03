@@ -3,6 +3,7 @@ import re
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk
+import math
 
 INLINE=re.compile(r'(\*\*[^*\n]+\*\*|__[^_\n]+__|\x60[^\x60\n]+\x60|\[[^\]\n]+\]\(https?://[^)\s]+\)|(?<!\*)\*[^*\n]+\*)')
 def cells(line):
@@ -97,6 +98,78 @@ def wrap_pixels(value,measure,width):
         line=word
     if line or not lines:lines.append(line)
     return lines
+
+
+def user_lines(text,measure,width):
+    """Visual line breaks preserve whitespace and every original character."""
+    out=[]
+    for line in text.split('\n'):
+        while measure(line)>width and line:
+            lo,hi=1,len(line)
+            while lo<hi:
+                mid=(lo+hi+1)//2
+                if measure(line[:mid])<=width:lo=mid
+                else:hi=mid-1
+            cut=lo
+            space=line.rfind(' ',0,cut)
+            if space>0:cut=space+1
+            out.append(line[:cut]);line=line[cut:]
+        out.append(line)
+    return out
+
+def render_user(widget,text,app):
+    """Draw only lightweight image strips around native, selectable Text glyphs.
+    Bound the number of images; unusually large or complex messages use word wrap.
+    No extra Text widgets, nested windows, or native platform hooks.
+    """
+    if app.simple_ui.get() or len(text)>1600 or any(c in text for c in ('\t','\r','\x00')) or app.bubble_count>=16:
+        widget.insert('end',text+'\n','user_fallback');return
+    f=tkfont.nametofont('TkDefaultFont')
+    width=widget.winfo_width()
+    if width<120:width=600
+    usable=max(100,min(680,int((width-70)*.74)))
+    lines=user_lines(text,f.measure,usable)
+    if len(lines)>18:
+        widget.insert('end',text+'\n','user_fallback');return
+    radius=13;pad=15;lh=f.metrics('linespace')
+    widths=[f.measure(line) for line in lines]
+    w=max(2*pad+1,max(widths,default=0)+2*pad)
+    color=app.bubble_color
+    def image(kind,iw,ih):
+        key=(kind,iw,ih)
+        if key in app.bubble_images:return app.bubble_images[key]
+        im=tk.PhotoImage(master=widget,width=iw,height=ih)
+        if kind=='strip':im.put(color,to=(0,0,iw,ih))
+        else:
+            im.put(app.panel,to=(0,0,iw,ih))
+            for y in range(ih):
+                dy=ih-y-.5 if kind=='top' else y+.5
+                inset=int(radius-math.sqrt(max(0,radius*radius-dy*dy))+.5)
+                im.put(color,to=(inset,y,iw-inset,y+1))
+        app.bubble_images[key]=im
+        return im
+    start=widget.index('end-1c')
+    try:
+        # The overall Text uses wrap=none in Studio mode; ordinary answer tags
+        # explicitly use word wrap. This avoids Tk wrapping the image strips.
+        def cap(kind):
+            at=widget.index('end-1c')
+            widget.image_create('end-1c',image=image(kind,w,radius))
+            widget.insert('end','\n',())
+            widget.tag_add('bubble_cap',at,'end-1c')
+        cap('top')
+        for line,lw in zip(lines,widths):
+            at=widget.index('end-1c')
+            widget.image_create('end-1c',image=image('strip',pad,lh))
+            widget.insert('end-1c',line,'user_message')
+            widget.image_create('end-1c',image=image('strip',max(pad,w-pad-lw),lh))
+            widget.insert('end','\n',())
+            widget.tag_add('bubble_line',at,'end-1c')
+        cap('bottom')
+        app.bubble_count+=1
+    except tk.TclError:
+        widget.delete(start,'end-1c')
+        widget.insert('end',text+'\n','user_fallback')
 
 def table_layout(rows,measure,available):
     """One Tk Text, real pixel-aligned tab stops and bounded cell wrapping."""

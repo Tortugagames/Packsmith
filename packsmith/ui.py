@@ -22,7 +22,7 @@ class App(tk.Tk):
         self.theme=tk.StringVar(value=design.normalize(self.cfg.get('theme'))); self.scale=tk.StringVar(value=str(self.cfg.get('font',13) if self.cfg.get('font_v16') else max(13,int(self.cfg.get('font',13))))); self.font_family=tk.StringVar(value=self.cfg.get('font_family','Segoe UI' if sys.platform=='win32' else 'DejaVu Sans')); self.font_weight=tk.StringVar(value=self.cfg.get('font_weight','Normal')); self.mod_marked=set(); self.mod_images=[]; self.mod_page=0; self.mod_icons={}; self.mod_remote={}; self.chat_tables=[]; self.instance_image=None
         self.session=Session(); self.account_status=tk.StringVar(value=self.session.label()); self.model=tk.StringVar(value=self.cfg.get('chatgpt_model','')); self.cfkey=tk.StringVar(); self.key_status=tk.StringVar(); self.secret_entries=[]; self.load_keys()
         self.update_repo=tk.StringVar(value=updater.DEFAULT_REPO); self.share=tk.BooleanVar(value=False); self.status=tk.StringVar(value='Bereit'); self.pending_label=tk.StringVar(value='Keine Änderungen'); self.launch_cmd=tk.StringVar(value=self.cfg.get('launch_cmd',''))
-        self.job_cancel=None;self.job_pending=None;self.live_started=False;self.live_value='';self.work_steps=[];self.work_started=0;self.work_label=tk.StringVar();self.work_percent=tk.StringVar();self.work_elapsed=tk.StringVar();self.attach_paths=[];self.sidebar_open=False;self.drop_target=None;self.force_follow=False;self.chat_widgets=[];self.chat_limit=16;self.table_tags=[];self.copy_regions=[];self.chat_session_id=None;self.chat_first=0;self.chat_layout_width=0;self.chat_resize_timer=None;self.simple_ui=tk.BooleanVar(value=bool(self.cfg.get('simple_ui',False)) or '--safe-mode' in sys.argv);self.startup_pending=True;self.startup_timer=None
+        self.job_cancel=None;self.job_pending=None;self.live_started=False;self.live_value='';self.work_steps=[];self.work_started=0;self.work_label=tk.StringVar();self.work_percent=tk.StringVar();self.work_elapsed=tk.StringVar();self.attach_paths=[];self.sidebar_open=False;self.drop_target=None;self.force_follow=False;self.chat_widgets=[];self.bubble_images={};self.bubble_count=0;self.chat_limit=16;self.table_tags=[];self.copy_regions=[];self.chat_session_id=None;self.chat_first=0;self.chat_layout_width=0;self.chat_resize_timer=None;self.simple_ui=tk.BooleanVar(value=bool(self.cfg.get('simple_ui',False)) or '--safe-mode' in sys.argv);self.startup_pending=True;self.startup_timer=None
         self.marked=set(); self.review_images=[]; self.history_images=[]; self.chat_media=[]; self.offered=None; self.style=ttk.Style(self); self.style.theme_use('clam'); self.textwidgets=[]; self.trees=[]; self.buttons=[]; self.page_names={}; self.nav_buttons={}; self.apply_theme(); self.build(); self.apply_theme()
         self.after(80,self.poll); self.protocol('WM_DELETE_WINDOW',self.close)
         self.bind('<Control-o>',lambda e:self.pick_root()); self.bind('<Control-r>',lambda e:self.refresh()); self.bind('<Control-Shift-p>',lambda e:self.nb.select(self.review_tab)); self.nb.enable_traversal()
@@ -43,6 +43,7 @@ class App(tk.Tk):
         else:self.status.set('Wähle zuerst deinen Minecraft-Instanzordner.')
     def apply_theme(self):
         self.bg,self.panel,self.fg,self.muted,self.accent,self.sel,self.line,self.ink,dark=design.THEMES[design.normalize(self.theme.get())]
+        self.bubble_color=design.blend(self.panel,self.sel,.65) if dark else design.blend(self.bg,self.accent,.18)
         try: sz=max(10,min(20,int(self.scale.get())))
         except ValueError: sz=11
         family=self.font_family.get(); self.family=family; self.configure(bg=self.bg); weight='bold' if self.font_weight.get()=='Kräftig' else 'normal'; self.font_size=sz
@@ -51,7 +52,7 @@ class App(tk.Tk):
         font.nametofont('PacksmithBold').configure(family=family,size=sz,weight='bold')
         s=self.style; s.configure('.',background=self.bg,foreground=self.fg,font=(family,sz,weight)); s.configure('TFrame',background=self.bg); s.configure('TLabel',background=self.bg,foreground=self.fg); s.configure('Muted.TLabel',foreground=self.muted); s.configure('Title.TLabel',font=(family,sz+8,'bold')); s.configure('Section.TLabel',font=(family,sz+2,'bold')); s.configure('TButton',background=self.panel,foreground=self.fg,padding=(11,7),bordercolor=self.line,lightcolor=self.line,darkcolor=self.line,focuscolor=self.accent); s.map('TButton',background=[('active',self.sel),('disabled',self.bg)],foreground=[('disabled',self.muted)]); s.configure('Accent.TButton',background=self.accent,foreground=self.ink,bordercolor=self.accent); s.map('Accent.TButton',background=[('disabled',self.bg),('active',self.sel)],foreground=[('disabled',self.muted),('active',self.fg)]); s.configure('TEntry',fieldbackground=self.panel,foreground=self.fg,insertcolor=self.fg,padding=6,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line); s.configure('TCombobox',fieldbackground=self.panel,foreground=self.fg,arrowcolor=self.fg,padding=4); s.map('TCombobox',fieldbackground=[('readonly',self.panel)],foreground=[('readonly',self.fg)]); s.configure('TNotebook',background=self.bg,borderwidth=0,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line); s.configure('TNotebook.Tab',padding=(17,10),background=self.panel,foreground=self.muted,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line); s.map('TNotebook.Tab',background=[('selected',self.sel),('active',self.sel)],foreground=[('selected',self.fg),('active',self.fg)]); s.configure('Treeview',background=self.panel,fieldbackground=self.panel,foreground=self.fg,rowheight=sz+21); s.map('Treeview',background=[('selected',self.sel)],foreground=[('selected',self.fg)]); s.configure('Treeview.Heading',background=self.bg,foreground=self.fg,font=(family,sz,'bold')); s.configure('Vertical.TScrollbar',background=self.panel,troughcolor=self.bg,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line,arrowcolor=self.muted); s.configure('Horizontal.TScrollbar',background=self.panel,troughcolor=self.bg,bordercolor=self.line,lightcolor=self.line,darkcolor=self.line,arrowcolor=self.muted); s.configure('TCheckbutton',background=self.bg,foreground=self.fg); s.map('TCheckbutton',background=[('active',self.bg)]); s.configure('TLabelframe',background=self.bg); s.configure('TLabelframe.Label',background=self.bg,foreground=self.fg); s.configure('Card.TFrame',background=self.panel); s.configure('Card.TLabel',background=self.panel,foreground=self.fg); s.configure('Brand.TLabel',background=self.bg,foreground=self.fg,font=(family,sz+12,'bold')); s.configure('Horizontal.TProgressbar',background=self.sel,troughcolor=self.bg,bordercolor=self.bg)
         # Flat button and panel styles; preserve a visible keyboard focus ring.
-        for name in ('TButton','Accent.TButton','Nav.TButton','Selected.Nav.TButton'):
+        for name in design.BUTTON_STYLES:
             s.layout(name,[('Button.border',{'sticky':'nswe','children':[('Button.focus',{'sticky':'nswe','children':[('Button.padding',{'sticky':'nswe','children':[('Button.label',{'sticky':'nswe'})]})]})]})])
             s.configure(name,width=0,relief='flat',borderwidth=1,lightcolor=self.panel,darkcolor=self.panel,focuscolor=self.fg,focusthickness=1)
         s.configure('TButton',bordercolor=self.panel,lightcolor=self.panel,darkcolor=self.panel)
@@ -60,20 +61,25 @@ class App(tk.Tk):
         s.map('Nav.TButton',background=[('active',self.sel),('pressed',self.sel)],foreground=[('active',self.fg)])
         s.configure('Selected.Nav.TButton',background=self.sel,foreground=self.fg,anchor='w',padding=(14,11),bordercolor=self.sel,lightcolor=self.sel,darkcolor=self.sel)
         s.map('Selected.Nav.TButton',background=[('active',self.sel)],foreground=[('active',self.fg)])
-        s.configure('Workspace.TNotebook',background=self.bg,borderwidth=0,tabmargins=0)
+        s.configure('Card.TButton',background=design.blend(self.panel,self.bg,.70),foreground=self.fg)
+        s.configure('Card.Accent.TButton',background=self.accent,foreground=self.ink)
+        s.configure('Card.Section.TLabel',background=self.panel,foreground=self.fg,font=(family,sz+2,'bold'))
+        s.configure('Card.Muted.TLabel',background=self.panel,foreground=self.muted)
+        s.configure('Root.TCombobox',fieldbackground=self.panel,background=self.panel,foreground=self.fg,arrowcolor=self.muted,bordercolor=self.line,lightcolor=self.panel,darkcolor=self.panel,padding=(7,5))
+        s.configure('Workspace.TNotebook',background=self.bg,borderwidth=0,tabmargins=0,bordercolor=self.bg,lightcolor=self.bg,darkcolor=self.bg)
         s.layout('Workspace.TNotebook.Tab',[])
         s.configure('Workspace.TFrame',background=self.bg)
         # Always configure a visible native fallback first. Rounded images affect
         # only buttons, not Text or Frame layout, and can be disabled in settings.
         disabled=design.blend(self.bg,'#808080',.22);muted=design.blend(self.fg,disabled,.50)
-        for name in ('TButton','Accent.TButton','Nav.TButton','Selected.Nav.TButton'):
+        for name in design.BUTTON_STYLES:
             s.map(name,background=[('disabled',disabled),('active',self.sel)],foreground=[('disabled',muted),('active',self.fg)],bordercolor=[('disabled',disabled)],lightcolor=[('disabled',disabled)],darkcolor=[('disabled',disabled)])
         if not self.simple_ui.get():
             try:design.style_round(self)
             except tk.TclError:
                 self.simple_ui.set(True)
                 self.apply_theme();return
-        if hasattr(self,'nav'):self.nav.configure(width=max(174,sz*13))
+        if hasattr(self,'nav_shell'):self.nav_shell.configure(width=max(190,sz*14));self.nav_shell.redraw()
         if hasattr(self,'brandmark'):
             self.brandmark.configure(background=self.bg); self.brandmark.delete('all')
             self.brandmark.create_polygon(18,3,33,12,18,21,3,12,fill='#b7caa5',outline='')
@@ -81,38 +87,48 @@ class App(tk.Tk):
             self.brandmark.create_polygon(19,23,33,14,33,27,19,35,fill='#b19162',outline='')
         for w in self.textwidgets: w.configure(bg=self.panel,fg=self.fg,insertbackground=self.fg,selectbackground=self.sel,selectforeground=self.fg,highlightbackground=self.line,highlightcolor=self.accent,font=(family,sz,weight),highlightthickness=1)
         if hasattr(self,'chat'):
-            self.chat.configure(highlightthickness=0,padx=12,pady=12)
+            self.chat.configure(highlightthickness=0,padx=12,pady=12,wrap='word' if self.simple_ui.get() else 'none')
             self.chat.tag_configure('user_name',foreground=self.muted,font=(family,sz-1,'bold'),spacing1=20,spacing3=4,justify='right',rmargin=20)
             self.chat.tag_configure('assistant_name',foreground=self.fg,font=(family,sz,'bold'),spacing1=20,spacing3=7,lmargin1=18,lmargin2=18)
             self.chat.tag_configure('message',spacing1=2,spacing3=12,lmargin1=18,lmargin2=18,rmargin=18)
-            self.chat.tag_configure('user_message',background=design.blend(self.panel,self.bg,.85),spacing1=7,spacing3=7,lmargin1=30,lmargin2=30,rmargin=20,justify='right')
+            self.chat.tag_configure('user_message',background=self.bubble_color,foreground=self.fg)
+            self.chat.tag_configure('user_fallback',foreground=self.fg,background=self.bubble_color,spacing1=7,spacing3=7,lmargin1=30,lmargin2=30,rmargin=20,justify='right',wrap='word')
+            self.chat.tag_configure('bubble_line',justify='right',rmargin=20,spacing1=0,spacing2=0,spacing3=0,wrap='none')
+            self.chat.tag_configure('bubble_cap',justify='right',rmargin=20,spacing1=0,spacing2=0,spacing3=0,font=(family,1),wrap='none')
             for tag,bg in [('md_table_header',self.bg),('md_table_even',design.blend(self.panel,self.bg,.4)),('md_table_odd',self.panel)]:
-                self.chat.tag_configure(tag,background=bg,foreground=self.fg,lmargin1=18,lmargin2=18,rmargin=18,spacing1=5,spacing3=5)
+                self.chat.tag_configure(tag,background=bg,foreground=self.fg,lmargin1=18,lmargin2=18,rmargin=18,spacing1=5,spacing3=5,wrap='word')
             self.chat.tag_configure('md_table_header',font='PacksmithBold')
             self.chat.tag_raise('sel')
-            self.chat.tag_configure('live',foreground=self.fg,lmargin1=18,lmargin2=18,rmargin=18,spacing3=3)
-            self.chat.tag_configure('md_body',spacing1=2,spacing2=3,spacing3=4,lmargin1=18,lmargin2=18,rmargin=20)
-            self.chat.tag_configure('md_heading',font=(family,sz+2,'bold'),spacing1=12,spacing3=6,lmargin1=18,lmargin2=18,rmargin=18)
-            self.chat.tag_configure('md_list',spacing1=2,spacing3=3,lmargin1=25,lmargin2=43,rmargin=18)
+            self.chat.tag_configure('live',foreground=self.fg,lmargin1=18,lmargin2=18,rmargin=18,spacing3=3,wrap='word')
+            self.chat.tag_configure('md_body',spacing1=2,spacing2=3,spacing3=4,lmargin1=18,lmargin2=18,rmargin=20,wrap='word')
+            self.chat.tag_configure('md_heading',font=(family,sz+2,'bold'),spacing1=12,spacing3=6,lmargin1=18,lmargin2=18,rmargin=18,wrap='word')
+            self.chat.tag_configure('md_list',spacing1=2,spacing3=3,lmargin1=25,lmargin2=43,rmargin=18,wrap='word')
             self.chat.tag_configure('md_space',spacing1=1,spacing3=1,font=(family,5))
             self.chat.tag_configure('md_bold',font=(family,sz,'bold'))
             self.chat.tag_configure('md_em',font=(family,sz,'italic'))
             self.chat.tag_configure('md_inline',font=('Consolas' if sys.platform=='win32' else 'TkFixedFont',sz),background=self.bg)
-            self.chat.tag_configure('md_code',font=('Consolas' if sys.platform=='win32' else 'TkFixedFont',sz),background=self.bg,lmargin1=22,lmargin2=22,rmargin=16,spacing1=4,spacing3=4)
+            self.chat.tag_configure('md_code',font=('Consolas' if sys.platform=='win32' else 'TkFixedFont',sz),background=self.bg,lmargin1=22,lmargin2=22,rmargin=16,spacing1=4,spacing3=4,wrap='char')
             self.chat.tag_configure('md_link',foreground=self.accent if dark else '#345b42',underline=True)
             self.chat.tag_configure('welcome',foreground=self.fg,font=(family,sz+9,'bold'),justify='center',spacing1=35,spacing3=12)
             self.chat.tag_configure('welcome_sub',foreground=self.muted,justify='center',spacing3=8)
         if hasattr(self,'composer_shell'):self.composer_shell.redraw();self.prompt.configure(highlightthickness=0)
         if hasattr(self,'chat_shell'):self.chat_shell.redraw()
-    def label(self,parent,text,style=None): return ttk.Label(parent,text=text,style=style or 'TLabel')
+        if hasattr(self,'pack_shell'):self.pack_shell.redraw()
+        if hasattr(self,'work_panel'):self.work_panel.redraw()
+    def label(self,parent,text,style=None):
+        style=style or 'TLabel'
+        if isinstance(parent,ttk.Frame) and parent.cget('style')=='Card.TFrame' and style in ('TLabel','Section.TLabel','Muted.TLabel'):style='Card.'+style
+        return ttk.Label(parent,text=text,style=style)
     def btn(self,parent,text,command,accent=False,lock=True):
-        b=ttk.Button(parent,text=text,command=command,style='Accent.TButton' if accent else 'TButton');
+        style='Accent.TButton' if accent else 'TButton'
+        if isinstance(parent,ttk.Frame) and parent.cget('style')=='Card.TFrame':style='Card.'+style
+        b=ttk.Button(parent,text=text,command=command,style=style)
         if lock:
             self.buttons.append(b)
             if self.busy:b.state(['disabled'])
         return b
     def row(self,parent):
-        f=ttk.Frame(parent); f.pack(fill='x',pady=(0,8)); return f
+        f=ttk.Frame(parent,style='Card.TFrame' if isinstance(parent,ttk.Frame) and parent.cget('style')=='Card.TFrame' else 'TFrame'); f.pack(fill='x',pady=(0,6)); return f
     def section(self,parent,title,sub=''):
         self.label(parent,title,'Section.TLabel').pack(anchor='w',pady=(0,8))
         if sub:self.label(parent,sub,'Muted.TLabel').pack(anchor='w',pady=(0,10))
@@ -140,13 +156,14 @@ class App(tk.Tk):
         if not s: raise ValueError('Bitte zuerst einen Eintrag auswählen.')
         return int(s[0])
     def build(self):
-        outer=ttk.Frame(self,padding=(24,18)); outer.pack(fill='both',expand=True)
+        outer=ttk.Frame(self,padding=(22,15)); outer.pack(fill='both',expand=True)
         h=self.row(outer); self.brandmark=tk.Canvas(h,width=37,height=39,highlightthickness=0,bd=0); self.brandmark.pack(side='left',padx=(0,8)); self.label(h,'packsmith.','Brand.TLabel').pack(side='left'); self.label(h,'  STUDIO','Muted.TLabel').pack(side='left',pady=(8,0)); self.btn(h,'Updates',self.update_dialog).pack(side='right'); self.label(h,'v'+__version__,'Muted.TLabel').pack(side='right',padx=14)
-        r=self.row(outer); self.pack_icon=tk.Canvas(r,width=44,height=44,highlightthickness=0,bd=0,bg=self.bg);self.pack_icon.pack(side='left',padx=(0,10)); self.draw_pack_icon(); self.label(r,'Modpack','Section.TLabel').pack(side='left',padx=(0,12)); self.rootcombo=ttk.Combobox(r,textvariable=self.rootvar,values=known_instances(self.cfg)); self.rootcombo.pack(side='left',fill='x',expand=True); self.rootcombo.bind('<<ComboboxSelected>>',lambda e:self.safe(lambda:self.open_root(self.rootvar.get()))); self.rootcombo.bind('<Return>',lambda e:self.safe(lambda:self.open_root(self.rootvar.get()))); self.btn(r,'Öffnen',lambda:self.safe(lambda:self.open_root(self.rootvar.get()))).pack(side='left',padx=6); self.btn(r,'+ Modpack',self.pick_root).pack(side='left')
-        r=self.row(outer); self.instance_info=tk.StringVar(value='Keine Instanz ausgewählt'); ttk.Label(r,textvariable=self.instance_info,style='Muted.TLabel').pack(anchor='w',padx=54)
+        self.pack_shell=design.RoundedPanel(outer,self,radius=18,padding=10,edge=False);self.pack_shell.pack(fill='x',pady=(2,6))
+        r=ttk.Frame(self.pack_shell.body,style='Card.TFrame');r.pack(fill='x'); self.pack_icon=tk.Canvas(r,width=44,height=44,highlightthickness=0,bd=0,bg=self.panel);self.pack_icon.pack(side='left',padx=(0,10)); self.draw_pack_icon(); self.label(r,'Modpack','Section.TLabel').pack(side='left',padx=(0,12)); self.rootcombo=ttk.Combobox(r,textvariable=self.rootvar,values=known_instances(self.cfg),style='Root.TCombobox'); self.rootcombo.pack(side='left',fill='x',expand=True); self.rootcombo.bind('<<ComboboxSelected>>',lambda e:self.safe(lambda:self.open_root(self.rootvar.get()))); self.rootcombo.bind('<Return>',lambda e:self.safe(lambda:self.open_root(self.rootvar.get()))); self.btn(r,'Öffnen',lambda:self.safe(lambda:self.open_root(self.rootvar.get()))).pack(side='left',padx=6); self.btn(r,'+ Modpack',self.pick_root).pack(side='left')
+        r=ttk.Frame(self.pack_shell.body,style='Card.TFrame');r.pack(fill='x',pady=(2,0)); self.instance_info=tk.StringVar(value='Keine Instanz ausgewählt'); ttk.Label(r,textvariable=self.instance_info,style='Card.Muted.TLabel').pack(anchor='w',padx=54)
         r=ttk.Frame(outer); r.pack(side='bottom',fill='x',pady=(4,0)); self.progress=ttk.Progressbar(r,mode='indeterminate',length=90); ttk.Label(r,textvariable=self.status,style='Muted.TLabel').pack(side='left'); self.progress_row=r
         workspace=ttk.Frame(outer); workspace.pack(fill='both',expand=True,pady=(10,0))
-        self.nav=ttk.Frame(workspace,width=174); self.nav.pack(side='left',fill='y',padx=(0,16)); self.nav.pack_propagate(False)
+        self.nav_shell=design.RoundedPanel(workspace,self,radius=20,padding=10,edge=False);self.nav_shell.configure(width=190);self.nav_shell.pack(side='left',fill='y',padx=(0,12));self.nav_shell.pack_propagate(False);self.nav=self.nav_shell.body
         self.label(self.nav,'WORKSPACE','Muted.TLabel').pack(anchor='w',padx=14,pady=(8,10))
         self.nb=ttk.Notebook(workspace,style='Workspace.TNotebook'); self.nb.pack(side='left',fill='both',expand=True)
         def page(name):
@@ -157,18 +174,18 @@ class App(tk.Tk):
         self.chat_sidebar=ttk.Frame(chatspace,padding=(0,0,9,0));self.sidebar_tree=self.tree(self.chat_sidebar,['Chats'],[200]);self.sidebar_tree.bind('<Double-1>',lambda e:self.sidebar_select());self.sidebar_tree.bind('<Return>',lambda e:self.sidebar_select());r=self.row(self.chat_sidebar);self.btn(r,'Umbenennen',self.rename_chat).pack(side='left');self.btn(r,'Löschen',self.delete_sidebar_chat).pack(side='right')
         self.chat_main=ttk.Frame(chatspace);self.chat_main.pack(side='right',fill='both',expand=True)
         r=self.row(self.chat_main);self.older_button=self.btn(r,'Ältere Nachrichten',self.older_chat);self.older_button.pack(side='left');self.btn(r,'↓ Ans Ende',self.jump_to_end,lock=False).pack(side='right');self.btn(r,'Antwort kopieren',self.copy_last,lock=False).pack(side='right',padx=5)
-        self.chat_shell=design.RoundedPanel(self.chat_main,self,radius=16,padding=10,edge=False);self.chat_shell.pack(fill='both',expand=True)
+        self.chat_shell=design.RoundedPanel(self.chat_main,self,radius=26,padding=13,edge=True);self.chat_shell.pack(fill='both',expand=True)
         self.chat=self.text(self.chat_shell.body,readonly=True);chat_format.readonly(self.chat);self.chat.tag_raise('sel');self.chat.bind('<Configure>',self.chat_resized,add='+');self.chat.bind('<Button-3>',self.chat_menu)
         self.chat_actions=ttk.Frame(self.chat_main);self.chat_actions.pack(fill='x',pady=(7,0))
-        self.work_panel=ttk.Frame(self.chat_main,style='Card.TFrame',padding=9)
-        r=self.row(self.work_panel);ttk.Label(r,textvariable=self.work_label,style='Muted.TLabel',wraplength=550).pack(side='left',fill='x',expand=True);ttk.Label(r,textvariable=self.work_elapsed,style='Muted.TLabel').pack(side='right',padx=7)
-        r=self.row(self.work_panel);self.step_bar=ttk.Progressbar(r,mode='indeterminate',maximum=100);self.step_bar.pack(side='left',fill='x',expand=True);ttk.Label(r,textvariable=self.work_percent,style='Muted.TLabel',width=7).pack(side='left',padx=5);self.btn(r,'Schritte',self.toggle_steps,lock=False).pack(side='right')
-        self.steps_text=tk.Text(self.work_panel,height=4,wrap='word',relief='flat',bd=0,padx=6,pady=4);self.textwidgets.append(self.steps_text);chat_format.readonly(self.steps_text)
+        self.work_panel=design.RoundedPanel(self.chat_main,self,radius=18,padding=10,edge=False)
+        r=self.row(self.work_panel.body);ttk.Label(r,textvariable=self.work_label,style='Card.Muted.TLabel',wraplength=550).pack(side='left',fill='x',expand=True);ttk.Label(r,textvariable=self.work_elapsed,style='Card.Muted.TLabel').pack(side='right',padx=7)
+        r=self.row(self.work_panel.body);self.step_bar=ttk.Progressbar(r,mode='indeterminate',maximum=100);self.step_bar.pack(side='left',fill='x',expand=True);ttk.Label(r,textvariable=self.work_percent,style='Card.Muted.TLabel',width=7).pack(side='left',padx=5);self.btn(r,'Schritte',self.toggle_steps,lock=False).pack(side='right')
+        self.steps_text=tk.Text(self.work_panel.body,height=4,wrap='word',relief='flat',bd=0,padx=6,pady=4);self.textwidgets.append(self.steps_text);chat_format.readonly(self.steps_text)
         self.render_chat()
         self.quick=ttk.Frame(p); self.quick.pack(fill='x',pady=(8,0))
         for label,prompt in [('Mods finden','Suche passende Mods für mein Modpack.'),('Performance','Analysiere mein Modpack und schlage Performance-Verbesserungen vor.'),('Fehler beheben','Analysiere die Modliste und die letzten Logs auf Fehler.'),('Quests','Prüfe mein Modpack und schlage eine passende Questline vor.')]:
             self.btn(self.quick,label,lambda v=prompt:self.suggest_prompt(v)).pack(side='left',padx=(0,6))
-        self.composer_shell=design.RoundedPanel(p,self,radius=18,padding=12);self.composer_shell.pack(fill='x',pady=(8,0));self.composer=self.composer_shell.body
+        self.composer_shell=design.RoundedPanel(p,self,radius=26,padding=14);self.composer_shell.pack(fill='x',pady=(8,0));self.composer=self.composer_shell.body
         self.attach_row=ttk.Frame(self.composer,style='Card.TFrame');self.attach_row.pack(fill='x')
         self.prompt=tk.Text(self.composer,height=2,wrap='word',relief='flat',padx=8,pady=5,bd=0); self.textwidgets.append(self.prompt); self.prompt.pack(fill='x',expand=True); self.prompt.bind('<Return>',self.send_enter); self.prompt.bind('<Shift-Return>',self.prompt_newline);self.prompt.bind('<<Modified>>',self.resize_prompt)
         r=ttk.Frame(self.composer,style='Card.TFrame');r.pack(fill='x',pady=(5,0));self.btn(r,'＋ Datei',self.add_attachments).pack(side='left');self.model_button=self.btn(r,self.model.get() or 'Modell wählen',self.models);self.model_button.pack(side='left',padx=6);self.model.trace_add('write',lambda *a:self.model_button.configure(text=self.model.get() or 'Modell wählen'))
@@ -362,7 +379,7 @@ class App(tk.Tk):
         self.draw_pack_icon();self.filter_mods();self.assistant=None;self.chats=None;self.force_follow=True;self.prompt.delete('1.0','end');self.settext(self.chat,'Chatverlauf wird geladen …');self.load_chats();self.save();self.rootcombo.configure(values=known_instances(self.cfg));self.review();self.refresh()
     def draw_pack_icon(self):
         if not hasattr(self,'pack_icon'):return
-        c=self.pack_icon;c.configure(bg=self.bg);c.delete('all');self.instance_image=None
+        c=self.pack_icon;c.configure(bg=self.panel);c.delete('all');self.instance_image=None
         p=artwork.instance_icon(self.ws.root) if self.ws else None
         if p:
             try:
@@ -552,7 +569,7 @@ class App(tk.Tk):
         for child in parent.winfo_children():child.destroy()
         self.buttons[:]=[b for b in self.buttons if b.winfo_exists()]
     def card(self,parent):
-        shell=design.RoundedPanel(parent,self,radius=6,padding=12,edge=False);shell.pack(fill='x',pady=(0,8));c=shell.body
+        shell=design.RoundedPanel(parent,self,radius=8,padding=12,edge=False);shell.pack(fill='x',pady=(0,8));c=shell.body
         if hasattr(parent,'_attach_wheel'):
             for w in (shell,shell.back,c):parent._attach_wheel(w)
         return c
@@ -726,7 +743,8 @@ class App(tk.Tk):
         self.chat_resize_timer=self.after(200,self.reflow_chat)
     def reflow_chat(self):
         self.chat_resize_timer=None
-        if self.busy or not self.chats or self.chat.yview()[1]<.998 or self.chat.tag_ranges('sel'):return
+        if self.busy or not self.chats or self.chat.tag_ranges('sel'):return
+        if self.chat.yview()[1]<.998 and self.chat.winfo_width()>=self.chat_layout_width:return
         if abs(self.chat.winfo_width()-self.chat_layout_width)>=60:self.render_chat()
     def chat_menu(self,event):
         index=self.chat.index('@%d,%d'%(event.x,event.y))
@@ -756,11 +774,12 @@ class App(tk.Tk):
             if widget.winfo_exists():widget.destroy()
         self.chat_tables=[];self.chat_widgets=[];self.copy_regions=[]
         self.chat.configure(state='normal');self.chat.delete('1.0','end')
+        self.bubble_images.clear();self.bubble_count=0
         for tag in self.table_tags:self.chat.tag_delete(tag)
         self.table_tags=[];self.live_started=False;self.live_value=''
         width=max(360,self.chat_layout_width if self.chat_layout_width>120 else 600)
         left=max(30,min(260,int(width*.23)))
-        self.chat.tag_configure('user_message',lmargin1=left,lmargin2=left)
+        self.chat.tag_configure('user_fallback',lmargin1=left,lmargin2=left)
         if hasattr(self,'older_button'):
             self.older_button.configure(text=f'Ältere Nachrichten ({first})' if first else 'Ältere Nachrichten')
             self.older_button.state(['!disabled'] if first and not self.busy else ['disabled'])
@@ -769,7 +788,7 @@ class App(tk.Tk):
         for m in messages[first:]:
             start=self.chat.index('end-1c')
             self.chat.insert('end','Du\n' if m['role']=='user' else 'Packsmith\n','user_name' if m['role']=='user' else 'assistant_name')
-            if m['role']=='user':self.chat.insert('end',m['content']+'\n','user_message')
+            if m['role']=='user':chat_format.render_user(self.chat,m['content'],self)
             else:chat_format.render(self.chat,m['content'],self);self.chat.insert('end','\n','md_space')
             self.copy_regions.append(('message',start,self.chat.index('end-1c'),m['content']))
         self.chat.tag_raise('sel');self.chat.configure(state='disabled')

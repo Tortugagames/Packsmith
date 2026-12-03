@@ -190,3 +190,7 @@ Eigenständige Recovery-Anwendung: `Packsmith-Recovery.pyw` aus GitHub Releases 
 ## 1.7.3 – Chat Studio
 
 Abgerundete Buttons und dezente Kartenrahmen, ruhiger Chat mit rechtsbündigen eigenen Nachrichten, ausgerichtete und umbrochene Texttabellen, Kontextmenü für das Kopieren von Nachrichten, Tabellen (TSV) und Code, direkter Sprung ans Chatende. Eine native Textfläche ohne eingebettete Fenster bleibt erhalten. Nur die letzten 16 Nachrichten werden initial gerendert; ältere lassen sich nachladen. Live-Text folgt nur am unteren Ende. Kompatibilitätsmodus unter Darstellung und sicherer Start über Recovery aktivieren die schlichtere Darstellung. Windows-Drag-and-drop bleibt standardmäßig deaktiviert. KI-Anbindung, Recovery und Datenformate unverändert.
+
+## 1.7.4 – Soft Studio
+
+Sichtbar gerundete, kompaktere Schaltflächen mit expliziten Eckfarben, abgerundete Modpack- und Navigationsbereiche, größerer Radius für Chat und Eingabe, dezente Karten und ein runder Arbeitsstatus. Eigene kurze und mittellange Nachrichten erscheinen als tatsächlich geformte Chatblasen, aufgebaut aus kleinen Bildstreifen in der bestehenden nativen Textfläche; keine verschachtelten Textfelder. Text bleibt auswählbar, das Kontextmenü kopiert die ursprüngliche Nachricht unverändert. Lange oder komplexe Nachrichten und der Kompatibilitätsmodus verwenden die schlichte Darstellung. KI, Datenformate, Recovery und Updateverfahren unverändert. Windows-Drag-and-drop weiterhin nicht standardmäßig aktiv.

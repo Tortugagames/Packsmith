@@ -69,12 +69,19 @@ class ExperienceTests(unittest.TestCase):
                 app.render_chat();app.update_idletasks()
                 content=app.chat.get('1.0','end');self.assertIn('Meine Nachricht',content);self.assertIn('Mod',content);self.assertIn('Status',content)
                 self.assertEqual(app.chat.window_names(),())
-                app.chat.tag_add('sel','2.0','2.5');self.assertEqual(app.chat.get('sel.first','sel.last'),'Meine')
+                self.assertFalse(app.simple_ui.get())
+                self.assertTrue(app.style.layout('TButton')[0][0].startswith('PacksmithV174.'))
+                im=app.round_assets['TButtonnormal'];rgb=lambda c:tuple(int(c[i:i+2],16) for i in (1,3,5))
+                self.assertEqual(im.get(0,0),rgb(app.bg));self.assertEqual(im.get(14,14),rgb(app.panel))
+                self.assertTrue(app.chat.image_names());self.assertEqual(app.chat.window_names(),())
+                self.assertEqual(app.chat_shell.radius,26);self.assertEqual(app.composer_shell.radius,26)
+                start=app.chat.tag_ranges('user_message')[0]
+                app.chat.tag_add('sel',start,str(start)+'+5c');self.assertEqual(app.chat.get('sel.first','sel.last'),'Meine')
                 self.assertTrue(app.chat.tag_ranges('md_table_header'))
                 self.assertTrue(any(x[0]=='table' and x[3]=='Mod\tStatus\nTest\tAktiv' for x in app.copy_regions))
                 app.simple_ui.set(True);app.apply_theme();app.render_chat()
                 self.assertIn('Mod  │  Status',app.chat.get('1.0','end'))
-                self.assertEqual(app.table_tags,[])
+                self.assertEqual(app.table_tags,[]);self.assertFalse(app.chat.image_names())
                 app.simple_ui.set(False);app.apply_theme();app.render_chat()
                 for n in range(80):app.chats.append('assistant',f'Older {n}\n| Mod | Status |\n| --- | --- |\n| Test | Aktiv |')
                 app.render_chat()
@@ -100,3 +107,10 @@ class ExperienceTests(unittest.TestCase):
         self.assertLess(stops[0],stops[1])
         self.assertTrue(all('\t│\t' in line for row in lines for line in row))
         self.assertEqual(''.join(line.split('\t│\t')[0] for line in lines[1]),rows[1][0])
+
+
+    def test_user_lines_preserve_text(self):
+        for text in ['  mehrere   Leerzeichen bleiben  ','x'*120,'a b c d e f g','Zeile eins\n\nZeile zwei']:
+            wrapped=chat_format.user_lines(text,len,12)
+            self.assertTrue(all(len(line)<=12 for line in wrapped))
+            self.assertEqual(''.join(wrapped),text.replace('\n',''))
