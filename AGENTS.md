@@ -1,6 +1,6 @@
 # Packsmith – verbindliche Entwicklungsvorgaben
 
-Stand: 2026-12-03, stabile Version 1.8.6. Gilt für das gesamte Repository. Bei einem neuen Chat zuerst diese Datei und PROJECT_CONTEXT.md lesen, danach ROADMAP.md, KNOWN_ISSUES.md, DESIGN.md und CHANGELOG.md sowie die betroffenen Quelldateien. Tatsächlichen Branch- und Release-Stand prüfen, nicht aus alten Chat-Aussagen ableiten. Neuere ausdrückliche Nutzerentscheidungen haben Vorrang.
+Stand: 2026-12-03, stabile Version 1.9.0. Gilt für das gesamte Repository. Bei einem neuen Chat zuerst diese Datei und PROJECT_CONTEXT.md lesen, danach ROADMAP.md, KNOWN_ISSUES.md, DESIGN.md und CHANGELOG.md sowie die betroffenen Quelldateien. Tatsächlichen Branch- und Release-Stand prüfen, nicht aus alten Chat-Aussagen ableiten. Neuere ausdrückliche Nutzerentscheidungen haben Vorrang.
 
 ## Arbeitsweise
 - Deutschsprachige, unkomplizierte Bedienung; funktionierende Lösungen statt unnötiger Komplexität. Nutzer möchte konkrete Umsetzung im Repository, wenn er einen Entwicklungsschritt freigibt. Vorschläge allein sind keine Freigabe.
@@ -59,3 +59,5 @@ Release-Verifikation 1.8.6: Windows- und Linux-Testjobs sowie Publish erfolgreic
 
 ## Quellenautomatik (Nutzerfreigabe 2026-12-03)
 - Automatische Quellenwechsel und lokale Prüfung ohne einzelne Rückfragen. Nutzer möchte vollständige selbstständige Zusammenstellung und keine dauerhaften JAR-Zwischenkopien. Einmalige Freigabe des finalen Installationsplans und Schutz vorhandener Instanzen bleiben; keine fremden Schlüssel oder Zugriffsumgehung. Unaufgelöste Mods offen lassen und nicht still ersetzen.
+
+1.9.0 veröffentlicht: 137 Tests pro Plattform; Windows 135 bestanden/2 übersprungen (42.015 s), Linux 134 bestanden/3 übersprungen (12.445 s). Live-Katalogtest Create 1.20.1 Forge und kontrollierter 404 erfolgreich. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47223199561) · [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.9.0). Publish erfolgreich, alle vier ZIP-/SHA-256-/Recovery-Assets hochgeladen. Reale Client-Installation und Anzeige der lokalen Logos auf Nutzer-PC noch nicht geprüft.

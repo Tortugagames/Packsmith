@@ -15,7 +15,7 @@ from . import knowledge
 class PrismStudio:
     def build_prism(self,p,create_page):
         self.prism_messages=[];self.prism_pending_prompt='';self.prism_draft_timer=None;self.prism_restoring=True;self.prism_report=[];self.prism_connection_error='';self.prism_versions=[];self.manual_instances=[]
-        self.cf_connection=curseforge.Connection('');self.cf_rows=[];self.cf_error='';self.launcher_icons={};self.pack_icon_cache={};self.brand_icons={};self.brand_pictures={};self.source_watch_timer=None;self.source_watch_queue=None;self.source_watch_inputs=None;self.source_watch_stamp=None;self.source_watch_cfg=None;self.prism_loaded=False;self.prism_connection=None;self.prism_rows=[];self.prism_page=0;self.prism_tests={};self.prism_plan=None;self.prism_approved_inputs=None
+        self.cf_connection=curseforge.Connection('');self.cf_rows=[];self.cf_error='';self.launcher_icons={};self.pack_icon_cache={};self.brand_icons={};self.brand_pictures={};self.source_watch_timer=None;self.source_watch_queue=None;self.source_watch_inputs=None;self.source_watch_stamp=None;self.source_watch_candidate=None;self.source_watch_cfg=None;self.prism_loaded=False;self.prism_connection=None;self.prism_rows=[];self.prism_page=0;self.prism_tests={};self.prism_plan=None;self.prism_approved_inputs=None
         self.prism_connection_text=tk.StringVar(value='Prism noch nicht geprüft')
         self.prism_state=tk.StringVar(value='Wähle Prism Launcher und seine Datenordner.')
         self.prism_name=tk.StringVar(value='Mein Modpack')
@@ -52,7 +52,7 @@ class PrismStudio:
         r=self.row(self.prism_form);self.prism_controls=r;self.btn(r,'Mods suchen…',lambda:self.safe(self.prism_search)).pack(side='left');self.btn(r,'Version & Loader',self.prism_toggle_advanced,lock=False).pack(side='left',padx=4);self.btn(r,'Kompatibilität prüfen',self.prism_prepare,True).pack(side='right')
         ttk.Label(self.prism_form,textvariable=self.prism_state,style='Muted.TLabel',wraplength=620).pack(anchor='w')
         r=self.row(self.prism_form);self.prism_create_button=self.btn(r,'Bestätigen & erstellen',self.prism_create,True);self.prism_create_button.pack(side='right')
-        self.btn(r,'Manifest aus Export…',self.prism_manifest,lock=False).pack(side='left',padx=4);self.btn(r,'Prüfergebnis',self.prism_view_plan,lock=False).pack(side='left');self.btn(r,'Entwurf löschen',self.prism_reset_concept).pack(side='left',padx=4)
+        self.btn(r,'Manifest aus Export…',self.prism_manifest,lock=False).pack(side='left',padx=4);self.btn(r,'Manifest in Prism…',lambda:self.prism_manifest(True),lock=False).pack(side='left',padx=4);self.btn(r,'Prüfergebnis',self.prism_view_plan,lock=False).pack(side='left');self.btn(r,'Entwurf löschen',self.prism_reset_concept).pack(side='left',padx=4)
         self.prism_preview=tk.Text(self.prism_form,height=1) # retained for plan text, never packed
         self.prism_preview.configure(state='disabled')
         self.prism_composer_shell=design.RoundedPanel(self.prism_form,self,radius=26,padding=12);self.prism_composer_shell.pack(side='bottom',fill='x',pady=(4,0));composer=self.prism_composer_shell.body
@@ -400,10 +400,16 @@ class PrismStudio:
             self.prism_invalidate()
             def done(result):
                 if self.prism_inputs()!=inputs:return
-                plan,rows,error,stamp=result;self.prism_report=rows;self.prism_update_summary()
+                plan,rows,error,stamp,target=result
+                if target and error:
+                    g,l,v=target
+                    if not self.prism_mc.get().strip():self.prism_mc.set(g)
+                    if self.prism_loader.get()=='Automatisch':self.prism_loader.set(l)
+                    if not self.prism_lv.get().strip():self.prism_lv.set(v)
+                self.prism_report=rows;self.prism_update_summary()
                 if error:
                     self.prism_state.set('Mods noch offen · Ausgewählte Mods / Beschaffen öffnen.');self.settext(self.prism_preview,self.clean(error))
-                    if stamp is not None:self.source_watch_start(inputs,cfg,stamp)
+                    if stamp is not None:self.source_watch_start(self.prism_inputs(),cfg,stamp)
                     if not automatic:self.details_window('Planprüfung',self.clean(error))
                     return
                 self.prism_plan=plan;self.prism_approved_inputs=inputs
@@ -411,7 +417,7 @@ class PrismStudio:
                 self.prism_state.set('Plan geprüft · Minecraft '+plan.minecraft+' · '+plan.loader+' · '+str(len(plan.files))+' Dateien')
                 self.prism_create_button.state(['!disabled'])
             def work():
-                rows=[]
+                rows=[];target=None;network_stopped=False
                 try:
                     current=list(roots)
                     try:current.extend(curseforge.instances(curseforge.discover(cfg)))
@@ -419,15 +425,16 @@ class PrismStudio:
                     try:current.extend(prism.instances(prism.discover(cfg)))
                     except (OSError,ValueError):pass
                     plan=sources.unified_plan(name,parsed,mc,'' if loader=='Automatisch' else loader,lv,instances=current,report=rows,progress=lambda s:self.events.put(('progress',None,s)));error=None
-                except (ValueError,RuntimeError) as e:plan=None;error=str(e)
-                stamp=sources.source_stamp(cfg) if error and mc and loader in prism.UIDS and any(row.get('ok') is False for row in rows) else None
-                return plan,rows,error,stamp
+                except (ValueError,RuntimeError) as e:
+                    plan=None;error=str(e);target=getattr(e,'target',None);network_stopped=getattr(e,'network_stopped',False) or any(x in str(e) for x in ('HTTP 401','HTTP 403','HTTP 429'))
+                stamp=sources.source_stamp(cfg) if error and not network_stopped and (target or mc and loader in prism.UIDS) and any(row.get('ok') is False for row in rows) else None
+                return plan,rows,error,stamp,target
             self.task('Kompatible Versionen und Pflichtabhängigkeiten werden geprüft…',work,done)
         self.safe(f)
     def source_watch_stop(self):
         if self.source_watch_timer is not None:
             self.after_cancel(self.source_watch_timer);self.source_watch_timer=None
-        self.source_watch_inputs=None;self.source_watch_queue=None;self.source_watch_stamp=None;self.source_watch_cfg=None
+        self.source_watch_inputs=None;self.source_watch_queue=None;self.source_watch_stamp=None;self.source_watch_candidate=None;self.source_watch_cfg=None
     def source_watch_start(self,inputs,cfg,stamp):
         self.source_watch_stop();self.source_watch_inputs=inputs;self.source_watch_cfg=cfg;self.source_watch_stamp=stamp
         self.source_watch_timer=self.after(5000,self.source_watch_tick)
@@ -448,7 +455,10 @@ class PrismStudio:
             else:
                 self.source_watch_queue=None
                 if stamp is not None and stamp!=self.source_watch_stamp:
-                    self.source_watch_stop();self.prism_prepare(automatic=True);return
+                    if stamp==self.source_watch_candidate:
+                        self.source_watch_stop();self.prism_prepare(automatic=True);return
+                    self.source_watch_candidate=stamp
+                else:self.source_watch_candidate=None
         self.source_watch_timer=self.after(1000 if self.source_watch_queue is not None else 5000,self.source_watch_tick)
     def prism_create(self):
         def f():
@@ -474,6 +484,22 @@ class PrismStudio:
                     if not (self.ws and self.ws.pending):self.prism_edit(instance)
             self.task('Neue Instanz wird vorbereitet…',work,done)
         self.safe(f)
+    def prism_external_profiles(self):
+        if self.busy:return
+        c=self.prism_require_connection();mc=self.prism_mc.get().strip();loader=self.prism_loader.get()
+        if not mc or loader not in prism.UIDS:raise ValueError('Zielversion und Loader zuerst festlegen.')
+        d=tk.Toplevel(self,bg=self.bg);d.title('Prism-Moddownloads');d.transient(self);d.geometry('680x340')
+        self.section(d,'Prism als Downloadquelle','Wähle ein geeignetes Profil. Installiere dort die fehlenden Mods über Mods → Mods herunterladen. Packsmith prüft neue Dateien im offenen Entwurf automatisch. Bestehende Profile werden nicht von Packsmith verändert.')
+        _,cards=self.card_area(d);models=[]
+        for i in self.prism_rows:
+            if i.minecraft!=mc or i.loader!=loader:continue
+            def show(instance=i):
+                if self.busy:return
+                prism.show_instance(c,instance);d.destroy()
+            models.append(design.CardRow(i.id,i.name,(f'Minecraft {i.minecraft} · {i.loader} {i.loader_version}',),[design.CardAction('Profil öffnen',show,True)]))
+        cards.set_rows(models,'Kein passendes Prism-Profil erkannt. Öffne Prism und erstelle bei Bedarf ein Downloadprofil.')
+        footer=self.row(d);self.btn(footer,'Prism öffnen',lambda:(self.prism_open_launcher(),d.destroy())).pack(side='left')
+        self.btn(footer,'Schließen',d.destroy,lock=False).pack(side='right');d.grab_set()
     def prism_acquire(self,token):
         # The user selected this external action; no second confirmation for a web search.
         if self.busy:return
@@ -485,10 +511,12 @@ class PrismStudio:
             query=row.get('name') or query
         self.status.set('Installiere die fehlende Mod in einem passenden verbundenen Profil; Packsmith prüft neue Dateien automatisch.')
         webbrowser.open(curseforge.search_url(query))
-    def prism_manifest(self):
+    def prism_manifest(self,import_prism=False):
         if self.busy:return
         def f():
             name,projects,mc,loader,lv=self.prism_inputs()
+            connection=self.prism_require_connection() if import_prism else None
+            if connection:connection.command()
             requested={int(pid) for s,pid in prism.parse_projects(projects) if s=='CurseForge'}
             if not requested or not mc or loader not in prism.UIDS or not lv:raise ValueError('Für Manifest bekannte cf:Projekt-IDs, Minecraft-Version, Loader und Loader-Version eingeben.')
             src=filedialog.askopenfilename(parent=self,title='Offiziellen CurseForge-Export wählen',filetypes=[('ZIP','*.zip')])
@@ -499,9 +527,10 @@ class PrismStudio:
                 pairs=sources.manifest_pairs(src,mc,loader,lv)
                 if not requested.issubset(pairs):raise ValueError('Nicht alle benötigten Datei-IDs im Export enthalten.')
                 sources.write_manifest(dst,name,mc,loader,lv,{pid:pairs[pid] for pid in requested})
+                if connection:prism.import_manifest(connection,dst)
             def done(_):
-                self.status.set('Manifest erstellt · im offiziellen Client importieren.')
-                messagebox.showinfo('Manifest','ZIP erstellt. Importiere sie in CurseForge als neues Profil; danach Packsmith aktualisieren und Plan erneut prüfen. Abhängigkeiten und Client-Verhalten separat prüfen.',parent=self)
+                self.status.set('Manifest an Prism übergeben · Import im Client prüfen.' if connection else 'Manifest erstellt · im offiziellen Client importieren.')
+                if not connection:messagebox.showinfo('Manifest','ZIP erstellt. Importiere sie in CurseForge als neues Profil; danach Plan erneut prüfen. Abhängigkeiten und Client-Verhalten separat prüfen.',parent=self)
             self.task('Manifest wird geprüft und erstellt…',work,done)
         self.safe(f)
     def prism_concept(self):
@@ -595,6 +624,7 @@ class PrismStudio:
             if self.busy:return
             d.destroy();self.prism_prepare()
         self.btn(footer,'Quellen erneut prüfen',recheck,True,lock=False).pack(side='left',padx=4)
+        self.btn(footer,'Prism-Downloads…',lambda:self.safe(self.prism_external_profiles),lock=False).pack(side='left',padx=4)
         d.grab_set();draw()
     def prism_search(self,initial='',replace=None):
         if self.busy:return

@@ -110,6 +110,60 @@ def github_file(info,mc,loader):
         if len(candidates)==1:return candidates[0]
     return None
 
+def same_payload(a,b):
+    common=set(a['hashes'])&set(b['hashes'])
+    if common:return all(str(a['hashes'][k]).lower()==str(b['hashes'][k]).lower() for k in common)
+    local=a if a.get('local_path') else b if b.get('local_path') else None
+    if local is None:return False
+    remote=b if local is a else a
+    path=Path(local['local_path'])
+    if any(prism.linked(x) for x in (path,*path.parents)) or not path.is_file():return False
+    algorithms=set(remote['hashes'])&{'sha512','sha256','sha1','md5'}
+    if not algorithms:return False
+    hashes={k:hashlib.new(k) for k in algorithms}
+    try:
+        if path.stat().st_size>160*1024*1024:return False
+        with path.open('rb') as stream:
+            for part in iter(lambda:stream.read(1024*1024),b''):
+                for h in hashes.values():h.update(part)
+    except OSError:return False
+    return all(h.hexdigest().lower()==str(remote['hashes'][k]).lower() for k,h in hashes.items())
+
+def merge_identical(a,b):
+    if not same_payload(a,b):raise ValueError('Dateikonflikt: '+b['path'])
+    # Preserve catalog dependency/conflict metadata while using the local bytes.
+    local=a if a.get('local_path') else b if b.get('local_path') else None
+    catalog=next((x for x in (a,b) if x['provider']=='Modrinth'),None)
+    out=dict(catalog or local or a)
+    out['hashes']={**a['hashes'],**b['hashes']}
+    if local:out.update(local_path=local['local_path'],expected_ids=local.get('expected_ids',[]))
+    return out
+
+def infer_target(projects,mc,loader,instances,known,fetch,progress):
+    options=sorted({(i.minecraft,i.loader) for i in instances if prism.valid_token(i.minecraft) and i.minecraft!='unbekannt' and i.loader in prism.UIDS and (not mc or mc==i.minecraft) and (not loader or loader==i.loader)},key=lambda x:(prism.version_key(x[0]),x[1]),reverse=True)[:6]
+    if len(options)==1 and not known:return options[0]
+    scores=[]
+    # Only metadata matching, no JAR copies. Bound work to six version pairs.
+    for g,l in options:
+        progress('Lokale Zielversion prüfen: '+g+' '+l)
+        index=local_index(instances,g,l)
+        score=sum(any((r[3]==pid if provider=='CurseForge' else norm(pid) in r[2]) for r in index) for provider,pid in projects)
+        if score:scores.append((score,g,l))
+    scores.sort(key=lambda x:(x[0],prism.version_key(x[1]),x[2]),reverse=True)
+    for _,g,l in scores:
+        if not known:return g,l
+        try:
+            a,b,_,_=prism.recommend(known,g,l,fetch=fetch)
+            return a,b
+        except (CatalogHTTPError,ValueError) as e:
+            if '429' in str(e) or '403' in str(e):break
+    if known:
+        try:
+            a,b,_,_=prism.recommend(known,mc,loader,fetch=fetch)
+            return a,b
+        except (CatalogHTTPError,ValueError):pass
+    return None
+
 def unified_plan(name,projects,mc='',loader='',lv='',*,instances=(),report=None,fetch=None,progress=lambda s:None):
     """Resolve automatically, never silently remove unresolved projects."""
     rows=report if report is not None else []
@@ -124,11 +178,10 @@ def unified_plan(name,projects,mc='',loader='',lv='',*,instances=(),report=None,
             if not instances:return baseline
             mc,loader,lv=baseline.minecraft,baseline.loader,baseline.loader_version;rows.clear()
         except (ValueError,CatalogHTTPError) as e:
+            known=[(provider,pid) for provider,pid in projects if provider=='Modrinth' and any(x.get('token')==pid and x.get('ok') is True for x in rows)]
             rows.clear()
-            # Try the target inferred from a compatible existing profile only
-            # when all unresolved names can be checked against that exact target.
-            options=sorted({(i.minecraft,i.loader) for i in instances if prism.valid_token(i.minecraft) and i.minecraft!='unbekannt' and i.loader in prism.UIDS and (not mc or mc==i.minecraft) and (not loader or loader==i.loader)},key=lambda x:(prism.version_key(x[0]),x[1]),reverse=True)
-            if len(options)==1:mc,loader=options[0]
+            target=None if any(x in str(e) for x in ('HTTP 429','HTTP 403','HTTP 401')) else infer_target(projects,mc,loader,instances,known,fetch,progress)
+            if target:mc,loader=target
             else:
                 rows.extend(dict(token=('cf:' if s=='CurseForge' else '')+pid,name=pid,provider='Offen',status='Minecraft-Version und Loader für weitere Quellen festlegen',ok=False) for s,pid in projects)
                 raise prism.PlanCheckError('Bitte Ziel-Minecraft-Version und Loader festlegen, damit lokale und externe Dateien eindeutig geprüft werden können. '+str(e),rows)
@@ -149,8 +202,7 @@ def unified_plan(name,projects,mc='',loader='',lv='',*,instances=(),report=None,
             project=(f['provider'],f['project'])
             if project in projects and projects[project]!=f['version']:raise ValueError('Widersprüchliche Abhängigkeitsversionen: '+str(f['project']))
             projects[project]=f['version'];key=f['path'].casefold();old=staged.get(key)
-            if old and old['hashes']!=f['hashes']:raise ValueError('Dateikonflikt: '+f['path'])
-            staged[key]=f
+            staged[key]=merge_identical(old,f) if old else f
         if len(staged)>prism.MAX_PLAN_FILES:raise ValueError('Installationsplan zu groß.')
         files.update(staged)
     for provider,pid in projects:
@@ -182,7 +234,10 @@ def unified_plan(name,projects,mc='',loader='',lv='',*,instances=(),report=None,
             if isinstance(e,CatalogHTTPError) and e.status in (401,403,429):stop_network=True
             row['status']='Noch offen: '+str(e);missing.append(row['name'])
         rows.append(row)
-    if missing:raise prism.PlanCheckError('Noch zu beschaffen: '+', '.join(missing)+'. Gewünschte Mods bleiben ausgewählt. Im passenden Launcher-Profil installieren und Plan erneut prüfen.',rows)
+    if missing:
+        error=prism.PlanCheckError('Noch zu beschaffen: '+', '.join(missing)+'. Gewünschte Mods bleiben ausgewählt. Im passenden Launcher-Profil installieren und Plan erneut prüfen.',rows)
+        error.target=(mc,loader,lv);error.network_stopped=stop_network
+        raise error
     # Preserve the existing published incompatibility check for Modrinth files.
     seen={(f['provider'],f['project']):f['version'] for f in files.values()}
     for f in files.values():

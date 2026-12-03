@@ -64,3 +64,29 @@ class SourceTests(unittest.TestCase):
             before=sources.source_stamp({})
             jar(self.game/'mods'/'new.jar','new')
             self.assertNotEqual(before,sources.source_stamp({}))
+
+    def test_merge_identical_local_remote(self):
+        file=self.game/'mods'/'demo.jar'
+        data=file.read_bytes()
+        local={'path':'mods/demo.jar','hashes':{'sha256':hashlib.sha256(data).hexdigest()},'local_path':str(file),'provider':'Lokal','expected_ids':['demo']}
+        remote={'path':'mods/demo.jar','hashes':{'sha512':hashlib.sha512(data).hexdigest()},'provider':'Modrinth','project':'abc','version':'v1'}
+        out=sources.merge_identical(local,remote)
+        self.assertEqual(out['provider'],'Modrinth');self.assertEqual(out['local_path'],str(file));self.assertEqual(len(out['hashes']),2)
+        with self.assertRaises(ValueError):sources.merge_identical(local,{**remote,'hashes':{'sha512':'0'*128}})
+    def test_inferred_target_preserves_missing(self):
+        rows=[]
+        with patch.object(prism,'make_plan',side_effect=prism.PlanCheckError('Mod nicht gefunden',[])),patch.object(sources,'exact_project',return_value=None):
+            with self.assertRaises(prism.PlanCheckError) as err:
+                sources.unified_plan('New',[('Modrinth','demo'),('CurseForge','123')],instances=[self.inst],report=rows,fetch=fetch)
+        self.assertEqual(err.exception.target,('1.20.1','fabric','0.16.0'))
+        self.assertTrue(rows[0]['ok']);self.assertFalse(rows[1]['ok'])
+    def test_prism_manifest_handoff(self):
+        data=self.root/'prism';data.mkdir();root=data/'instances';root.mkdir()
+        (data/'prismlauncher.cfg').write_text('InstanceDir=instances\n')
+        conn=prism.Connection('',str(data),str(root));file=self.root/'handoff.zip'
+        sources.write_manifest(file,'Pack','1.20.1','fabric','0.16.0',{123:456})
+        with patch.object(prism.Connection,'command',return_value=['prism','--dir',str(data)]),patch.object(prism.subprocess,'Popen') as launch:
+            prism.import_manifest(conn,file)
+            launch.assert_called_once_with(['prism','--dir',str(data),'--import',str(file)],shell=False)
+        with zipfile.ZipFile(file,'a') as z:z.writestr('unexpected.jar',b'no')
+        with self.assertRaises(ValueError):prism.import_manifest(conn,file)
