@@ -79,9 +79,9 @@ class WorkspaceTests(unittest.TestCase):
                 self.assertEqual(app.nav_buttons[str(app.create_tab)].cget('style'),'Selected.Create.Nav.TButton')
                 self.assertTrue(app.nav_buttons[str(app.create_tab)].cget('image'))
                 self.assertEqual(app.update_button.cget('style'),'Update.TButton')
-                fake=Mock();fake.ready=True;app.session=fake;app.model.set('test-model');app.prism_prompt.insert('1.0','Concept')
-                with patch.object(app,'task') as task,patch.object(ui.messagebox,'askyesno') as ask:
-                    app.prism_concept();task.assert_called_once();ask.assert_not_called()
+                fake=Mock();fake.ready=True;fake.redact.side_effect=app.session.redact;app.model.set('test-model');app.prism_prompt.insert('1.0','Concept')
+                with patch.object(app,'session',fake),patch.object(app,'task') as task,patch.object(ui.messagebox,'askyesno') as ask,patch.object(ui.messagebox,'showerror') as error:
+                    app.prism_concept();error.assert_not_called();task.assert_called_once();ask.assert_not_called()
                 app.prism_cancel=None;app.prism_concept_finished();app.prism_prompt.delete('1.0','end')
                 app.prism_name.set('Expert Pack');app.prism_projects.set('create');app.prism_mc.set('1.20.1');app.prism_loader.set('forge');app.prism_lv.set('47.3.0')
                 app.prism_messages=[{'role':'user','content':'Technik'},{'role':'assistant','content':'Create und Quests'}]
