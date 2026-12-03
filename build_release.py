@@ -13,3 +13,8 @@ with zipfile.ZipFile(p,'w',zipfile.ZIP_DEFLATED) as z:
 unpack(p.read_bytes(),'0.0.0',version)
 p.with_suffix('.zip.sha256').write_text(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.name+'\n')
 print(p)
+
+# Standalone Recovery is distributed separately and also bundled for internal handoff.
+recovery=out/'Packsmith-Recovery.pyw'
+recovery.write_bytes((root/'packsmith'/'recovery.py').read_bytes())
+recovery.with_suffix('.pyw.sha256').write_text(hashlib.sha256(recovery.read_bytes()).hexdigest()+'  '+recovery.name+'\n')

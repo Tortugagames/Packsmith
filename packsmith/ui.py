@@ -919,6 +919,11 @@ class App(tk.Tk):
             if not self.model.get() or self.model.get() not in {i[0] for i in items}:self.model.set(items[0][0]);self.save()
             self.choose_dialog('ChatGPT-Modell auswählen',items,lambda x:(self.model.set(x),self.save()))
         self.task('ChatGPT-Modelle werden geladen…',self.session.models,done)
+    def open_recovery(self):
+        if self.busy:return
+        from . import recovery
+        target=recovery.install_copy()
+        subprocess.Popen([recovery.windowless_python(),str(target),str(Path(__file__).resolve().parents[1])],cwd=target.parent,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     def update_dialog(self):
         if self.busy:return
         d=tk.Toplevel(self); d.title('Packsmith · Updates'); d.transient(self); d.grab_set(); d.resizable(True,False)
@@ -935,6 +940,7 @@ class App(tk.Tk):
         def local():
             d.destroy(); self.local_update()
         r=self.row(f); ttk.Button(r,text='ZIP manuell installieren…',command=local).pack(side='left'); ttk.Button(r,text='Nach Updates suchen',command=check,style='Accent.TButton').pack(side='right',padx=(8,0))
+        ttk.Button(f,text='Packsmith Recovery öffnen',command=lambda:(d.destroy(),self.safe(self.open_recovery))).pack(anchor='w',pady=(10,0))
         d.bind('<Escape>',lambda e:d.destroy()); d.bind('<Return>',lambda e:check())
     def check_update(self,repo):
         self.task('Suche nach Updates…',lambda:updater.latest(repo,__version__),self.update_found)
@@ -946,10 +952,10 @@ class App(tk.Tk):
     def local_update(self):
         p=filedialog.askopenfilename(parent=self,title='Packsmith-Update auswählen',filetypes=[('Packsmith ZIP','*.zip')]);
         if not p:return
-        if not messagebox.askyesno('Lokales Update','Nur ZIP-Dateien aus einer vertrauenswürdigen Quelle installieren. Fortfahren?',parent=self):return
+        if not messagebox.askyesno('Lokales Update','Nur offizielle ZIP-Dateien mit der zugehörigen .zip.sha256-Datei installieren. Beide Dateien müssen nebeneinander liegen. Fortfahren?',parent=self):return
         def load():
-            if Path(p).stat().st_size>updater.MAX_BYTES:raise ValueError('Update zu groß.')
-            data=Path(p).read_bytes(); v,_=updater.unpack(data,__version__); return v,data
+            from . import recovery
+            data=recovery.offline(p); v,_=updater.unpack(data,__version__); return v,data
         self.task('Update-Datei wird geprüft…',load,lambda result:self.prepare_update(*result))
     def prepare_update(self,v,data):
         updater.unpack(data,__version__,v)

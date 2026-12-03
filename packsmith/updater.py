@@ -216,7 +216,7 @@ def handoff(root, data, current, expected):
     unpack(data,current,expected)
     temp=Path(tempfile.mkdtemp(prefix='packsmith-update-'))
     try:
-        (temp/'update.zip').write_bytes(data); shutil.copy2(__file__,temp/'install.py')
+        (temp/'update.zip').write_bytes(data); shutil.copy2(Path(__file__).with_name('recovery.py'),temp/'install.py')
         subprocess.Popen([sys.executable,str(temp/'install.py'),'--apply',str(root),current,expected,str(os.getpid())],cwd=temp)
     except BaseException: shutil.rmtree(temp,ignore_errors=True); raise
 

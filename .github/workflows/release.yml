@@ -27,9 +27,15 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y python3-tk xvfb xauth
       - name: Windows tests
         if: runner.os == 'Windows'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKSMITH_RECOVERY_REAL_TEST: '1'
         run: python -m unittest discover -s tests -v
       - name: Linux tests
         if: runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKSMITH_RECOVERY_REAL_TEST: '1'
         run: xvfb-run -a /usr/bin/python3 -m unittest discover -s tests -v
   publish:
     if: github.ref == 'refs/heads/main'
@@ -55,4 +61,4 @@ jobs:
             echo 'Release already exists; not overwriting.'
             exit 0
           fi
-          gh release create "v$version" "dist/Packsmith-$version.zip" "dist/Packsmith-$version.zip.sha256" --target "$GITHUB_SHA" --title "Packsmith $version" --generate-notes
+          gh release create "v$version" "dist/Packsmith-$version.zip" "dist/Packsmith-$version.zip.sha256" "dist/Packsmith-Recovery.pyw" "dist/Packsmith-Recovery.pyw.sha256" --target "$GITHUB_SHA" --title "Packsmith $version" --generate-notes
