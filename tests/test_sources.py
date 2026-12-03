@@ -53,3 +53,14 @@ class SourceTests(unittest.TestCase):
         with patch.object(sources,'api',return_value=[{'assets':[asset],'tag_name':'v1'}]):
             self.assertEqual(sources.github_file(info,'1.20.1','fabric')['provider'],'GitHub')
             self.assertIsNone(sources.github_file(info,'1.20.2','fabric'))
+
+    def test_profile_image_folder_and_stamp(self):
+        from packsmith import launcher_art
+        (self.game/'profileImage').mkdir()
+        png=launcher_art.rgba_png(1,1,b'\xff\x00\x00\xff')
+        (self.game/'profileImage'/'avatar.png').write_bytes(png)
+        self.assertEqual(curseforge.local_icon(self.inst,curseforge.Connection(str(self.root))),png)
+        with patch.object(sources.prism,'discover',return_value=None),patch.object(sources.prism,'instances',return_value=[self.inst]),patch.object(sources.curseforge,'discover',return_value=None),patch.object(sources.curseforge,'instances',return_value=[]):
+            before=sources.source_stamp({})
+            jar(self.game/'mods'/'new.jar','new')
+            self.assertNotEqual(before,sources.source_stamp({}))

@@ -353,7 +353,7 @@ def create(connection,plan,progress=lambda s:None):
     target=root/('packsmith-'+slug+'-'+uuid.uuid4().hex[:12])
     with tempfile.TemporaryDirectory(prefix='.packsmith-',dir=root) as tmp:
         stage=Path(tmp);game=stage/'minecraft';mods=game/'mods';mods.mkdir(parents=True)
-        ids=set();names=set();total=0;local_requires=set();external_requires=set()
+        ids=set();names=set();total=0;local_requires=set()
         for n,f in enumerate(plan.files,1):
             rel=f['path']
             if not isinstance(rel,str) or not rel.startswith('mods/') or rel.count('/')!=1 or rel.casefold() in names:raise ValueError('Unsicherer oder doppelter Dateiname.')

@@ -44,6 +44,7 @@ def local_index(instances,mc,loader):
 
 def local_files(index,provider,pid):
     matches=[r for r in index if (r[3]==pid if provider=='CurseForge' else norm(pid) in r[2])]
+    if len({tuple(sorted(x[1]['ids'])) for x in matches})>1:return None
     for first in matches:
         selected={};visiting=set()
         def visit(row):
@@ -100,7 +101,7 @@ def github_file(info,mc,loader):
             name=a.get('name','');digest=a.get('digest') or '';download=a.get('browser_download_url','')
             if not isinstance(name,str) or not re.fullmatch(r'[A-Za-z0-9_.+-]+\.jar',name,re.I):continue
             if re.search(r'(?:sources|javadoc|dev|api|slim)\.jar$',name,re.I):continue
-            if not re.search(r'(?<![0-9.])'+re.escape(mc)+r'(?![0-9.])',name):continue
+            if not re.search(r'(?<![0-9.])'+re.escape(mc)+r'(?![0-9.])',name[:-4]):continue
             if not re.search(r'(?:^|[-_.])'+re.escape(loader)+r'(?:[-_.]|$)',name,re.I):continue
             if loader=='forge' and 'neoforge' in name.lower():continue
             if not re.fullmatch(r'sha256:[a-fA-F0-9]{64}',digest) or not download.startswith('https://github.com/'+repo+'/releases/download/'):continue
@@ -118,7 +119,10 @@ def unified_plan(name,projects,mc='',loader='',lv='',*,instances=(),report=None,
     if not prism.valid_name(name.strip()):raise ValueError('Gültigen Namen eingeben.')
     # Automatic target choice is still the catalog's common-version solver.
     if not mc or not loader:
-        try:return prism.make_plan(name,projects,mc,loader,lv,fetch=fetch,report=rows)
+        try:
+            baseline=prism.make_plan(name,projects,mc,loader,lv,fetch=fetch,report=rows)
+            if not instances:return baseline
+            mc,loader,lv=baseline.minecraft,baseline.loader,baseline.loader_version;rows.clear()
         except (ValueError,CatalogHTTPError) as e:
             rows.clear()
             # Try the target inferred from a compatible existing profile only
@@ -140,8 +144,11 @@ def unified_plan(name,projects,mc='',loader='',lv='',*,instances=(),report=None,
     files={};canonical=[];missing=[];stop_network=False
     def merge(new):
         staged=dict(files)
+        projects={(f['provider'],f['project']):f['version'] for f in staged.values()}
         for f in new:
-            key=f['path'].casefold();old=staged.get(key)
+            project=(f['provider'],f['project'])
+            if project in projects and projects[project]!=f['version']:raise ValueError('Widersprüchliche Abhängigkeitsversionen: '+str(f['project']))
+            projects[project]=f['version'];key=f['path'].casefold();old=staged.get(key)
             if old and old['hashes']!=f['hashes']:raise ValueError('Dateikonflikt: '+f['path'])
             staged[key]=f
         if len(staged)>prism.MAX_PLAN_FILES:raise ValueError('Installationsplan zu groß.')
@@ -158,6 +165,10 @@ def unified_plan(name,projects,mc='',loader='',lv='',*,instances=(),report=None,
                 info=exact_project(catalog,pid)
                 if info:
                     title=info.get('title') or pid;row.update(name=title,icon_url=info.get('icon_url'))
+                    local=local_files(index,'Modrinth',info.get('slug') or title) or local_files(index,'Modrinth',title)
+                    if local:
+                        _,found=local;merge(found);canonical.append(('Lokal',pid,title));row.update(provider='Lokal',status='Dateien und lokale Pflichtabhängigkeiten gefunden',ok=True)
+                        rows.append(row);continue
                     try:
                         found=catalog.plan(info['id'],'Modrinth');merge(found);canonical.append(('Modrinth',info['id'],title));row.update(provider='Modrinth',status='Download und Pflichtabhängigkeiten verfügbar',ok=True)
                     except (CatalogHTTPError,ValueError) as err:
@@ -209,3 +220,25 @@ def write_manifest(path,name,mc,loader,lv,pairs):
     manifest={'minecraft':{'version':mc,'modLoaders':[{'id':loader+'-'+lv,'primary':True}]},'manifestType':'minecraftModpack','manifestVersion':1,'name':name,'version':'1.0','author':'','files':[{'projectID':p,'fileID':v,'required':True} for p,v in sorted(pairs.items())],'overrides':'overrides'}
     with zipfile.ZipFile(path,'x',compression=zipfile.ZIP_DEFLATED) as z:
         z.writestr('manifest.json',json.dumps(manifest));z.writestr('overrides/','')
+
+
+def source_stamp(cfg):
+    """Stat-only snapshot for an open unresolved draft; no content or network reads."""
+    roots=[]
+    for discover,instances in ((prism.discover,prism.instances),(curseforge.discover,curseforge.instances)):
+        try:roots.extend(instances(discover(cfg)))
+        except (OSError,ValueError):continue
+    result=[];seen=set();count=0
+    for instance in roots:
+        try:folder=prism.safe_dir(instance.game/'mods')
+        except (OSError,ValueError):continue
+        if folder in seen:continue
+        seen.add(folder)
+        try:
+            for p in sorted(folder.iterdir(),key=lambda x:x.name.casefold()):
+                if count>=MAX_SCAN:return tuple(result)
+                if p.suffix.lower()!='.jar' or prism.linked(p) or not p.is_file():continue
+                try:st=p.stat();result.append((str(p),st.st_size,st.st_mtime_ns));count+=1
+                except OSError:continue
+        except OSError:continue
+    return tuple(result)

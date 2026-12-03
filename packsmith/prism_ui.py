@@ -1,9 +1,9 @@
 """Prism Studio views; all disk scans and network calls use App.task."""
-import copy,subprocess,json,base64,webbrowser
+import copy,subprocess,json,base64,webbrowser,threading,queue
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk,filedialog,messagebox
-from . import prism,design,chat_format,curseforge,sources
+from . import prism,design,chat_format,curseforge,sources,launcher_art
 from .chats import Chats
 from .chatgpt import CancelToken
 import time
@@ -15,7 +15,7 @@ from . import knowledge
 class PrismStudio:
     def build_prism(self,p,create_page):
         self.prism_messages=[];self.prism_pending_prompt='';self.prism_draft_timer=None;self.prism_restoring=True;self.prism_report=[];self.prism_connection_error='';self.prism_versions=[];self.manual_instances=[]
-        self.cf_connection=curseforge.Connection('');self.cf_rows=[];self.cf_error='';self.launcher_icons={};self.pack_icon_cache={};self.prism_loaded=False;self.prism_connection=None;self.prism_rows=[];self.prism_page=0;self.prism_tests={};self.prism_plan=None;self.prism_approved_inputs=None
+        self.cf_connection=curseforge.Connection('');self.cf_rows=[];self.cf_error='';self.launcher_icons={};self.pack_icon_cache={};self.brand_icons={};self.brand_pictures={};self.source_watch_timer=None;self.source_watch_queue=None;self.source_watch_inputs=None;self.source_watch_stamp=None;self.source_watch_cfg=None;self.prism_loaded=False;self.prism_connection=None;self.prism_rows=[];self.prism_page=0;self.prism_tests={};self.prism_plan=None;self.prism_approved_inputs=None
         self.prism_connection_text=tk.StringVar(value='Prism noch nicht geprüft')
         self.prism_state=tk.StringVar(value='Wähle Prism Launcher und seine Datenordner.')
         self.prism_name=tk.StringVar(value='Mein Modpack')
@@ -111,6 +111,7 @@ class PrismStudio:
         count=sum(r.get('ok') is False for r in self.prism_report if r.get('token') in tokens)
         self.prism_mod_summary.set((f'{len(tokens)} Mods ausgewählt'+(f' · {count} prüfen' if count else '')) if tokens else 'Keine Mods ausgewählt')
     def prism_invalidate(self):
+        self.source_watch_stop()
         self.prism_plan=None;self.prism_approved_inputs=None
         if hasattr(self,'prism_preview'):self.settext(self.prism_preview,'')
         if hasattr(self,'prism_create_button'):
@@ -211,9 +212,10 @@ class PrismStudio:
                 if len(icons)>=64:break
                 raw=curseforge.local_icon(i,connection)
                 if raw:icons[str(i.game)]=raw
-            return c,rows,manual,error,cf,cf_rows,cf_error,icons
+            brands={name:launcher_art.executable_icon(connection.executable) for name,connection in [('Prism',c),('CurseForge',cf)]}
+            return c,rows,manual,error,cf,cf_rows,cf_error,icons,brands
         def done(result):
-            old=self.prism_connection;self.prism_connection,self.prism_rows,self.manual_instances,self.prism_connection_error,self.cf_connection,self.cf_rows,self.cf_error,self.launcher_icons=result;self.pack_icon_cache.clear();self.prism_page=0
+            old=self.prism_connection;self.prism_connection,self.prism_rows,self.manual_instances,self.prism_connection_error,self.cf_connection,self.cf_rows,self.cf_error,self.launcher_icons,self.brand_icons=result;self.pack_icon_cache.clear();self.brand_pictures.clear();self.prism_page=0
             if old!=self.prism_connection:self.prism_invalidate()
             self.prism_render()
         self.task('Launcher-Instanzen werden gelesen…',work,done)
@@ -246,8 +248,18 @@ class PrismStudio:
                     design.CardAction('Client öffnen',lambda v=instance:self.cf_open_client(v),True,bool(self.cf_connection.executable)),
                     design.CardAction('Mods finden…',lambda v=instance:self.cf_find_mod(v)),
                     design.CardAction('Test-Logs',lambda v=instance:self.cf_logs(v))]
-            rows.append(design.CardRow(str(instance.game),instance.name,(f'Minecraft {instance.minecraft} · {instance.loader} {instance.loader_version} · {instance.mods} Mods',),actions,self.launcher_picture(instance),'◆',source))
+            rows.append(design.CardRow(str(instance.game),instance.name,(f'Minecraft {instance.minecraft} · {instance.loader} {instance.loader_version} · {instance.mods} Mods',),actions,self.launcher_picture(instance),'◆',source,self.brand_picture(source)))
         self.prism_cards.set_rows(rows,'Keine erkannten Instanzen. Verbinde deinen Launcher oder erstelle ein Modpack.')
+    def brand_picture(self,source):
+        if source in self.brand_pictures:return self.brand_pictures[source]
+        raw=self.brand_icons.get(source)
+        if not raw:return None
+        try:
+            img=tk.PhotoImage(master=self,data=base64.b64encode(raw).decode('ascii'))
+            factor=max(1,(max(img.width(),img.height())+19)//20)
+            if factor>1:img=img.subsample(factor)
+            self.brand_pictures[source]=img;return img
+        except tk.TclError:return None
     def launcher_picture(self,instance):
         key=str(instance.game)
         if key in self.pack_icon_cache:return self.pack_icon_cache[key]
@@ -381,16 +393,19 @@ class PrismStudio:
         self.safe(f)
     def prism_inputs(self):
         return (self.prism_name.get(),self.prism_projects.get(),self.prism_mc.get().strip(),self.prism_loader.get(),self.prism_lv.get().strip())
-    def prism_prepare(self):
+    def prism_prepare(self,automatic=False):
         if self.busy:return
         def f():
             inputs=self.prism_inputs();name,projects,mc,loader,lv=inputs;parsed=prism.parse_projects(projects);cfg=copy.deepcopy(self.cfg);roots=tuple(self.prism_rows+self.cf_rows)
             self.prism_invalidate()
             def done(result):
                 if self.prism_inputs()!=inputs:return
-                plan,rows,error=result;self.prism_report=rows;self.prism_update_summary()
+                plan,rows,error,stamp=result;self.prism_report=rows;self.prism_update_summary()
                 if error:
-                    self.prism_state.set('Mods noch offen · Ausgewählte Mods / Beschaffen öffnen.');self.settext(self.prism_preview,self.clean(error));self.details_window('Planprüfung',self.clean(error));return
+                    self.prism_state.set('Mods noch offen · Ausgewählte Mods / Beschaffen öffnen.');self.settext(self.prism_preview,self.clean(error))
+                    if stamp is not None:self.source_watch_start(inputs,cfg,stamp)
+                    if not automatic:self.details_window('Planprüfung',self.clean(error))
+                    return
                 self.prism_plan=plan;self.prism_approved_inputs=inputs
                 self.settext(self.prism_preview,prism.describe(plan))
                 self.prism_state.set('Plan geprüft · Minecraft '+plan.minecraft+' · '+plan.loader+' · '+str(len(plan.files))+' Dateien')
@@ -405,9 +420,36 @@ class PrismStudio:
                     except (OSError,ValueError):pass
                     plan=sources.unified_plan(name,parsed,mc,'' if loader=='Automatisch' else loader,lv,instances=current,report=rows,progress=lambda s:self.events.put(('progress',None,s)));error=None
                 except (ValueError,RuntimeError) as e:plan=None;error=str(e)
-                return plan,rows,error
+                stamp=sources.source_stamp(cfg) if error and mc and loader in prism.UIDS and any(row.get('ok') is False for row in rows) else None
+                return plan,rows,error,stamp
             self.task('Kompatible Versionen und Pflichtabhängigkeiten werden geprüft…',work,done)
         self.safe(f)
+    def source_watch_stop(self):
+        if self.source_watch_timer is not None:
+            self.after_cancel(self.source_watch_timer);self.source_watch_timer=None
+        self.source_watch_inputs=None;self.source_watch_queue=None;self.source_watch_stamp=None;self.source_watch_cfg=None
+    def source_watch_start(self,inputs,cfg,stamp):
+        self.source_watch_stop();self.source_watch_inputs=inputs;self.source_watch_cfg=cfg;self.source_watch_stamp=stamp
+        self.source_watch_timer=self.after(5000,self.source_watch_tick)
+    def source_watch_tick(self):
+        self.source_watch_timer=None
+        if self.source_watch_inputs!=self.prism_inputs():self.source_watch_stop();return
+        if self.busy or self.nb.select()!=str(self.create_tab):
+            self.source_watch_timer=self.after(5000,self.source_watch_tick);return
+        if self.source_watch_queue is None:
+            q=queue.Queue(maxsize=1);self.source_watch_queue=q;cfg=self.source_watch_cfg
+            def scan():
+                try:q.put_nowait(sources.source_stamp(cfg))
+                except Exception:q.put_nowait(None)
+            threading.Thread(target=scan,daemon=True).start()
+        else:
+            try:stamp=self.source_watch_queue.get_nowait()
+            except queue.Empty:stamp=None
+            else:
+                self.source_watch_queue=None
+                if stamp is not None and stamp!=self.source_watch_stamp:
+                    self.source_watch_stop();self.prism_prepare(automatic=True);return
+        self.source_watch_timer=self.after(1000 if self.source_watch_queue is not None else 5000,self.source_watch_tick)
     def prism_create(self):
         def f():
             c=self.prism_require_connection();plan=self.prism_plan
@@ -432,6 +474,17 @@ class PrismStudio:
                     if not (self.ws and self.ws.pending):self.prism_edit(instance)
             self.task('Neue Instanz wird vorbereitet…',work,done)
         self.safe(f)
+    def prism_acquire(self,token):
+        # The user selected this external action; no second confirmation for a web search.
+        if self.busy:return
+        query=token.removeprefix('cf:')
+        if self.clean(query)!=query:raise ValueError('Ungültiger Suchbegriff.')
+        if token.startswith('cf:'):
+            # No guessed project slug or CDN URL.
+            row=next((x for x in self.prism_report if x.get('token')==token),{})
+            query=row.get('name') or query
+        self.status.set('Installiere die fehlende Mod in einem passenden verbundenen Profil; Packsmith prüft neue Dateien automatisch.')
+        webbrowser.open(curseforge.search_url(query))
     def prism_manifest(self):
         if self.busy:return
         def f():
@@ -502,7 +555,7 @@ class PrismStudio:
                     def replace(t=token):
                         if self.busy:return
                         d.destroy();self.safe(lambda:self.prism_search(t.removeprefix('cf:'),replace=t))
-                    actions.append(design.CardAction('Beschaffen…',lambda t=token:self.safe(lambda:self.cf_find_mod(initial=t.removeprefix('cf:'))),True));actions.append(design.CardAction('Ersetzen…',replace))
+                    actions.append(design.CardAction('Beschaffen…',lambda t=token:self.safe(lambda:self.prism_acquire(t)),True));actions.append(design.CardAction('Ersetzen…',replace))
                 rows.append(design.CardRow(token,str(meta.get('name',token)),(source+' · '+prefix+meta.get('status','Noch nicht geprüft'),),actions,self.cached_picture(meta),'◆'))
             cards.set_rows(rows,'Noch keine Mods ausgewählt.')
             if not load or self.busy:return

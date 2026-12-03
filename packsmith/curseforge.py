@@ -102,6 +102,12 @@ def local_icon(instance,connection):
                     if not p.is_absolute():p=folder/p
                     if p.is_relative_to(folder) and '..' not in p.parts:candidates.append(p)
         except (OSError,ValueError,AttributeError):pass
+    # CurseForge custom profile artwork is commonly in profileImage/.
+    image_folder=folder/'profileImage'
+    try:
+        if image_folder.is_dir() and not prism.linked(image_folder):
+            candidates.extend(sorted((p for p in image_folder.iterdir() if p.suffix.lower() in ('.png','.jpg','.jpeg','.gif','.webp')),key=lambda p:p.name.casefold())[:16])
+    except OSError:pass
     if instance.game!=folder:candidates.extend(instance.game/n for n in ('icon.png','pack.png','instance.png'))
     for p in candidates:
         try:
