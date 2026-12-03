@@ -44,7 +44,7 @@ def read_record(connection,instance):
 
 def file_hashes(path,expected):
     lengths={'sha512':128,'sha256':64,'sha1':40,'md5':32}
-    if not expected or any(k not in lengths or not isinstance(v,str) or not re.fullmatch('[a-fA-F0-9]{'+str(lengths[k])+'}',v) for k,v in expected.items()):return False
+    if not isinstance(expected,dict) or not expected or any(k not in lengths or not isinstance(v,str) or not re.fullmatch('[a-fA-F0-9]{'+str(lengths[k])+'}',v) for k,v in expected.items()):return False
     if any(prism.linked(p) for p in (path,*path.parents)) or not path.is_file():return False
     try:
         before=path.stat()
@@ -67,7 +67,7 @@ def index_evidence(mods,current,infos):
         try:
             if prism.linked(p) or p.stat().st_size>256*1024:continue
             data=tomllib.loads(prism.small_text(p));name=data.get('filename')
-            if not safe_filename(name) or name not in infos:continue
+            if not safe_filename(name) or name not in infos or not infos[name]['ids']:continue
             cf=data.get('update',{}).get('curseforge',{})
             if type(cf.get('project-id')) is not int or cf['project-id']<=0 or type(cf.get('file-id')) is not int or cf['file-id']<=0:continue
             if current.minecraft not in data.get('x-prismlauncher-mc-versions',[]) or current.loader not in [str(x).lower() for x in data.get('x-prismlauncher-loaders',[])]:continue
@@ -79,13 +79,15 @@ def index_evidence(mods,current,infos):
 
 def review(connection,instance):
     current,obj,raw=read_record(connection,instance);mods=prism.safe_dir(current.game/'mods');infos={};issues=[];ids=set()
-    paths=sorted(mods.iterdir())
+    paths=sorted(mods.iterdir());total=0
     if len(paths)>prism.MAX_PLAN_FILES*4:raise ValueError('Zu viele Dateien für Bridge-Prüfung.')
     for p in paths:
         if p.suffix.lower()!='.jar':continue
         if prism.linked(p) or not p.is_file():issues.append(p.name+': Link oder keine Datei');continue
         try:
-            if p.stat().st_size>160*1024*1024:issues.append(p.name+': Datei zu groß');continue
+            size=p.stat().st_size;total+=size
+            if total>1024*1024*1024:raise RuntimeError('Bridge-Gesamtplan überschreitet 1 GiB.')
+            if size>160*1024*1024:issues.append(p.name+': Datei zu groß');continue
             info=target_mod_info(jar_info(p),current.loader,current.minecraft)
             if info['issue'] or not loader_matches(info,current.loader,current.minecraft):
                 issues.append(p.name+': Loader oder Metadaten fehlerhaft');continue

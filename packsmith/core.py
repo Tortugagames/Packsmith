@@ -277,12 +277,13 @@ def jar_info(p):
             def read(n):
                 if z.getinfo(n).file_size>512*1024:raise ValueError('Metadaten zu groß')
                 return z.read(n).decode('utf-8-sig')
-            names=set(z.namelist())
+            from collections import Counter
+            counts=Counter(z.namelist());names=set(counts)
             descriptors=[('fabric','fabric.mod.json'),('quilt','quilt.mod.json'),('neoforge','META-INF/neoforge.mods.toml'),('forge','META-INF/mods.toml'),('forge','mcmod.info')]
             for loader,n in descriptors:
                 if n not in names or loader in info['variants']:continue
                 try:
-                    if sum(x.filename==n for x in z.infolist())!=1:raise ValueError('Doppelter Deskriptor')
+                    if counts[n]!=1:raise ValueError('Doppelter Deskriptor')
                     if loader=='fabric':
                         m=json.loads(read(n));v=dict(name=m.get('name') or info['name'],ids=[m['id']],version=str(m.get('version','')),requires=list(m.get('depends',{})))
                     elif loader=='quilt':
@@ -341,7 +342,8 @@ def _inventory_valid(info,name):
     return (isinstance(info,dict) and info.get('file')==name and
             info.get('enabled')==(not name.endswith('.disabled')) and not info.get('issue') and
             all(isinstance(info.get(k),str) for k in ('name','version','loader','issue')) and
-            all(isinstance(info.get(k),list) and all(isinstance(v,str) for v in info[k]) for k in ('ids','requires','loaders')) and isinstance(info.get('variants'),dict) and isinstance(info.get('descriptor_errors'),dict))
+            all(isinstance(info.get(k),list) and all(isinstance(v,str) for v in info[k]) for k in ('ids','requires','loaders')) and isinstance(info.get('variants'),dict) and isinstance(info.get('descriptor_errors'),dict) and
+            set(info['loaders'])==set(info['variants']) and all(k in ('forge','neoforge','fabric','quilt') and isinstance(v,dict) and isinstance(v.get('name'),str) and isinstance(v.get('version'),str) and all(isinstance(v.get(key),list) and all(isinstance(x,str) for x in v[key]) for key in ('ids','requires')) for k,v in info['variants'].items()) and all(isinstance(v,str) for v in info['descriptor_errors'].values()))
 
 def inventory(root,*,persistent=False,force=False):
     root=Path(root).resolve()

@@ -234,6 +234,10 @@ def unified_plan(name,projects,mc='',loader='',lv='',*,instances=(),report=None,
             if isinstance(e,CatalogHTTPError) and e.status in (401,403,429):stop_network=True
             row['status']='Noch offen: '+str(e);missing.append(row['name'])
         rows.append(row)
+    if missing and stop_network:
+        error=prism.PlanCheckError('Katalogzugriff gestoppt; offene Mods: '+', '.join(missing),rows)
+        error.target=(mc,loader,lv);error.network_stopped=True
+        raise error
     # Preserve the existing published incompatibility check for Modrinth files.
     seen={(f['provider'],f['project']):f['version'] for f in files.values()}
     for f in files.values():

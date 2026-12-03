@@ -79,3 +79,47 @@ class BridgeTests(unittest.TestCase):
         metadata.write_text(text.replace('1.20.1','1.21.1').replace(hashlib.sha1(blob).hexdigest(),'0'*40))
         self.assertFalse(bridge.review(self.conn,i)[1][0]['ok'])
         self.assertTrue(prism.bridge_pending(i))
+
+    def test_partial_plan_and_ui(self):
+        import tkinter as tk
+        from packsmith import ui,design
+        from packsmith.chatgpt import Session
+        plan=self.plan('neoforge');wanted=[dict(token='cf:123',name='Missing',ok=False)]
+        err=prism.PlanCheckError('Noch offen',wanted);err.target=(plan.minecraft,plan.loader,plan.loader_version);err.partial_plan=plan
+        with patch.object(ui,'settings',return_value={}),patch.object(ui,'save_settings'),patch.object(ui,'known_instances',return_value=[]),patch.object(ui.App,'setup_desktop'),patch.object(ui,'Session',side_effect=lambda:Session(self.root/'session.bin')):
+            try:app=ui.App();app.prism_loaded=True
+            except tk.TclError as e:
+                if 'display' in str(e).lower():self.skipTest('GUI requires display')
+                raise
+            try:
+                app.update();app.prism_loaded=True;app.prism_connection=self.conn;app.prism_show_form()
+                app.prism_projects.set('cf:123');app.prism_name.set(plan.name);app.prism_mc.set(plan.minecraft);app.prism_loader.set(plan.loader)
+                with patch.object(app,'task',side_effect=lambda title,work,done:done(work())),patch.object(sources,'unified_plan',side_effect=err),patch.object(sources,'source_stamp',return_value=()),patch.object(app,'details_window'):
+                    app.prism_prepare()
+                self.assertTrue(app.prism_bridge_button.instate(['!disabled']));self.assertTrue(app.prism_create_button.instate(['disabled']))
+                with patch.object(prism.Connection,'command',return_value=['prism']),patch.object(ui.messagebox,'askyesno',return_value=False),patch.object(prism,'create') as create:
+                    app.prism_bridge_create();create.assert_not_called()
+                app.prism_projects.set('other');self.assertIsNone(app.prism_partial)
+                i=prism.create(self.conn,plan,bridge_missing=wanted)
+                app.prism_rows=[i];app.prism_show_overview()
+                for theme in design.THEMES:
+                    app.theme.set(theme);app.apply_theme();app.prism_render();app.update_idletasks()
+                    row,=app.prism_cards.rows
+                    self.assertIn('Bridge offen',row.lines[0]);self.assertFalse(row.actions[1].enabled)
+                with patch.object(app,'task',side_effect=lambda title,work,done:done(work())),patch.object(prism,'show_instance') as show:
+                    app.prism_bridge_review(i,open_launcher=True);show.assert_called_once()
+            finally:app.destroy()
+    @unittest.skipUnless(__import__('os').environ.get('PACKSMITH_LIVE_CATALOG_TEST')=='1','Public Rhino regression only in designated CI')
+    def test_live_rhino_artifact(self):
+        from packsmith.services import Catalog,request
+        v=Catalog('1.21.1','neoforge').mr('version/cQ4POTah')
+        f=next(x for x in v['files'] if x['filename']=='rhino-2101.2.7-build.85.jar')
+        blob=request(f['url'],limit=4*1024*1024,timeout=30)
+        self.assertEqual(hashlib.sha512(blob).hexdigest(),f['hashes']['sha512'])
+        p=self.root/f['filename'];p.write_bytes(blob);info=core.jar_info(p)
+        print('LIVE RHINO descriptors:',info['loaders'], 'errors:',info['descriptor_errors'],flush=True)
+        for loader in ('fabric','neoforge'):
+            self.assertTrue(core.loader_matches(info,loader,'1.21.1'),str(info['loaders']))
+            self.assertFalse(core.target_mod_info(info,loader,'1.21.1')['issue'])
+        with patch.object(prism,'request',return_value=blob):
+            self.assertEqual(prism.create(self.conn,self.plan('neoforge',[entry(blob)])).mods,1)
