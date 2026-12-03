@@ -1,6 +1,6 @@
 # Packsmith · Minecraft Studio
 
-Eine lokale, deutschsprachige Desktop-Anwendung zur Verwaltung und KI-gestützten Bearbeitung von Minecraft-Modpacks. Version 1.3.0. Der Quellcode ist vollständig enthalten. Keine Installation von Python-Paketen nötig, keine Cloud-Anmeldung für die lokalen Funktionen.
+Eine lokale, deutschsprachige Desktop-Anwendung zur Verwaltung und KI-gestützten Bearbeitung von Minecraft-Modpacks. Version 1.4.0. Der Quellcode ist vollständig enthalten. Keine Installation von Python-Paketen nötig, keine Cloud-Anmeldung für die lokalen Funktionen.
 
 ## Schnellstart unter Windows
 
@@ -13,11 +13,15 @@ Eine lokale, deutschsprachige Desktop-Anwendung zur Verwaltung und KI-gestützte
 
 Die Anwendung benötigt keine Administratorrechte. Auf Linux/macOS kann man `python3 Packsmith.py` verwenden, sofern Python 3.11+ und Tk installiert sind. Windows ist das primäre Ziel, aber ein nativer Windows-Test konnte bei der Erstellung nicht durchgeführt werden.
 
+## Neu in 1.4.0: ChatGPT-Anmeldung
+
+Packsmith nutzt ausschließlich die offizielle Sign-in-with-ChatGPT-Plannutzung. Keine KI-API-Schlüssel, keine alternative kostenpflichtige KI-Route. Lokale Funktionen und Modquellen bleiben nutzbar. Anmeldung über den Systembrowser, OAuth mit PKCE und validierter Identität. Unter Windows schützt DPAPI die Anmeldedaten im lokalen Datenordner; unter Unix gelten Besitzer-Dateirechte (0600). Die Anmeldung ist separat von der Programmversion. Die Integration folgt der offiziellen Vorschau-Schnittstelle; echte Kontoanmeldung und Modellkompatibilität müssen am Nutzerkonto geprüft werden.
+
 ## Neu in 1.3.0: Interface
 
 - Ivory/Sand als Standard, Sage für Hover und Auswahl; dunkles Forest-Theme unter Einstellungen → Darstellung.
 - Sechs Bereiche in der Seitenleiste: Assistent, Mods, Dateien, Änderungen, Verlauf, Einstellungen. Katalog und Diagnose bleiben als KI-Werkzeuge verfügbar.
-- Einmalige, widerrufbare Dateifreigabe pro Instanz und KI-Endpunkt. Relevante Configs, Scripts und Logs können danach selbstständig gelesen und an den Anbieter übertragen werden. Dateischreibvorgänge bleiben bestätigungspflichtig.
+- Einmalige, widerrufbare Dateifreigabe pro Instanz und ChatGPT-Konto. Relevante Configs, Scripts und Logs können danach selbstständig gelesen und an den Anbieter übertragen werden. Dateischreibvorgänge bleiben bestätigungspflichtig.
 - Modrinth ist ohne persönlichen Schlüssel nutzbar; CurseForge optional über eigenen API-Key.
 - Unter Windows startet Packsmith über pythonw.exe ohne dauerhaftes Konsolenfenster und erstellt eine Startmenü-Verknüpfung mit eigenem Icon. Manuell erneut erstellen unter Einstellungen → Windows. Der alte BAT-Starter bleibt für Erststart und Update-Kompatibilität erhalten.
 - Gespeicherte Daten und Schlüssel bleiben bei Updates erhalten. Das alte Hell/Dunkel-Theme wird auf Ivory migriert; Forest ist alternativ auswählbar.
@@ -32,19 +36,21 @@ GitHub veröffentlichen: https://github.com/Tortugagames/Packsmith/releases öff
 
 Der Updater prüft Version, SHA-256 und das Dateimanifest und kompiliert Python-Dateien vor der Installation auf Syntaxfehler. Er ersetzt nur verwaltete Programmdateien, entfernt veraltete verwaltete Dateien und lässt unbekannte Dateien unangetastet. Vorherige Programmdateien werden nur temporär gesichert; bei Erfolg werden ZIP und Sicherung gelöscht. Bei einem normalen Schreibfehler wird zurückgerollt; bei Absturz/Stromausfall kann eine temporäre Sicherung mit `restore.json` zur manuellen Wiederherstellung verbleiben. Der Updater prüft keine kryptografische Herausgebersignatur: Das Repository muss vertrauenswürdig sein. Eine Prüfsumme schützt vor beschädigten Downloads, nicht vor einem kompromittierten Repository. Ab 1.2.0 verhindert eine pro Benutzer gehaltene Dateisperre parallele Schreibzugriffe; ein Import-Selbsttest der neuen Version wird vor dem Aufräumen ausgeführt. Bei fehlgeschlagenem Selbsttest wird zurückgerollt. Windows- und Linux-Tests laufen vor jeder Veröffentlichung in GitHub Actions. Ein vollständiger Updatevorgang auf dem eigenen PC muss weiterhin praktisch geprüft werden.
 
-**Dauerhafte Daten:** `%LOCALAPPDATA%\Packsmith\settings.json`, `chats/` (Chatverläufe pro Instanzpfad), `backups/` (Modpack-Transaktionen), Minecraft-Instanzen in ihren Launcher-Ordnern. Keiner dieser Orte gehört zum Update-Paket. API-Keys können ab 1.2.0 explizit in der Windows-Anmeldeinformationsverwaltung gespeichert werden. Sie gehören nicht zum Programmordner und werden nicht exportiert. Verbrauch und Budget werden in usage.json und settings.json lokal gespeichert. Chatdaten werden lokal im Klartext gespeichert. Ab 1.1.1 bleiben auch manuell ausgewählte Instanzen mit Minecraft-Version und Loader in den Einstellungen gespeichert. Andere Packsmith-Instanzen nicht gleichzeitig auf dieselben Daten schreiben lassen.
+**Dauerhafte Daten:** `%LOCALAPPDATA%\Packsmith\settings.json`, `chats/` (Chatverläufe pro Instanzpfad), `backups/` (Modpack-Transaktionen), Minecraft-Instanzen in ihren Launcher-Ordnern. Keiner dieser Orte gehört zum Update-Paket. ChatGPT-Anmeldedaten liegen in chatgpt-session.bin außerhalb des Programmordners und werden unter Windows per DPAPI geschützt. CurseForge-Schlüssel können weiterhin in der Windows-Anmeldeinformationsverwaltung gespeichert werden. Alte KI-API-Schlüssel und Umgebungsvariablen werden nicht mehr verwendet; alte Verbrauchsdaten werden nicht gelöscht. Chatdaten werden lokal im Klartext gespeichert. Ab 1.1.1 bleiben auch manuell ausgewählte Instanzen mit Minecraft-Version und Loader in den Einstellungen gespeichert. Andere Packsmith-Instanzen nicht gleichzeitig auf dieselben Daten schreiben lassen.
 
 ## Der KI-Assistent
 
-Die KI ist optional. Modverwaltung, Texteditor, Backups, lokale Diagnose und Modrinth-Suche funktionieren ohne KI-Key. Modrinth-Suche/Downloads benötigen Internet; die übrigen genannten lokalen Funktionen benötigen es nicht.
+Die KI ist optional. Modverwaltung, Texteditor, Backups, lokale Diagnose und Modrinth-Suche funktionieren ohne ChatGPT-Anmeldung. Modrinth-Suche/Downloads benötigen Internet; die übrigen genannten lokalen Funktionen benötigen es nicht.
 
-### OpenAI einrichten
+### ChatGPT einrichten
 
-- Erstelle einen API-Schlüssel unter https://platform.openai.com/api-keys (API-Abrechnung ggf. vorher aktivieren). Ein ChatGPT-Plus-Abo beinhaltet kein automatisches API-Guthaben.
-- Im Tab **Einstellungen → KI & Quellen** API-Basis-URL `https://api.openai.com/v1` belassen, Key einfügen, **API-Modelle laden…** wählen, ein für deinen API-Account verfügbares Modell mit Chat-Completions-Tool-Calling auswählen. Die Liste enthält ggf. auch Modelle, die keine Tools unterstützen; diese können Anfragen ablehnen. Alternativ die Modell-ID manuell eingeben.
-- Auf **Sicher speichern** neben dem KI-Key klicken, um ihn im Windows Credential Manager zu speichern. Ohne diesen Schritt bleibt er nur im Sitzungsspeicher. Auf Linux/macOS gibt es keinen Klartext-Fallback. Der Schlüssel ist an die exakte API-Basis-URL gebunden; ein Wechsel der Adresse lädt nur den zugehörigen Schlüssel. „Entfernen“ löscht den Eintrag lokal, widerruft den Schlüssel aber nicht beim Anbieter. Optionale Umgebungsvariable `OPENAI_API_KEY` gilt nur für die Standardadresse von OpenAI und muss separat entfernt werden.
-- Andere Anbieter sind möglich, sofern sie `/chat/completions`, JSON-Tool-Calls und ggf. `/models` OpenAI-kompatibel implementieren. Lokale Endpunkte wie `http://localhost:1234/v1` sind ebenfalls zulässig. Keine beliebigen unverschlüsselten externen HTTP-Adressen.
-- Keine Garantie, dass jeder Anbieter oder jedes Modell dieselbe Tool-Calling-Syntax unterstützt. Die Anwendung nutzt ein allgemeines Protokoll und ist nicht auf einen bestimmten Modellnamen festgelegt.
+1. Einstellungen → KI & Quellen → Continue with ChatGPT anklicken. Im offiziellen Browserfenster anmelden und die Verwendung deines ChatGPT-Plans erlauben.
+2. In https://chatgpt.com/settings/usage die Credit-Nutzung für Apps und automatische Credit-Käufe deaktivieren, falls verfügbar. Packsmith kann diese Kontoeinstellungen nicht automatisch prüfen oder ändern.
+3. In Packsmith die Credit-Sperre bestätigen. Erst dann werden KI-Anfragen zugelassen.
+4. Ein Modell aus der Kontoliste wählen. Modell- und Werkzeugverfügbarkeit hängen vom Konto und der Vorschau-Schnittstelle ab.
+5. Im Assistenten eine Nachricht senden. Bei Erreichen eines Nutzungslimits stoppt der laufende Auftrag ohne automatische Wiederholung. Erst nach Prüfung des verfügbaren Kontingents und erneuter Bestätigung kann ein neuer Auftrag gestartet werden.
+
+Ein ChatGPT-Plan wird über die offizielle OAuth-Responses-Schnittstelle genutzt. Packsmith kauft keine Credits und verfügt über keinen alternativen KI-Abrechnungspfad. Wenn ChatGPT die Verwendung gekaufter Credits erlaubt, können diese serverseitig trotzdem genutzt werden. Deshalb ist die Credit-Einstellung im Konto entscheidend.
 
 Im Assistenten wird ein Auftrag durch Werkzeugaufrufe bearbeitet. Er kann installierte Mods und Metadaten ansehen, Dateipfade ermitteln, kompatible Projekte suchen, Mods samt Abhängigkeiten herunterladen, aktivieren/deaktivieren und Textänderungen vormerken. Er kann keine Shell-Befehle ausführen, deine Welt bearbeiten oder Änderungen selbst bestätigen. Chats werden pro Instanz lokal gespeichert und sind über „Chatverlauf…“ wieder auswählbar. Der Kontext bleibt auf die jüngsten sechs abgeschlossenen Dialogpaare des ausgewählten Chats beschränkt. Gespeichert wird Klartext, nicht verschlüsselt; keine Schlüssel, Passwörter oder privaten Informationen eingeben. Es gibt maximal zehn Modellanfragen pro Auftrag; lange Arbeiten deshalb in Abschnitte gliedern.
 
@@ -59,9 +65,9 @@ Beispiele:
 
 Für ein komplett neues Modpack zuerst eine leere, zur Zielversion passende Instanz in deinem Launcher erstellen und diese öffnen. Packsmith verwaltet Inhalte der Instanz, installiert aber **nicht selbst Java, Minecraft, den Modloader oder einen Launcher** und erstellt auch keine authentifizierte Launcher-Instanz.
 
-### Verbrauch und Monatsbudget
+### Nutzung und Limits
 
-Unter Einstellungen → KI & Quellen > Verbrauch & Monatsbudget lassen sich ein lokales monatliches USD-Budget und Modellpreise (USD pro Million Input-/Output-Tokens, laut Anbieter) eintragen. Das Budget ist standardmäßig deaktiviert (0). Alle erfolgreich zurückgegebenen Tokenwerte werden lokal erfasst. Preise werden pro API-Adresse und Modell gespeichert. Unbekannte Preise oder fehlende Nutzungsdaten werden ausdrücklich angezeigt; mit aktivem Budget stoppt die App dann konservativ weitere Aufrufe. Ab 80 % warnt sie vor einem weiteren Chat; pro Modellaufruf prüft sie zusätzlich eine grobe Kostenvorschau anhand der Nachrichtenlänge und eines Antwortpuffers. Eine bereits laufende Anfrage kann die Schätzung oder das Budget überschreiten. Das Limit umfasst nur Packsmith, nicht andere Programme, und ist kein garantierter Abrechnungsstopp; Anbieterkosten und Sonderpreise (z. B. Cache/Reasoning) können abweichen. Budget und Preise möglichst vor dem ersten Chat einstellen. Ein HTTP-/Netzwerkfehler kann ebenfalls Kosten verursachen, die lokal nicht bekannt sind. Die Abrechnung beim Anbieter ist maßgeblich.
+ChatGPT verwaltet das Kontingent. Unter Einstellungen → KI & Quellen → Nutzung verwalten gelangst du zu den offiziellen Nutzungseinstellungen. Das alte USD-Monatsbudget entfällt; alte Verbrauchsdaten bleiben lokal erhalten.
 
 ## Tabs und Funktionen
 
@@ -75,7 +81,7 @@ Unter Einstellungen → KI & Quellen > Verbrauch & Monatsbudget lassen sich ein 
 | Änderungen | Vorschau der geplanten Änderungen, Zeilendiff, Hash-/Dateigrößeninformationen für Archive, alles verwerfen, bewusst bestätigen |
 | Backups | Transaktionsverlauf, Backup-Ordner öffnen, vorherigen Zustand wiederherstellen |
 | Start & Test | Eigenen Launcher-Befehl hinterlegen, expliziter Teststart, Prozessstatus und anschließende Logauswertung |
-| Setup | API-Anbieter, Modell, Keys, Hell-/Dunkelmodus, Schriftgröße |
+| Einstellungen | ChatGPT-Anmeldung, Konten, Modelle, Modquellen, Darstellung, Launcher und Windows |
 
 ### CurseForge
 
@@ -115,7 +121,7 @@ Für Launcher, die keine passenden Startargumente anbieten, öffne den Launcher 
 
 ## Datenschutz und Grenzen
 
-Die KI läuft bei einem externen API-Anbieter, sofern du keinen lokalen Server konfigurierst. Mit einem Chat-Auftrag können Modnamen, Dateipfade, Metadaten und Suchanfragen an diesen Anbieter übertragen werden. Das Lesen von Datei- und Log-Inhalten durch die KI ist standardmäßig deaktiviert und muss im Assistenten ausdrücklich freigegeben werden. Ein einfacher Filter schwärzt einige häufige Schlüssel-/Tokenmuster, bietet aber **keinen vollständigen Datenschutz**. Bei erkannten sensiblen Werten verweigert Packsmith die KI-Überschreibung einer vorhandenen Datei. Gib keine Zugangsdaten oder privaten Inhalte frei. Der Key wird nicht in die Modellnachricht eingefügt und nicht in der Einstellungsdatei gespeichert. Anbieter-Endpunkte und Schlüssel selbst sorgsam wählen. Mod-Downloads stammen von den APIs der jeweiligen Anbieter, JARs und generierte Skripte können jedoch ausführbaren Code enthalten; sie werden nicht auf Schadsoftware geprüft. Prüfe jede Änderung, insbesondere generierten JavaScript-/ZenScript-Code, selbst.
+Die KI nutzt deinen ChatGPT-Plan über die offizielle OpenAI-Schnittstelle. Mit einem Chat-Auftrag können Modnamen, Dateipfade, Metadaten und Suchanfragen an diesen Anbieter übertragen werden. Das Lesen von Datei- und Log-Inhalten durch die KI ist standardmäßig deaktiviert und muss im Assistenten ausdrücklich freigegeben werden. Ein einfacher Filter schwärzt einige häufige Schlüssel-/Tokenmuster, bietet aber **keinen vollständigen Datenschutz**. Bei erkannten sensiblen Werten verweigert Packsmith die KI-Überschreibung einer vorhandenen Datei. Gib keine Zugangsdaten oder privaten Inhalte frei. Anmeldetoken werden nicht in die Modellnachricht eingefügt und nicht in settings.json gespeichert. Mod-Downloads stammen von den APIs der jeweiligen Anbieter, JARs und generierte Skripte können jedoch ausführbaren Code enthalten; sie werden nicht auf Schadsoftware geprüft. Prüfe jede Änderung, insbesondere generierten JavaScript-/ZenScript-Code, selbst.
 
 Die Anwendung ist eine erste funktionsfähige Implementierung, keine offizielle Integration mit Modbot.gg. Keine garantierte universelle Kompatibilität, keine automatische Behebung sämtlicher Crashursachen, kein vollständiger Dependency-/Versionsresolver, keine Live-Ausführung echter Minecraft-Tests innerhalb der Entwicklungsumgebung. Datenübertragung zu Modrinth/CurseForge findet bei Katalogabfragen statt. Lokale Dateifunktionen bleiben ohne KI verwendbar.
 
@@ -141,7 +147,7 @@ Im Projektordner:
 py -3 -m unittest discover -s tests -v
 ```
 
-In Version 1.0.0 liefen 16 unterschiedliche automatisierte Tests mit Python 3.13 auf Linux erfolgreich: Backup/Restore, Pfadschutz, Symlinks, JSON, konkurrierende Dateiänderungen, Rollback bei Schreibfehler, Mod-Toggle, Metadatenprüfung, Erkennung, Logs, Modrinth-Abhängigkeiten, falsche Download-Hashes, CurseForge-Auflösung, KI-Tool-Loop und Dateifreigabe. Die Netzwerk- und KI-Antworten wurden simuliert. Zusätzlich wurde die Tk-Oberfläche unter einem virtuellen Display gestartet und die Änderungsvorschau geprüft. Live-API-Aufrufe, ein echter Windows-Start, echte Minecraft-Instanzen und Launcher-Authentifizierung wurden nicht verifiziert.
+In Version 1.0.0 liefen 16 unterschiedliche automatisierte Tests mit Python 3.13 auf Linux erfolgreich: Backup/Restore, Pfadschutz, Symlinks, JSON, konkurrierende Dateiänderungen, Rollback bei Schreibfehler, Mod-Toggle, Metadatenprüfung, Erkennung, Logs, Modrinth-Abhängigkeiten, falsche Download-Hashes, CurseForge-Auflösung, KI-Tool-Loop und Dateifreigabe. Die Netzwerk- und KI-Antworten wurden simuliert. Zusätzlich wurde die Tk-Oberfläche unter einem virtuellen Display gestartet und die Änderungsvorschau geprüft. Die ursprünglichen Tests simulierten KI-Antworten. Die reale ChatGPT-Anmeldung für Version 1.4.0 muss weiterhin praktisch geprüft werden.
 
 Offizielle API-Referenzen:
 - https://docs.modrinth.com/api/operations/searchprojects/

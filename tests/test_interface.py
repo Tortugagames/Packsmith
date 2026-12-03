@@ -3,6 +3,7 @@ from pathlib import Path
 from unittest.mock import patch
 from packsmith import desktop, core
 from packsmith.services import Assistant
+from packsmith.chatgpt import Session
 
 class DesktopTests(unittest.TestCase):
     def test_icon_structure(self):
@@ -30,7 +31,7 @@ class DesktopTests(unittest.TestCase):
     def test_ai_stages_removal(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d); (root/'mods').mkdir();p=root/'mods'/'demo.jar';p.write_bytes(b'jar')
-            w=core.Workspace(root); a=Assistant(w,None,'https://api.example.test','key','model')
+            w=core.Workspace(root); a=Assistant(w,None,Session(root/'session.bin'),'model')
             with patch('packsmith.services.inventory',return_value=[{'file':'demo.jar'}]):
                 a.execute('stage_remove',{'filename':'demo.jar'});self.assertTrue(p.exists());self.assertIsNone(w.pending['mods/demo.jar'].data)
                 with self.assertRaises(ValueError):a.execute('stage_remove',{'filename':'../demo.jar'})
@@ -39,7 +40,7 @@ class InterfaceTests(unittest.TestCase):
     def test_navigation_and_consent(self):
         import tkinter as tk
         from packsmith import ui
-        with tempfile.TemporaryDirectory() as d, patch.object(ui,'settings',return_value={}),patch.object(ui,'save_settings'),patch.object(ui,'known_instances',return_value=[]),patch.object(ui.App,'setup_desktop'):
+        with tempfile.TemporaryDirectory() as d, patch.object(ui,'settings',return_value={}),patch.object(ui,'save_settings'),patch.object(ui,'known_instances',return_value=[]),patch.object(ui.App,'setup_desktop'),patch.object(ui,'Session',side_effect=lambda:Session(Path(d)/'session.bin')):
             try:app=ui.App()
             except tk.TclError as e:
                 if 'display' in str(e).lower():self.skipTest('GUI benötigt Display')
@@ -48,8 +49,8 @@ class InterfaceTests(unittest.TestCase):
                 app.update();self.assertEqual([app.nb.tab(x,'text') for x in app.nb.tabs()],['Assistent','Mods','Dateien','Änderungen','Verlauf','Einstellungen']);self.assertEqual(app.theme.get(),'Ivory')
                 app.nav_buttons[str(app.settings_tab)].invoke();app.update();self.assertEqual(app.nb.select(),str(app.settings_tab));self.assertEqual(app.nav_buttons[str(app.settings_tab)].cget('style'),'Selected.Nav.TButton')
                 app.theme.set('Forest');app.apply_theme();self.assertEqual(app.bg,'#252b27')
-                app.ws=core.Workspace(d);app.rootvar.set(d);app.sync_share();self.assertFalse(app.share.get())
+                app.ws=core.Workspace(d);app.rootvar.set(d);app.session.data['profiles']={'a':{'client_id':'a','subject':'one'},'b':{'client_id':'b','subject':'two'}};app.session.data['active']='a';app.sync_share();self.assertFalse(app.share.get())
                 with patch.object(ui.messagebox,'askyesno',return_value=True) as consent:app.ensure_share();app.ensure_share();self.assertEqual(consent.call_count,1)
-                self.assertTrue(app.share.get());app.base.set('https://api.example.test/v1');self.assertFalse(app.share.get());app.base.set('https://api.openai.com/v1');self.assertTrue(app.share.get());app.set_share(False);self.assertFalse(app.share.get())
+                self.assertTrue(app.share.get());app.session.data['active']='b';app.sync_share();self.assertFalse(app.share.get());app.session.data['active']='a';app.sync_share();self.assertTrue(app.share.get());app.set_share(False);self.assertFalse(app.share.get());self.assertFalse(hasattr(app,'key'));self.assertFalse(hasattr(app,'base'))
                 app.suggest_prompt('Test');self.assertEqual(app.prompt.get('1.0','end-1c'),'Test');self.assertEqual(app.nb.select(),str(app.chat_tab))
             finally:app.destroy()

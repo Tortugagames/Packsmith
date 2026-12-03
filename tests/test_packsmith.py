@@ -3,6 +3,7 @@ from pathlib import Path
 from unittest.mock import patch
 from packsmith.core import Workspace, inventory, diagnose, detect, log_report, redact
 from packsmith.services import Catalog, Assistant
+from packsmith.chatgpt import Session, DIRECT
 
 def mod_bytes(mid='example',dep=None):
     buf=io.BytesIO()
@@ -70,12 +71,18 @@ class NetworkTests(Fixture):
         with patch.object(c,'versions',return_value=[v]):p=c.plan('3','CurseForge')
         self.assertEqual(p[0]['hashes']['sha1'],hashlib.sha1(dat).hexdigest())
     def test_ai_tool_loop(self):
-        a=Assistant(self.w,None,'https://api.example.test/v1','fake','test',True)
-        call={'choices':[{'message':{'content':None,'tool_calls':[{'id':'call1','type':'function','function':{'name':'stage_file','arguments':json.dumps({'path':'config/settings.json','content':'{"a":2}','reason':'test'})}}]}}]}; end={'choices':[{'message':{'content':'Vorgemerkt.'}}]}
-        with patch('packsmith.services.api',side_effect=[call,end]): self.assertEqual(a.ask('ändern'),'Vorgemerkt.')
+        session=Session(self.base/'session.bin')
+        session.data['active']='test';session.data['profiles']['test']={'access_token':'oauth-test','scopes':[DIRECT],'credits_confirmed':True}
+        a=Assistant(self.w,None,session,'test',True)
+        call={'output':[{'type':'function_call','call_id':'call1','namespace':'packsmith','name':'stage_file','arguments':json.dumps({'path':'config/settings.json','content':'{"a":2}','reason':'test'})}]}
+        end={'output':[{'type':'message','content':[{'type':'output_text','text':'Vorgemerkt.'}]}]}
+        with patch.object(session,'response',side_effect=[call,end]) as req:
+            self.assertEqual(a.ask('ändern'),'Vorgemerkt.')
+            self.assertEqual(req.call_count,2);self.assertEqual(req.call_args.args[1][-1]['type'],'function_call_output')
+            self.assertEqual(req.call_args.args[3][0]['type'],'namespace')
         self.assertEqual(self.p.read_text(),'{"a":1}'); self.assertIn('config/settings.json',self.w.pending)
     def test_ai_no_file_permission(self):
-        a=Assistant(self.w,None,'https://api.example.test/v1','fake','test',False)
+        a=Assistant(self.w,None,Session(self.base/'session.bin'),'test',False)
         with self.assertRaises(ValueError):a.execute('read_file',{'path':'config/settings.json'})
         with self.assertRaises(ValueError):a.execute('stage_file',{'path':'config/settings.json','content':'{}','reason':'test'})
 

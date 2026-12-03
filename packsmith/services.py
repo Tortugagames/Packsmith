@@ -3,7 +3,7 @@ from __future__ import annotations
 import json, urllib.request, urllib.parse, urllib.error, hashlib, re, os
 from pathlib import Path
 from .core import inventory,diagnose,redact,log_report
-from .credentials import api_base, scrub
+from .chatgpt import Session
 UA='Packsmith/1.0 (personal Minecraft desktop utility)'
 
 class SafeRedirect(urllib.request.HTTPRedirectHandler):
@@ -136,8 +136,9 @@ S={'type':'string'}
 TOOLS=[tool('list_mods','Installierte Mod-Metadaten',{},[]),tool('diagnose','Lokale Hinweise auf Modkonflikte',{},[]),tool('list_files','Erlaubte Textdateien, optional Ordner',{'folder':S},[]),tool('read_file','Textdatei lesen; Logs als Ende',{'path':S},['path']),tool('search_catalog','Kompatible Projekte suchen',{'query':S,'provider':{'type':'string','enum':['Modrinth','CurseForge']},'kind':{'type':'string','enum':['mod','shader','resourcepack']}},['query']),tool('stage_file','Textdatei vollständig zur Vorschau vormerken',{'path':S,'content':S,'reason':S},['path','content','reason']),tool('stage_toggle','Mod aktivieren/deaktivieren vormerken',{'filename':S},['filename']),tool('stage_remove','Nur auf ausdrücklichen Benutzerwunsch eine installierte Mod zur Entfernung vormerken; Backup und Bestätigung folgen',{'filename':S},['filename']),tool('stage_install','Projekt und Pflichtabhängigkeiten zur Vorschau herunterladen',{'project':S,'provider':{'type':'string','enum':['Modrinth','CurseForge']},'kind':{'type':'string','enum':['mod','shader','resourcepack']}},['project'])]
 
 class Assistant:
-    def __init__(self,workspace,catalog,base,key,model,allow_files=False,usage=None):
-        self.w=workspace; self.catalog=catalog; self.base=api_base(base); self.key=key; self.model=model; self.allow_files=allow_files; self.history=[]; self.usage=usage
+    def __init__(self,workspace,catalog,session,model,allow_files=False):
+        self.w=workspace; self.catalog=catalog; self.session=session; self.model=model; self.allow_files=allow_files; self.history=[]
+    def clean(self,value):return self.session.redact(value,getattr(self.catalog,'cf_key',''))
     def execute(self,name,a):
         if name=='list_mods': return inventory(self.w.root)
         if name=='diagnose': return diagnose(self.w.root,self.catalog.loader if self.catalog else '')
@@ -153,7 +154,7 @@ class Assistant:
                 if p.stat().st_size>120000: raise ValueError('Datei zu groß für vollständigen KI-Kontext. Bitte manuell bearbeiten.')
                 original=p.read_text(encoding='utf-8-sig')
                 if redact(original)!=original: raise ValueError('Datei enthält möglicherweise sensible Werte. Bitte manuell bearbeiten.')
-            if scrub(a['content'],self.key,getattr(self.catalog,'cf_key',''))!=a['content']:raise ValueError('Dateiänderung enthält möglicherweise einen API-Schlüssel.')
+            if self.clean(a['content'])!=a['content']:raise ValueError('Dateiänderung enthält möglicherweise einen API-Schlüssel.')
             self.w.stage_text(a['path'],a['content'],a['reason']); return 'Vorgemerkt, nicht angewendet.'
         if name=='stage_toggle': self.w.toggle(a['filename']); return 'Vorgemerkt, nicht angewendet.'
         if name=='stage_remove':
@@ -164,26 +165,34 @@ class Assistant:
             p=self.catalog.plan(a['project'],a.get('provider','Modrinth'),a.get('kind','mod')); n=self.catalog.stage(self.w,p); return {'staged':n,'files':[f['path'] for f in p]}
         raise ValueError('Unbekanntes Werkzeug')
     def ask(self,prompt,progress=lambda s:None):
-        if not self.model: raise ValueError('API-Modell in Einstellungen eintragen.')
-        if not self.key and not self.base.startswith(('http://localhost:','http://127.0.0.1:','https://localhost:')): raise ValueError('API-Key fehlt.')
-        # Keep whole turns only; tool-call pairs remain intact.
-        if scrub(prompt,self.key,getattr(self.catalog,'cf_key',''))!=prompt:raise ValueError('Nachricht enthält möglicherweise einen API-Schlüssel.')
-        context=[{**m,'content':scrub(m['content'],self.key,getattr(self.catalog,'cf_key',''))} for m in self.history[-12:]]; messages=[{'role':'system','content':SYSTEM+f'\nInstanz: Minecraft {getattr(self.catalog,"version","?")}, Loader {getattr(self.catalog,"loader","?")}. Dateien freigegeben: {self.allow_files}. CurseForge verfügbar: {bool(getattr(self.catalog,"cf_key",""))}.'},*context,{'role':'user','content':prompt}]
-        h={'Authorization':'Bearer '+self.key} if self.key else {}
-        for i in range(10):
-            if self.usage: self.usage.before({'messages':messages,'tools':TOOLS})
-            try:response=api(self.base+'/chat/completions',headers=h,data={'model':self.model,'messages':messages,'tools':TOOLS,'tool_choice':'auto'},timeout=120)
-            except Exception:
-                if self.usage:self.usage.record({})
-                raise
-            if self.usage: self.usage.record(response)
-            m=response['choices'][0]['message']; calls=m.get('tool_calls') or []
+        if not self.model:raise ValueError('Bitte ein ChatGPT-Modell auswählen.')
+        if not self.session.ready:raise ValueError('Bitte zuerst die ChatGPT-Anmeldung und die Credit-Sperre in den Einstellungen bestätigen.')
+        if self.clean(prompt)!=prompt:raise ValueError('Nachricht enthält möglicherweise Zugangsdaten.')
+        context=[{'role':m['role'],'content':self.clean(m['content'])} for m in self.history[-12:] if m['role'] in ('user','assistant')]
+        items=[*context,{'role':'user','content':prompt}]
+        instructions=SYSTEM+f'\nInstanz: Minecraft {getattr(self.catalog,"version","?")}, Loader {getattr(self.catalog,"loader","?")}. Dateien freigegeben: {self.allow_files}. CurseForge verfügbar: {bool(getattr(self.catalog,"cf_key",""))}.'
+        tools=[{'type':'namespace','name':'packsmith','description':'Lokale Minecraft-Modpack-Werkzeuge; Änderungen nur vormerken.','tools':[{'type':'function',**t['function'],'strict':False} for t in TOOLS]}]
+        for _ in range(10):
+            response=self.session.response(self.model,items,instructions,tools)
+            output=response['output']
+            calls=[o for o in output if o.get('type')=='function_call']
             if not calls:
-                answer=scrub(m.get('content') or '(Keine Textantwort.)',self.key,getattr(self.catalog,'cf_key','')); self.history.extend([{'role':'user','content':prompt},{'role':'assistant','content':answer}]); return answer
-            messages.append({'role':'assistant','content':m.get('content'),'tool_calls':calls})
-            for call in calls[:]:
-                f=call['function']; progress('Werkzeug: '+f['name'])
-                try: result=self.execute(f['name'],json.loads(f['arguments'])); content=json.dumps(result,ensure_ascii=False)[:150000]
-                except Exception as e: content='Fehler: '+str(e)
-                messages.append({'role':'tool','tool_call_id':call['id'],'content':scrub(content,self.key,getattr(self.catalog,'cf_key',''))})
+                answer='\n'.join(c.get('text','') for o in output if o.get('type')=='message' for c in o.get('content',[]) if c.get('type')=='output_text')
+                if not answer:answer='\n'.join(c.get('refusal','') for o in output if o.get('type')=='message' for c in o.get('content',[]) if c.get('type')=='refusal') or '(Keine Textantwort.)'
+                answer=self.clean(answer);self.history.extend([{'role':'user','content':prompt},{'role':'assistant','content':answer}]);return answer
+            if len(calls)>20:raise ValueError('Zu viele Werkzeuge in einem Modellaufruf.')
+            # Stateless Responses requires replaying output items before function outputs.
+            if self.clean(json.dumps(output,ensure_ascii=False))!=json.dumps(output,ensure_ascii=False):raise ValueError('Modellantwort enthält möglicherweise Zugangsdaten. Auftrag gestoppt.')
+            items.extend(output)
+            for call in calls:
+                raw_name=call.get('name','')
+                name=raw_name.removeprefix('packsmith.')
+                try:
+                    if call.get('namespace') not in (None,'packsmith') or name not in {t['function']['name'] for t in TOOLS}:raise ValueError('Unbekanntes Werkzeug.')
+                    progress('Werkzeug: '+name)
+                    args=json.loads(call['arguments'])
+                    if not isinstance(args,dict):raise ValueError('Ungültige Werkzeugparameter.')
+                    result=self.execute(name,args); content=json.dumps(result,ensure_ascii=False)[:150000]
+                except Exception as e:content='Fehler: '+str(e)
+                items.append({'type':'function_call_output','call_id':call['call_id'],'output':self.clean(content)})
         return 'Werkzeuglimit erreicht. Prüfe die vorgemerkten Änderungen und setze den Auftrag bei Bedarf in einer weiteren Nachricht fort.'

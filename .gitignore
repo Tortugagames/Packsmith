@@ -8,3 +8,5 @@ backups/
 usage.json
 app.lock
 *.log
+
+chatgpt-session.bin

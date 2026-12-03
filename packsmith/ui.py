@@ -9,7 +9,7 @@ from .services import Catalog, Assistant
 from . import __version__, updater
 from .chats import Chats
 from . import credentials
-from .usage import Usage, number
+from .chatgpt import Session, USAGE
 from . import desktop
 
 class App(tk.Tk):
@@ -18,7 +18,7 @@ class App(tk.Tk):
         self.cfg=settings(); self.updating=False; self.chats=None; self.ws=None; self.assistant=None; self.busy=False; self.events=queue.Queue(); self.results=[]; self.files=[]; self.mods=[]; self.versions=[]; self.proc=None
         self.rootvar=tk.StringVar(value=self.cfg.get('root','')); self.version=tk.StringVar(value=self.cfg.get('version','')); self.loader=tk.StringVar(value=self.cfg.get('loader',''))
         self.theme=tk.StringVar(value=self.cfg.get('theme') if self.cfg.get('theme') in ('Ivory','Forest') else 'Ivory'); self.scale=tk.StringVar(value=str(self.cfg.get('font',11)))
-        self.base=tk.StringVar(value=self.cfg.get('base','https://api.openai.com/v1')); self.model=tk.StringVar(value=self.cfg.get('model','')); self.key=tk.StringVar(); self.cfkey=tk.StringVar(); self.key_status=tk.StringVar(); self.secret_entries=[]; self.key_base=None; self.load_keys(initial=True); self.base.trace_add('write',lambda *_:self.load_keys())
+        self.session=Session(); self.account_status=tk.StringVar(value=self.session.label()); self.model=tk.StringVar(value=self.cfg.get('chatgpt_model','')); self.cfkey=tk.StringVar(); self.key_status=tk.StringVar(); self.secret_entries=[]; self.load_keys()
         self.update_repo=tk.StringVar(value=updater.DEFAULT_REPO); self.share=tk.BooleanVar(value=False); self.status=tk.StringVar(value='Bereit'); self.pending_label=tk.StringVar(value='Keine Änderungen'); self.launch_cmd=tk.StringVar(value=self.cfg.get('launch_cmd',''))
         self.style=ttk.Style(self); self.style.theme_use('clam'); self.textwidgets=[]; self.trees=[]; self.buttons=[]; self.page_names={}; self.nav_buttons={}; self.apply_theme(); self.build(); self.apply_theme()
         self.after(80,self.poll); self.protocol('WM_DELETE_WINDOW',self.close)
@@ -121,7 +121,7 @@ class App(tk.Tk):
         for label,prompt in [('Mods finden','Suche passende Mods für mein Modpack.'),('Performance','Analysiere mein Modpack und schlage Performance-Verbesserungen vor.'),('Fehler beheben','Analysiere die Modliste und die letzten Logs auf Fehler.'),('Quests','Prüfe mein Modpack und schlage eine passende Questline vor.')]:
             self.btn(self.quick,label,lambda v=prompt:self.suggest_prompt(v)).pack(side='left',padx=(0,6))
         r=ttk.Frame(p); r.pack(fill='x',pady=(8,0)); self.prompt=tk.Text(r,height=3,wrap='word',relief='flat',padx=10,pady=8); self.textwidgets.append(self.prompt); self.prompt.pack(side='left',fill='x',expand=True); self.btn(r,'Senden  →',self.send,True).pack(side='right',padx=(10,0),fill='y')
-        r=self.row(p); self.share_check=ttk.Checkbutton(r,text='Dateizugriff für KI',variable=self.share,command=self.change_share); self.share_check.pack(side='left'); self.buttons.append(self.share_check); self.label(r,'Strg + Enter','Muted.TLabel').pack(side='right')
+        r=self.row(p); self.share_check=ttk.Checkbutton(r,text='Dateizugriff für KI',variable=self.share,command=self.change_share); self.share_check.pack(side='left'); self.buttons.append(self.share_check); self.label(r,'Strg + Enter','Muted.TLabel').pack(side='right'); ttk.Label(r,textvariable=self.account_status,style='Muted.TLabel').pack(side='left',padx=10); self.btn(r,'Nutzung',lambda:webbrowser.open(USAGE),lock=False).pack(side='right',padx=8)
         p=page('Mods'); self.section(p,'Installierte Mods'); r=self.row(p); self.filter=tk.StringVar(); ttk.Entry(r,textvariable=self.filter).pack(side='left',fill='x',expand=True); self.filter.trace_add('write',lambda *a:self.filter_mods()); self.btn(r,'Neu laden',self.refresh).pack(side='left',padx=6); self.btn(r,'Umschalten',self.toggle).pack(side='left'); self.btn(r,'Entfernen',self.remove_mod).pack(side='left',padx=6); self.btn(r,'Import…',self.import_jar).pack(side='left'); self.btn(r,'Export…',self.export_mods).pack(side='left',padx=6); self.modtree=self.tree(p,['Datei','Mod-ID','Version','Loader','Status'],[300,170,110,90,90]);
         p=page('Dateien'); self.section(p,'Dateien'); r=self.row(p); self.btn(r,'Dateien laden',self.refresh_files).pack(side='left'); self.btn(r,'Öffnen',self.open_file).pack(side='left',padx=6); self.btn(r,'Neue Datei…',self.new_file).pack(side='left'); self.btn(r,'Vormerken',self.stage_editor,True).pack(side='right'); self.filevar=tk.StringVar(); ttk.Combobox(p,textvariable=self.filevar,values=[],state='normal').pack(fill='x',pady=(0,8)); self.filecombo=p.winfo_children()[-1]; self.editor=self.text(p,wrap='none'); self.editorpath=None; self.editor_before=None
         self.review_tab=p=page('Änderungen'); self.section(p,'Änderungen überprüfen'); r=self.row(p); self.btn(r,'Aktualisieren',self.review).pack(side='left'); self.btn(r,'Alles verwerfen',self.discard).pack(side='left',padx=6); self.btn(r,'Anwenden & sichern',self.apply_changes,True).pack(side='right'); self.preview=self.text(p,readonly=True,wrap='none')
@@ -130,18 +130,20 @@ class App(tk.Tk):
         self.sub=ttk.Notebook(p); self.sub.pack(fill='both',expand=True)
         def subpage(name):
             f=ttk.Frame(self.sub,padding=(14,14)); self.sub.add(f,text=name); return f
-        p=subpage('KI & Quellen'); self.section(p,'KI-Verbindung'); form=ttk.Frame(p); form.pack(fill='x',pady=(0,8)); form.columnconfigure(1,weight=1)
-        for i,(name,var,secret) in enumerate([('API-Adresse',self.base,False),('Modell',self.model,False),('KI-Schlüssel',self.key,True),('CurseForge (optional)',self.cfkey,True)]):
-            self.label(form,name).grid(row=i,column=0,sticky='w',pady=4,padx=(0,12)); entry=ttk.Entry(form,textvariable=var,show='•' if secret else ''); entry.grid(row=i,column=1,sticky='ew',pady=4)
-            if secret:
-                self.secret_entries.append(entry); kind='ai' if i==2 else 'curseforge'
-                self.btn(form,'Sicher speichern',lambda k=kind:self.safe(lambda:self.store_key(k))).grid(row=i,column=2,padx=4)
-                self.btn(form,'Entfernen',lambda k=kind:self.safe(lambda:self.remove_key(k))).grid(row=i,column=3,padx=4)
+        p=subpage('KI & Quellen'); self.section(p,'ChatGPT')
+        ttk.Label(p,textvariable=self.account_status,style='Section.TLabel',wraplength=620).pack(anchor='w',pady=(0,8))
+        r=self.row(p); self.btn(r,'Continue with ChatGPT',self.connect_chatgpt,True).pack(side='left'); self.btn(r,'Konten…',self.chatgpt_accounts).pack(side='left',padx=6); self.btn(r,'Abmelden',self.disconnect_chatgpt).pack(side='left')
+        r=self.row(p); self.btn(r,'Nutzung verwalten',lambda:webbrowser.open(USAGE),lock=False).pack(side='left'); self.btn(r,'Credit-Sperre bestätigen',self.confirm_plan_only).pack(side='left',padx=6)
+        self.label(p,'Nur ChatGPT-Plannutzung. Keine API-Abrechnung und kein automatischer Wechsel.','Muted.TLabel').pack(anchor='w',pady=4)
+        r=self.row(p); self.label(r,'Modell').pack(side='left'); ttk.Label(r,textvariable=self.model).pack(side='left',padx=12); self.btn(r,'Modell wählen…',self.models).pack(side='left'); self.btn(r,'Verbindung testen',self.test_connection).pack(side='left',padx=6)
+        ttk.Separator(p).pack(fill='x',pady=14)
+        self.section(p,'Mod-Quellen')
+        self.label(p,'Modrinth · ohne Anmeldung verfügbar','Muted.TLabel').pack(anchor='w',pady=(0,8))
+        form=ttk.Frame(p); form.pack(fill='x',pady=(0,8)); form.columnconfigure(1,weight=1)
+        self.label(form,'CurseForge (optional)').grid(row=0,column=0,sticky='w',pady=4,padx=(0,12)); entry=ttk.Entry(form,textvariable=self.cfkey,show='•'); entry.grid(row=0,column=1,sticky='ew',pady=4); self.secret_entries.append(entry)
+        self.btn(form,'Sicher speichern',lambda:self.safe(self.store_key)).grid(row=0,column=2,padx=4); self.btn(form,'Entfernen',lambda:self.safe(self.remove_key)).grid(row=0,column=3,padx=4)
         r=self.row(p); self.show_keys=tk.BooleanVar(value=False); ttk.Checkbutton(r,text='Schlüssel anzeigen',variable=self.show_keys,command=lambda:[e.configure(show='' if self.show_keys.get() else '•') for e in self.secret_entries]).pack(side='left'); ttk.Label(r,textvariable=self.key_status,style='Muted.TLabel').pack(side='left',padx=8)
-        r=self.row(p); self.btn(r,'Verbindung testen',self.test_connection).pack(side='left'); self.btn(r,'Modelle laden…',self.models).pack(side='left',padx=6); self.btn(r,'API-Key erstellen',lambda:webbrowser.open('https://platform.openai.com/api-keys'),lock=False).pack(side='left'); self.btn(r,'Speichern',lambda:self.safe(self.save),True).pack(side='right')
-        r=self.row(p); self.btn(r,'Verbrauch & Monatsbudget…',self.budget_dialog).pack(side='left'); self.label(r,'Lokale Kostenschätzung','Muted.TLabel').pack(side='left',padx=8)
-
-        self.label(p,'Modrinth: öffentliche API, kein Schlüssel nötig.','Muted.TLabel').pack(anchor='w',pady=4)
+        self.btn(r,'Speichern',lambda:self.safe(self.save),True).pack(side='right')
         p=subpage('Darstellung'); self.section(p,'Darstellung')
         r=self.row(p); self.label(r,'Theme').pack(side='left'); theme=ttk.Combobox(r,textvariable=self.theme,values=['Ivory','Forest'],state='readonly',width=15); theme.pack(side='left',padx=12); theme.bind('<<ComboboxSelected>>',lambda e:self.safe(self.change_theme))
         r=self.row(p); self.label(r,'Schriftgröße').pack(side='left'); size=ttk.Combobox(r,textvariable=self.scale,values=['10','11','12','14','16','18','20'],state='readonly',width=8); size.pack(side='left',padx=12); size.bind('<<ComboboxSelected>>',lambda e:self.safe(self.change_theme))
@@ -150,7 +152,7 @@ class App(tk.Tk):
         r=self.row(p); self.label(r,'Minecraft-Version').pack(side='left'); ttk.Entry(r,textvariable=self.version,width=15).pack(side='left',padx=12)
         r=self.row(p); self.label(r,'Modloader').pack(side='left'); ttk.Combobox(r,textvariable=self.loader,values=['forge','neoforge','fabric','quilt'],state='readonly',width=15).pack(side='left',padx=12)
         self.btn(p,'Speichern',lambda:self.safe(self.save),True).pack(anchor='w',pady=8)
-        self.label(p,'Dateifreigabe gilt pro Modpack und API-Adresse.','Muted.TLabel').pack(anchor='w',pady=6)
+        self.label(p,'Dateifreigabe gilt pro Modpack und ChatGPT-Konto.','Muted.TLabel').pack(anchor='w',pady=6)
         p=subpage('Launcher'); self.section(p,'Minecraft starten'); self.label(p,'Launcher-Befehl (JSON)').pack(anchor='w'); ttk.Entry(p,textvariable=self.launch_cmd).pack(fill='x',pady=8)
         r=self.row(p); self.btn(r,'Programm wählen…',self.choose_program).pack(side='left'); self.btn(r,'Speichern',lambda:self.safe(self.save)).pack(side='left',padx=6); self.btn(r,'Teststart',self.launch,True).pack(side='left'); self.btn(r,'Logs mit KI prüfen',lambda:self.suggest_prompt('Prüfe die aktuellen Minecraft-Logs auf Fehler.')).pack(side='left',padx=6); self.launchout=self.text(p,readonly=True); self.settext(self.launchout,'Bereit.')
         p=subpage('Windows'); self.section(p,'Startmenü')
@@ -192,8 +194,8 @@ class App(tk.Tk):
         if os.name=='nt':os.startfile(APP_DIR)
         else:subprocess.Popen(['open' if sys.platform=='darwin' else 'xdg-open',str(APP_DIR)])
     def share_id(self):
-        if not self.ws:return None
-        return hashlib.sha256((str(self.ws.root)+'|'+credentials.api_base(self.base.get())).encode()).hexdigest()
+        if not self.ws or not self.session.active:return None
+        return hashlib.sha256((str(self.ws.root)+'|chatgpt|'+self.session.active.get('client_id','')+'|'+self.session.active.get('subject','')).encode()).hexdigest()
     def sync_share(self):
         try:key=self.share_id(); self.share.set(bool(self.cfg.get('file_access',{}).get(key,False)))
         except ValueError:self.share.set(False)
@@ -205,58 +207,64 @@ class App(tk.Tk):
         if not key:return
         prefs=self.cfg.setdefault('file_access',{})
         if wanted and not prefs.get(key):
-            wanted=messagebox.askyesno('Dateizugriff für KI','Darf Packsmith für dieses Modpack relevante Configs, Skripte und Logs automatisch lesen und an deinen gewählten KI-Anbieter übertragen?\n\nDateiänderungen benötigen weiterhin deine Bestätigung. Du kannst diese Freigabe jederzeit widerrufen.',parent=self)
+            wanted=messagebox.askyesno('Dateizugriff für KI','Darf Packsmith für dieses Modpack relevante Configs, Skripte und Logs automatisch lesen und an OpenAI für deine ChatGPT-Anfragen übertragen?\n\nDateiänderungen benötigen weiterhin deine Bestätigung. Du kannst diese Freigabe jederzeit widerrufen.',parent=self)
         self.share.set(wanted); prefs[key]=wanted; self.save()
     def ensure_share(self):
         key=self.share_id()
         if key and key not in self.cfg.get('file_access',{}):self.set_share(True)
-    def load_keys(self,initial=False):
-        self.key.set(''); self.key_base=None
+    def load_keys(self):
         try:
-            base=credentials.api_base(self.base.get()); self.key_base=base
-            self.key.set(credentials.read(base) or (os.environ.get('OPENAI_API_KEY','') if initial and base=='https://api.openai.com/v1' else ''))
-            if initial:self.cfkey.set(credentials.read(base,'curseforge') or os.environ.get('CURSEFORGE_API_KEY',''))
+            self.cfkey.set(credentials.read('https://api.curseforge.com/v1','curseforge') or os.environ.get('CURSEFORGE_API_KEY',''))
             self.key_status.set('Windows-Tresor verfügbar' if credentials.available() else 'Nur Sitzungsspeicher (kein Windows)')
-        except Exception:
-            self.key_status.set('Schlüssel nicht geladen · API-Adresse oder Windows-Speicher prüfen')
-        if not initial:
-            self.assistant=None
-            if hasattr(self,'share'):self.sync_share()
-    def store_key(self,kind):
-        base=credentials.api_base(self.base.get()) if kind=='ai' else 'https://api.curseforge.com/v1'; var=self.key if kind=='ai' else self.cfkey
-        credentials.write(base,var.get().strip(),kind); self.key_status.set('Schlüssel sicher in Windows gespeichert'); self.save()
-    def remove_key(self,kind):
-        base=credentials.api_base(self.base.get()) if kind=='ai' else 'https://api.curseforge.com/v1'; var=self.key if kind=='ai' else self.cfkey
-        if not messagebox.askyesno('Schlüssel entfernen','Schlüssel aus Packsmith und Windows-Tresor entfernen? Der Schlüssel beim Anbieter bleibt gültig.',parent=self):return
-        if credentials.available():credentials.delete(base,kind)
-        var.set(''); self.assistant=None; self.key_status.set('Schlüssel entfernt (Umgebungsvariablen ggf. separat löschen)')
-    def clean(self,value):return credentials.scrub(str(value),self.key.get().strip(),self.cfkey.get().strip())
-    def current_usage(self):
-        base=credentials.api_base(self.base.get()); model=self.model.get().strip(); settings=self.cfg.get('budget',{}); rates=settings.get('rates',{}).get(base+'|'+model,{})
-        return Usage(base,model,settings.get('limit',0),rates.get('input'),rates.get('output'),rate_table=settings.get('rates',{}))
-    def budget_dialog(self):
-        def f():
-            u=self.current_usage(); d=tk.Toplevel(self); d.title('Verbrauch & Monatsbudget'); d.transient(self); d.grab_set(); frame=ttk.Frame(d,padding=18); frame.pack(fill='both',expand=True)
-            self.label(frame,u.summary(),'Section.TLabel').pack(anchor='w'); self.label(frame,'Preise pro 1 Mio. Tokens in USD für das aktuell gewählte Modell.\n0 beim Monatsbudget deaktiviert die lokale Sperre.\nUnbekannte Kosten werden nicht als kostenlos behandelt.\nEine laufende Anfrage kann das Budget überschreiten.','Muted.TLabel').pack(anchor='w',pady=8)
-            vals=[tk.StringVar(value=str(u.limit)),tk.StringVar(value=str(u.rates[0]) if u.rates else ''),tk.StringVar(value=str(u.rates[1]) if u.rates else '')]
-            for label,v in zip(('Monatsbudget (USD)','Input-Preis (USD)','Output-Preis (USD)'),vals):
-                row=self.row(frame); self.label(row,label).pack(side='left'); ttk.Entry(row,textvariable=v,width=12).pack(side='right')
-            def save_budget():
-                limit=number(vals[0].get()); i=vals[1].get().strip(); o=vals[2].get().strip()
-                if bool(i)!=bool(o) or (limit and not i):raise ValueError('Für das Kostenlimit beide Modellpreise eintragen.')
-                if i and not u.model:raise ValueError('Zuerst ein Modell auswählen.')
-                budget=self.cfg.setdefault('budget',{}); budget['limit']=limit; rates=budget.setdefault('rates',{}); name=u.base+'|'+u.model
-                if i:rates[name]={'input':number(i),'output':number(o)}
-                else:rates.pop(name,None)
-                self.save(); d.destroy()
-            self.btn(frame,'Speichern',lambda:self.safe(save_budget),True,lock=False).pack(side='right'); d.bind('<Escape>',lambda e:d.destroy())
-        self.safe(f)
+        except Exception:self.key_status.set('CurseForge-Schlüssel konnte nicht geladen werden.')
+    def store_key(self):
+        credentials.write('https://api.curseforge.com/v1',self.cfkey.get().strip(),'curseforge');self.key_status.set('Schlüssel sicher in Windows gespeichert');self.save()
+    def remove_key(self):
+        if not messagebox.askyesno('Schlüssel entfernen','CurseForge-Schlüssel aus Packsmith und Windows-Tresor entfernen?',parent=self):return
+        if credentials.available():credentials.delete('https://api.curseforge.com/v1','curseforge')
+        self.cfkey.set('');self.assistant=None;self.key_status.set('Schlüssel entfernt')
+    def clean(self,value):return self.session.redact(str(value),self.cfkey.get().strip())
+    def account_changed(self,reset_model=False):
+        self.account_status.set(self.session.label());self.assistant=None;self.sync_share()
+        if reset_model:self.model.set('')
+        self.save()
+    def connect_chatgpt(self):
+        if self.busy:return
+        self.sign_in(self.session.active.get('client_id'))
+    def sign_in(self,client=None):
+        def done(enabled):
+            self.account_changed(True)
+            if enabled:
+                messagebox.showinfo('ChatGPT verbunden','Berechtigte KI-Anfragen nutzen deinen ChatGPT-Plan. Um keine zusätzlichen Credits zu verbrauchen, schalte in ChatGPT unter Einstellungen → Nutzung die Credit-Nutzung für Apps und automatische Credit-Käufe aus. Bestätige anschließend die Credit-Sperre hier in Packsmith.',parent=self)
+                self.confirm_plan_only()
+                if self.session.ready:self.models()
+            else:messagebox.showinfo('ChatGPT','Angemeldet, aber Plannutzung nicht freigegeben. Ohne diese Freigabe sendet Packsmith keine KI-Anfragen.',parent=self)
+        self.task('ChatGPT-Anmeldung im Browser…',lambda:self.session.sign_in(client),done)
+    def chatgpt_accounts(self):
+        if self.busy:return
+        self.choose_dialog('ChatGPT-Konten',[('', '+ Anderes ChatGPT-Konto anmelden'),*self.session.choices()],self.switch_account)
+    def switch_account(self,client):
+        if not client:self.sign_in();return
+        self.session.select(client);self.account_changed(True)
+        if not self.session.enabled:self.sign_in(client)
+        else:self.models()
+    def disconnect_chatgpt(self):
+        if self.busy or not self.session.active:return
+        def done(revoked):
+            self.account_changed(True)
+            if not revoked:messagebox.showwarning('Abgemeldet','Lokal abgemeldet. Die serverseitige Abmeldung konnte nicht bestätigt werden. Trenne Packsmith gegebenenfalls in den ChatGPT-Einstellungen.',parent=self)
+        self.task('ChatGPT wird abgemeldet…',self.session.sign_out,done)
+    def confirm_plan_only(self):
+        if not self.session.enabled:
+            messagebox.showinfo('ChatGPT','Bitte zuerst anmelden und die Plannutzung erlauben.',parent=self);return
+        if messagebox.askyesno('Nur enthaltenes Kontingent','Hast du in ChatGPT → Einstellungen → Nutzung die Credit-Nutzung für Apps sowie automatische Credit-Käufe deaktiviert und ist dein Kontingent verfügbar?\n\nPacksmith kann diese Kontoeinstellungen nicht selbst ändern oder verifizieren. Bestätige nur, wenn du sie geprüft hast.',parent=self):
+            self.session.confirm_credits_disabled();self.account_changed()
+        else:webbrowser.open(USAGE)
     def test_connection(self):
-        from .services import api
-        def f():
-            base=credentials.api_base(self.base.get()); key=self.key.get().strip()
-            self.task('Verbindung prüfen…',lambda:api(base+'/models',headers={'Authorization':'Bearer '+key} if key else {}),lambda r:messagebox.showinfo('Verbindung','API erreichbar. Modellliste erhalten. Tool-Kompatibilität wird erst beim Chat geprüft.',parent=self))
-        self.safe(f)
+        def done(result):
+            self.account_status.set(self.session.label())
+            messagebox.showinfo('Verbindung','ChatGPT-Modellliste erfolgreich geladen. Es wurde keine KI-Anfrage ausgeführt.',parent=self)
+        self.task('ChatGPT-Verbindung prüfen…',self.session.models,done)
     def safe(self,fn):
         try:return fn()
         except Exception as e: messagebox.showerror('Packsmith',self.clean(e),parent=self); self.status.set('Vorgang fehlgeschlagen.')
@@ -266,9 +274,10 @@ class App(tk.Tk):
         return self.ws
     def catalog(self): return Catalog(self.version.get().strip(),self.loader.get(),self.cfkey.get().strip())
     def save(self):
-        for value in (self.base.get(),self.model.get(),self.launch_cmd.get(),self.rootvar.get()):
-            if self.clean(value)!=value:raise ValueError('Ein Einstellungsfeld enthält einen möglichen API-Schlüssel. Nur das Schlüsselfeld verwenden.')
-        self.cfg.update(root=str(self.ws.root) if self.ws else self.rootvar.get(),version=self.version.get(),loader=self.loader.get(),theme=self.theme.get(),font=self.scale.get(),base=credentials.api_base(self.base.get()),model=self.model.get(),launch_cmd=self.launch_cmd.get(),update_repo=self.update_repo.get()); 
+        for value in (self.model.get(),self.launch_cmd.get(),self.rootvar.get()):
+            if self.clean(value)!=value:raise ValueError('Ein Einstellungsfeld enthält möglicherweise Zugangsdaten.')
+        self.cfg.update(root=str(self.ws.root) if self.ws else self.rootvar.get(),version=self.version.get(),loader=self.loader.get(),theme=self.theme.get(),font=self.scale.get(),chatgpt_model=self.model.get(),launch_cmd=self.launch_cmd.get(),update_repo=self.update_repo.get()); 
+        for legacy in ('base','model','budget'):self.cfg.pop(legacy,None)
         if self.ws: remember_instance(self.cfg,self.ws.root,self.version.get(),self.loader.get())
         save_settings(self.cfg); self.status.set('Einstellungen gespeichert.')
     def change_theme(self): self.apply_theme(); self.save()
@@ -308,7 +317,7 @@ class App(tk.Tk):
                 if typ=='progress': self.status.set(val); continue
                 self.busy=False; self.progress.stop(); self.progress.pack_forget();
                 for b in self.buttons:b.state(['!disabled'])
-                if typ=='error':self.status.set('Fehler'); messagebox.showerror('Packsmith',self.clean(val),parent=self)
+                if typ=='error':self.status.set('Fehler'); self.account_status.set(self.session.label()); messagebox.showerror('Packsmith',self.clean(val),parent=self)
                 else:self.status.set('Bereit'); self.safe(lambda:callback(val))
                 if self.updating:return
                 self.review()
@@ -437,24 +446,26 @@ class App(tk.Tk):
         def f():
             w=self.require(); p=self.prompt.get('1.0','end-1c').strip()
             if not p:return
-            base=credentials.api_base(self.base.get()); key=self.key.get().strip(); model=self.model.get().strip(); c=None
-            if self.clean(p)!=p:raise ValueError('Nachricht enthält einen aktiven API-Schlüssel. Entferne ihn zuerst.')
+            if self.clean(p)!=p:raise ValueError('Nachricht enthält möglicherweise Zugangsdaten. Entferne sie zuerst.')
+            if not self.session.ready:
+                self.nb.select(self.settings_tab)
+                raise ValueError('Bitte unter Einstellungen → KI & Quellen mit ChatGPT anmelden und die Credit-Sperre bestätigen.')
+            model=self.model.get().strip(); c=None
             try:c=self.catalog()
             except ValueError:pass
-            if not model:raise ValueError('Unter Einstellungen → KI & Quellen ein Modell auswählen.')
+            if not model:raise ValueError('Unter Einstellungen → KI & Quellen ein ChatGPT-Modell auswählen.')
             if not self.chats:raise ValueError('Chatverlauf nicht verfügbar.')
-            if not key and not base.startswith(('http://localhost:','http://127.0.0.1:','https://localhost:')):raise ValueError('Zuerst unter Einstellungen → KI & Quellen einen API-Key eingeben.')
             self.ensure_share()
-            if not self.assistant or (self.assistant.base,self.assistant.key,self.assistant.model)!=(base.rstrip('/'),key,model):self.assistant=Assistant(w,c,base,key,model,self.share.get())
-            u=self.current_usage(); u.before()
-            if u.limit and u.row['usd']>=.8*u.limit and not messagebox.askyesno('Kostenwarnung',u.summary()+'\nMindestens 80 % des Monatsbudgets erreicht. Trotzdem senden?',parent=self):return
-            self.assistant.catalog=c; self.assistant.allow_files=self.share.get(); a=self.assistant; a.usage=u; a.history=self.chats.context(); self.chats.append('user',p); self.prompt.delete('1.0','end'); self.render_chat(); self.task('KI antwortet…',lambda:a.ask(p,lambda s:self.events.put(('progress',None,s))),self.got_answer)
+            a=Assistant(w,c,self.session,model,self.share.get());self.assistant=a
+            a.history=self.chats.context();self.chats.append('user',p);self.prompt.delete('1.0','end');self.render_chat();self.task('ChatGPT antwortet…',lambda:a.ask(p,lambda s:self.events.put(('progress',None,s))),self.got_answer)
         self.safe(f)
     def models(self):
-        from .services import api
-        def f():
-            base=credentials.api_base(self.base.get()); key=self.key.get().strip(); self.task('API-Modelle werden geladen…',lambda:api(base+'/models',headers={'Authorization':'Bearer '+key} if key else {}),lambda r:self.choose_dialog('API-Modell auswählen',[(x['id'],x['id']) for x in sorted(r['data'],key=lambda x:x['id'])],lambda x:(self.model.set(x),self.save())))
-        self.safe(f)
+        if self.busy:return
+        def done(items):
+            self.account_status.set(self.session.label())
+            if not self.model.get() or self.model.get() not in {i[0] for i in items}:self.model.set(items[0][0]);self.save()
+            self.choose_dialog('ChatGPT-Modell auswählen',items,lambda x:(self.model.set(x),self.save()))
+        self.task('ChatGPT-Modelle werden geladen…',self.session.models,done)
     def choose_program(self):
         p=filedialog.askopenfilename(title='Launcher-Programm wählen');
         if p:
@@ -516,7 +527,7 @@ class App(tk.Tk):
         if self.ws and self.editorpath:
             p=self.ws.path(self.editorpath); text=self.editor.get('1.0','end-1c')
             if text!=(p.read_text(encoding='utf-8-sig') if p.exists() else ''):raise ValueError('Bitte zuerst ungesicherte Editoränderungen speichern oder Datei neu öffnen.')
-        if not messagebox.askyesno('Update installieren',f'Version {v} installieren? Bitte alle anderen Packsmith-Fenster schließen. Dieses Fenster wird geschlossen und automatisch neu gestartet.\n\nDeine gespeicherten Chats, Einstellungen und Modpacks bleiben erhalten. Sicher gespeicherte API-Schlüssel bleiben erhalten.',parent=self):return
+        if not messagebox.askyesno('Update installieren',f'Version {v} installieren? Bitte alle anderen Packsmith-Fenster schließen. Dieses Fenster wird geschlossen und automatisch neu gestartet.\n\nDeine gespeicherten Chats, Einstellungen und Modpacks bleiben erhalten. Deine geschützte ChatGPT-Anmeldung und gespeicherten CurseForge-Schlüssel bleiben erhalten.',parent=self):return
         self.save()
         if self.chats:self.chats.save()
         updater.handoff(Path(__file__).resolve().parents[1],data,__version__,v); self.updating=True; self.destroy()
