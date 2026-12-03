@@ -1,6 +1,6 @@
 # Packsmith – bekannte Fehler und Einschränkungen
 
-Stand 2026-12-03, Version 1.8.0 veröffentlicht. Historische Fehler sind nicht automatisch aktuelle Fehler.
+Stand 2026-12-03, Version 1.8.1 veröffentlicht. Historische Fehler sind nicht automatisch aktuelle Fehler.
 
 | Betroffene Version | Symptom | Status / Vorgehen |
 | --- | --- | --- |
@@ -30,7 +30,9 @@ Stand 2026-12-03, Version 1.8.0 veröffentlicht. Historische Fehler sind nicht a
 
 - Prism-Teststart: Launcher-Prozess kann an einen bestehenden Prism-Prozess delegieren. Ein Prozessende ist kein Nachweis dafür, dass Minecraft geschlossen ist; vor Änderungen muss der Nutzer Minecraft und Prism vollständig schließen. Test-Log-Baseline gilt für den aktuellen Packsmith-Programmstart. Das separate KI-Konzept ist ein einzelner bestätigter Modellaufruf ohne automatische Folgeaufrufe und nutzt die allgemeine Arbeitsanzeige (kein eigener Stoppen-Button). Keine echte Launcher-Laufzeitprüfung in der CI.
 
-## 1.8.1 – Nutzerfeedback und Release-Kandidat
+## 1.8.1 – Nutzerfeedback und veröffentlichte Korrekturen
 - 1.8.0: Mod-Info-Dialog im dunklen Theme mit hellen Außenflächen, uneinheitliche klassische Tk-Widgets; Ursache im Quellcode: Toplevel-Standardhintergrund und nicht zentral behandelte klassische Widgets. Korrektur in 1.8.1, praktische Nutzerbestätigung ausstehend. OS-eigene Titelleisten/Dateidialoge/Meldungsfenster können weiterhin Systemfarben verwenden.
 - 1.8.0: Bildlinks statt Bildvorschau, Medienkarten außerhalb des Chatverlaufs und Nutzer meldet unzureichende Tabellen/Visualisierung. 1.8.1 implementiert native Inline-Bilder und einfache chart/flow-Formate. PNG nativ, weitere Bildformate optional Pillow; nicht erreichbare/entfernte/gesperrte/alte nicht gecachte Bilder können nicht angezeigt werden. Kein beliebiges Remote-HTML oder Bildgenerierungsdienst; keine zusätzliche KI-API. Modell muss geeignete Formatierung liefern. Keine Wiederaufnahme eingebetteter Textfenster.
 - 1.8.0: kleines Konzept-Eingabefenster und keine automatische Chatübernahme. 1.8.1 ersetzt durch Konzeptchat und atomare Chatübernahme. Bei fehlgeschlagener Chatspeicherung bleibt das erstellte Modpack bestehen und der Entwurf im laufenden Programm erhalten. Alte Beschreibung des einzelnen Konzeptaufrufs ohne eigenen Stoppen-Button gilt nur bis 1.8.0.
+
+Verifikation: [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47190813590) · [Release 1.8.1](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.1). Windows 117 bestanden/1 übersprungen; Linux 115 bestanden/3 übersprungen (je 118 Tests). Alle fünf neuen Regressionstests bestanden je Plattform; Publish erfolgreich und alle vier Assets als hochgeladen verifiziert. Reale Darstellung auf Nutzer-PC, echte CDN-Abrufe und KI-Antworten noch nicht praktisch geprüft.

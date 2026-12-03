@@ -1,12 +1,12 @@
 # Packsmith – Versionshistorie
 
-Stand 2026-12-03. Zusammenfassung der 14 tatsächlich veröffentlichten stabilen GitHub-Releases; ältere Details nach Bedarf im jeweiligen Tag prüfen. Keine erfundenen Release-Einträge für nicht vorliegende Versionen. [Alle Releases](https://github.com/Tortugagames/Packsmith/releases).
+Stand 2026-12-03. Zusammenfassung der 15 tatsächlich veröffentlichten stabilen GitHub-Releases; ältere Details nach Bedarf im jeweiligen Tag prüfen. Keine erfundenen Release-Einträge für nicht vorliegende Versionen. [Alle Releases](https://github.com/Tortugagames/Packsmith/releases).
 
-## Unreleased – 1.8.1 Chat & Theme Studio
+## [1.8.1](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.1) – Chat & Theme Studio
 - Theme-Dialogkorrektur, Obsidian und Deep Ocean, sieben Themes.
 - Inline-Katalogbilder, Markdown-Tabellen, begrenzte Balken- und Ablaufvisualisierungen; verständlichere Antworten.
 - Mehrstufiger Konzeptchat mit Abbruch und Übernahme in die neu erstellte Instanz; erweiterte Versionsfelder optional, Installationsplan getrennt.
-- Fortschrittsbalken im Footer, animiertes Assistenten-Symbol; neue Regressionstests. Veröffentlichung noch nicht bestätigt.
+- Fortschrittsbalken im Footer, animiertes Assistenten-Symbol; neue Regressionstests. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47190813590) · [Release 1.8.1](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.1). Windows 117 bestanden/1 übersprungen; Linux 115 bestanden/3 übersprungen (je 118 Tests). Alle fünf neuen Regressionstests bestanden je Plattform; Publish erfolgreich und alle vier Assets als hochgeladen verifiziert. Reale Darstellung auf Nutzer-PC, echte CDN-Abrufe und KI-Antworten noch nicht praktisch geprüft.
 
 ## [1.8.0](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.0) – Prism Studio
 - Prism-Instanzübersicht und konfigurierbare Launcher-Verbindung, neue Instanzen aus bestätigtem Plan, optionaler KI-Konzeptentwurf, Modrinth-Suche, gemeinsame Versionen/Loader und Pflichtabhängigkeiten.

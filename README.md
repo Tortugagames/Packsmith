@@ -4,7 +4,7 @@ Eine lokale, deutschsprachige Desktop-Anwendung zur Verwaltung und KI-gestützte
 
 ## Aktueller Projektstand und Entwicklung
 
-**Stabile Version: 1.8.0 (Stand 2026-12-03).** Die folgenden Dokumente sind der aktuelle Einstieg; ältere README-Abschnitte enthalten historische UI- und Update-Beschreibungen, die durch spätere Versionen ersetzt wurden.
+**Stabile Version: 1.8.1 (Stand 2026-12-03).** Die folgenden Dokumente sind der aktuelle Einstieg; ältere README-Abschnitte enthalten historische UI- und Update-Beschreibungen, die durch spätere Versionen ersetzt wurden.
 
 - [AGENTS.md](AGENTS.md) – Entwicklungsvorgaben und verbindliches Release-Gate
 - [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) – Architektur, Bedienung und Datengrenzen
@@ -227,10 +227,12 @@ Quellen: https://prismlauncher.org/wiki/getting-started/data-location/ ; https:/
 
 Verifiziert: [Release 1.8.0](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.0), [CI 47183982113](https://github.com/Tortugagames/Packsmith/actions/runs/47183982113). Windows 112 bestanden/1 übersprungen; Linux 110 bestanden/3 übersprungen; alle elf neuen Prism-Tests bestanden. Netzwerk- und Launcher-Aufrufe simuliert, Dateisystem- und Tkinter-GUI-Tests ausgeführt. ZIP, Prüfsummen und Recovery-Assets hochgeladen. Reale Prism-/Minecraft-Starts auf Nutzer-PC noch offen.
 
-## 1.8.1 – Chat & Theme Studio (Release-Kandidat)
+## 1.8.1 – Chat & Theme Studio
 
 - Modpacks → Neues Modpack: eigener Konzeptchat mit Folgefragen, Modellwahl und Stoppen. Version und Loader unter „Version & Loader“ optional einstellen. Modvorschläge prüfen, Plan ansehen, bestätigen. Nach erfolgreicher Erstellung wird der Konzeptchat samt Installationsplan als erster Chat des neuen Modpacks gespeichert; bestehende Chats bleiben erhalten. Bei Speicherfehler bleibt der Entwurf in der laufenden Anwendung erhalten.
 - Alle sieben Themes: Ivory, Midnight, Clay, Glacier, Lavender, Obsidian, Deep Ocean. App-eigene Dialoge und klassische Tk-Widgets folgen der Palette; native Betriebssystem-Dateidialoge, Meldungsfenster und Titelleisten folgen ggf. dem Betriebssystem.
 - Chat zeigt geladene öffentliche Modrinth-/CurseForge-Katalogbilder direkt im Nachrichtenverlauf, keine separaten Medienkarten unter dem Chat. PNG ohne Zusatzpaket, JPEG/WebP/GIF mit optional installiertem Pillow; nicht unterstützte, blockierte oder nicht erreichbare Bilder bleiben als Link bzw. ohne Vorschau. Ältere Bilder nur, soweit im lokalen Cache vorhanden. Keine Bildgenerierungs-API oder zusätzlichen Modellaufrufe. Maximal acht Bilddownloads pro Antwort, 4 MiB je Bild und 64 Dateien im Cache. Kompatibilitätsmodus bleibt textbasiert.
 - Markdown-Tabellen, einfache horizontale Zahlenbalken (chart-Codeblock mit Beschriftung | Zahl), Ablaufdiagramme (flow-Codeblock, ein Schritt pro Zeile), kopierbare Texte. Charts zeigen die vom Modell angegebenen Zahlen, keine selbst gemessenen Werte.
 - Fortschritt unten neben Grasblock; Arbeitsschritte separat aufrufbar. Animiertes Statussymbol am Assistenten während KI-Aufträgen. Antworten möglichst kurz und verständlich, Niveau 10. Klasse. Bestehende ChatGPT-Plananbindung unverändert; Folgefragen nutzen bis zu sechs abgeschlossene Dialogpaare im Konzeptchat. Keine automatische Wiederholung, keine neue KI-API. [Responses-Referenz](https://developers.openai.com/api/reference/resources/responses/methods/create).
+
+Verifikation: [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47190813590) · [Release 1.8.1](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.1). Windows 117 bestanden/1 übersprungen; Linux 115 bestanden/3 übersprungen (je 118 Tests). Alle fünf neuen Regressionstests bestanden je Plattform; Publish erfolgreich und alle vier Assets als hochgeladen verifiziert. Reale Darstellung auf Nutzer-PC, echte CDN-Abrufe und KI-Antworten noch nicht praktisch geprüft.
