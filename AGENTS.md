@@ -1,6 +1,6 @@
 # Packsmith – verbindliche Entwicklungsvorgaben
 
-Stand: 2026-12-03, stabile Version 1.8.5. Gilt für das gesamte Repository. Bei einem neuen Chat zuerst diese Datei und PROJECT_CONTEXT.md lesen, danach ROADMAP.md, KNOWN_ISSUES.md, DESIGN.md und CHANGELOG.md sowie die betroffenen Quelldateien. Tatsächlichen Branch- und Release-Stand prüfen, nicht aus alten Chat-Aussagen ableiten. Neuere ausdrückliche Nutzerentscheidungen haben Vorrang.
+Stand: 2026-12-03, stabile Version 1.8.6. Gilt für das gesamte Repository. Bei einem neuen Chat zuerst diese Datei und PROJECT_CONTEXT.md lesen, danach ROADMAP.md, KNOWN_ISSUES.md, DESIGN.md und CHANGELOG.md sowie die betroffenen Quelldateien. Tatsächlichen Branch- und Release-Stand prüfen, nicht aus alten Chat-Aussagen ableiten. Neuere ausdrückliche Nutzerentscheidungen haben Vorrang.
 
 ## Arbeitsweise
 - Deutschsprachige, unkomplizierte Bedienung; funktionierende Lösungen statt unnötiger Komplexität. Nutzer möchte konkrete Umsetzung im Repository, wenn er einen Entwicklungsschritt freigibt. Vorschläge allein sind keine Freigabe.
@@ -54,3 +54,5 @@ Stand: 2026-12-03, stabile Version 1.8.5. Gilt für das gesamte Repository. Bei 
 
 ## Launcher-Erweiterung (freigegeben)
 - Kein eigener CurseForge-API-Key notwendig. Quellreihenfolge lokale Bibliothek, Modrinth, autorisierte Entwicklerquellen, externe Clients. Modpackbild links und Launcher-Zugehörigkeit rechts; stabilen Kartenrenderer bewahren. Keine undokumentierten Client-Endpunkte/Schlüssel oder unbelegte Automatisierungsversprechen.
+
+Release-Verifikation 1.8.6: Windows- und Linux-Testjobs sowie Publish erfolgreich für Commit cf0e15c14ef4e77852c87bf4d6a3c41efa93f5cc; alle vier ZIP-/SHA-256-/Recovery-Assets als uploaded bestätigt. [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47217202444) · [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.6). Reale CurseForge-Client-Nutzung und Installation auf Nutzer-PC nicht bestätigt; weitere Quellintegration offen.
