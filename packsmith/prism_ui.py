@@ -3,7 +3,7 @@ import copy,subprocess,json,base64,webbrowser,threading,queue
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk,filedialog,messagebox
-from . import prism,design,chat_format,curseforge,sources,launcher_art
+from . import prism,design,chat_format,curseforge,sources,launcher_art,bridge
 from .chats import Chats
 from .chatgpt import CancelToken
 import time
@@ -15,7 +15,7 @@ from . import knowledge
 class PrismStudio:
     def build_prism(self,p,create_page):
         self.prism_messages=[];self.prism_pending_prompt='';self.prism_draft_timer=None;self.prism_restoring=True;self.prism_report=[];self.prism_connection_error='';self.prism_versions=[];self.manual_instances=[]
-        self.cf_connection=curseforge.Connection('');self.cf_rows=[];self.cf_error='';self.launcher_icons={};self.pack_icon_cache={};self.brand_icons={};self.brand_pictures={};self.source_watch_timer=None;self.source_watch_queue=None;self.source_watch_inputs=None;self.source_watch_stamp=None;self.source_watch_candidate=None;self.source_watch_cfg=None;self.prism_loaded=False;self.prism_connection=None;self.prism_rows=[];self.prism_page=0;self.prism_tests={};self.prism_plan=None;self.prism_approved_inputs=None
+        self.cf_connection=curseforge.Connection('');self.cf_rows=[];self.cf_error='';self.launcher_icons={};self.pack_icon_cache={};self.brand_icons={};self.brand_pictures={};self.source_watch_timer=None;self.source_watch_queue=None;self.source_watch_inputs=None;self.source_watch_stamp=None;self.source_watch_candidate=None;self.source_watch_cfg=None;self.prism_loaded=False;self.prism_connection=None;self.prism_rows=[];self.prism_page=0;self.prism_tests={};self.prism_plan=None;self.prism_approved_inputs=None;self.prism_partial=None;self.prism_partial_inputs=None
         self.prism_connection_text=tk.StringVar(value='Prism noch nicht geprüft')
         self.prism_state=tk.StringVar(value='Wähle Prism Launcher und seine Datenordner.')
         self.prism_name=tk.StringVar(value='Mein Modpack')
@@ -51,7 +51,7 @@ class PrismStudio:
         ttk.Entry(self.prism_advanced,textvariable=self.prism_projects).grid(row=4,column=1,sticky='ew',pady=2)
         r=self.row(self.prism_form);self.prism_controls=r;self.btn(r,'Mods suchen…',lambda:self.safe(self.prism_search)).pack(side='left');self.btn(r,'Version & Loader',self.prism_toggle_advanced,lock=False).pack(side='left',padx=4);self.btn(r,'Kompatibilität prüfen',self.prism_prepare,True).pack(side='right')
         ttk.Label(self.prism_form,textvariable=self.prism_state,style='Muted.TLabel',wraplength=620).pack(anchor='w')
-        r=self.row(self.prism_form);self.prism_create_button=self.btn(r,'Bestätigen & erstellen',self.prism_create,True);self.prism_create_button.pack(side='right')
+        r=self.row(self.prism_form);self.prism_create_button=self.btn(r,'Bestätigen & erstellen',self.prism_create,True);self.prism_create_button.pack(side='right');self.prism_bridge_button=self.btn(r,'Prism-Bridge…',self.prism_bridge_create,True);self.prism_bridge_button.pack(side='right',padx=4);self.prism_bridge_button.state(['disabled'])
         self.btn(r,'Manifest aus Export…',self.prism_manifest,lock=False).pack(side='left',padx=4);self.btn(r,'Manifest in Prism…',lambda:self.prism_manifest(True),lock=False).pack(side='left',padx=4);self.btn(r,'Prüfergebnis',self.prism_view_plan,lock=False).pack(side='left');self.btn(r,'Entwurf löschen',self.prism_reset_concept).pack(side='left',padx=4)
         self.prism_preview=tk.Text(self.prism_form,height=1) # retained for plan text, never packed
         self.prism_preview.configure(state='disabled')
@@ -112,13 +112,15 @@ class PrismStudio:
         self.prism_mod_summary.set((f'{len(tokens)} Mods ausgewählt'+(f' · {count} prüfen' if count else '')) if tokens else 'Keine Mods ausgewählt')
     def prism_invalidate(self):
         self.source_watch_stop()
-        self.prism_plan=None;self.prism_approved_inputs=None
+        self.prism_plan=None;self.prism_approved_inputs=None;self.prism_partial=None;self.prism_partial_inputs=None
+        if hasattr(self,'prism_bridge_button'):self.prism_bridge_button.state(['disabled'])
         if hasattr(self,'prism_preview'):self.settext(self.prism_preview,'')
         if hasattr(self,'prism_create_button'):
             self.prism_create_button.state(['disabled'])
             self.prism_state.set('Eingaben geändert – Installationsplan erneut prüfen.')
     def prism_sync_buttons(self):
         if self.busy or self.prism_plan is None:self.prism_create_button.state(['disabled'])
+        if self.busy or self.prism_partial is None:self.prism_bridge_button.state(['disabled'])
         if self.prism_cancel is None:self.prism_stop_button.state(['disabled'])
         self.prism_prompt.configure(state='disabled' if self.busy else 'normal')
     def prism_toggle_advanced(self):
@@ -239,7 +241,9 @@ class PrismStudio:
                 q=Path(instance);name=q.parent.name if q.name in ('minecraft','.minecraft') else q.name
                 rows.append(design.CardRow(instance,name,('Lokales Modpack',),[design.CardAction('Bearbeiten',lambda v=instance:self.open_root(v),True)],fallback='◆',badge='Lokal'))
                 continue
-            if source=='Prism':
+            if source=='Prism' and prism.bridge_pending(instance):
+                actions=[design.CardAction('Bridge fortsetzen…',lambda v=instance:self.prism_bridge_review(v),True),design.CardAction('Starten',lambda:None,False,False)]
+            elif source=='Prism':
                 actions=[design.CardAction('Bearbeiten',lambda v=instance:self.prism_edit(v)),
                     design.CardAction('Starten',lambda v=instance:self.prism_start(v),True),
                     design.CardAction('Test-Logs',lambda v=instance:self.prism_logs(v))]
@@ -248,7 +252,7 @@ class PrismStudio:
                     design.CardAction('Client öffnen',lambda v=instance:self.cf_open_client(v),True,bool(self.cf_connection.executable)),
                     design.CardAction('Mods finden…',lambda v=instance:self.cf_find_mod(v)),
                     design.CardAction('Test-Logs',lambda v=instance:self.cf_logs(v))]
-            rows.append(design.CardRow(str(instance.game),instance.name,(f'Minecraft {instance.minecraft} · {instance.loader} {instance.loader_version} · {instance.mods} Mods',),actions,self.launcher_picture(instance),'◆',source,self.brand_picture(source)))
+            rows.append(design.CardRow(str(instance.game),instance.name,(f'Minecraft {instance.minecraft} · {instance.loader} {instance.loader_version} · {instance.mods} Mods'+(' · Bridge offen' if source=='Prism' and prism.bridge_pending(instance) else ''),),actions,self.launcher_picture(instance),'◆',source,self.brand_picture(source)))
         self.prism_cards.set_rows(rows,'Keine erkannten Instanzen. Verbinde deinen Launcher oder erstelle ein Modpack.')
     def brand_picture(self,source):
         if source in self.brand_pictures:return self.brand_pictures[source]
@@ -400,7 +404,7 @@ class PrismStudio:
             self.prism_invalidate()
             def done(result):
                 if self.prism_inputs()!=inputs:return
-                plan,rows,error,stamp,target=result
+                plan,rows,error,stamp,target,partial=result
                 if target and error:
                     g,l,v=target
                     if not self.prism_mc.get().strip():self.prism_mc.set(g)
@@ -409,6 +413,8 @@ class PrismStudio:
                 self.prism_report=rows;self.prism_update_summary()
                 if error:
                     self.prism_state.set('Mods noch offen · Ausgewählte Mods / Beschaffen öffnen.');self.settext(self.prism_preview,self.clean(error))
+                    if partial is not None:
+                        self.prism_partial=partial;self.prism_partial_inputs=self.prism_inputs();self.prism_bridge_button.state(['!disabled']);self.prism_state.set('Mods offen · direkt im neuen Prism-Modpack beschaffen (Prism-Bridge).')
                     if stamp is not None:self.source_watch_start(self.prism_inputs(),cfg,stamp)
                     if not automatic:self.details_window('Planprüfung',self.clean(error))
                     return
@@ -417,7 +423,7 @@ class PrismStudio:
                 self.prism_state.set('Plan geprüft · Minecraft '+plan.minecraft+' · '+plan.loader+' · '+str(len(plan.files))+' Dateien')
                 self.prism_create_button.state(['!disabled'])
             def work():
-                rows=[];target=None;network_stopped=False
+                rows=[];target=None;network_stopped=False;partial=None
                 try:
                     current=list(roots)
                     try:current.extend(curseforge.instances(curseforge.discover(cfg)))
@@ -426,9 +432,9 @@ class PrismStudio:
                     except (OSError,ValueError):pass
                     plan=sources.unified_plan(name,parsed,mc,'' if loader=='Automatisch' else loader,lv,instances=current,report=rows,progress=lambda s:self.events.put(('progress',None,s)));error=None
                 except (ValueError,RuntimeError) as e:
-                    plan=None;error=str(e);target=getattr(e,'target',None);network_stopped=getattr(e,'network_stopped',False) or any(x in str(e) for x in ('HTTP 401','HTTP 403','HTTP 429'))
+                    plan=None;error=str(e);target=getattr(e,'target',None);partial=getattr(e,'partial_plan',None);network_stopped=getattr(e,'network_stopped',False) or any(x in str(e) for x in ('HTTP 401','HTTP 403','HTTP 429'))
                 stamp=sources.source_stamp(cfg) if error and not network_stopped and (target or mc and loader in prism.UIDS) and any(row.get('ok') is False for row in rows) else None
-                return plan,rows,error,stamp,target
+                return plan,rows,error,stamp,target,partial
             self.task('Kompatible Versionen und Pflichtabhängigkeiten werden geprüft…',work,done)
         self.safe(f)
     def source_watch_stop(self):
@@ -483,6 +489,63 @@ class PrismStudio:
                     self.prism_clear_draft()
                     if not (self.ws and self.ws.pending):self.prism_edit(instance)
             self.task('Neue Instanz wird vorbereitet…',work,done)
+        self.safe(f)
+    def prism_bridge_create(self):
+        def f():
+            c=self.prism_require_connection();plan=self.prism_partial
+            if plan is None or self.prism_partial_inputs!=self.prism_inputs():raise ValueError('Plan erneut prüfen.')
+            c.command()
+            missing=[dict(x) for x in self.prism_report if x.get('ok') is False]
+            if not missing:raise ValueError('Keine offenen Mods.')
+            if self.proc and self.proc.poll() is None:raise ValueError('Prism zuerst schließen.')
+            summary=prism.describe(plan)+'\n\nOffen (noch nicht auf CurseForge bestätigt):\n'+'\n'.join(x['name'] for x in missing)
+            if not messagebox.askyesno('Prism Download Bridge',summary+'\n\nEine neue Zielinstanz anlegen? Prism dort für die Suche und Versionsprüfung öffnen. Noch keine automatische CurseForge-Installation.',parent=self):return
+            history=copy.deepcopy(self.prism_messages);self.prism_invalidate()
+            def work():
+                instance=prism.create(c,plan,lambda msg:self.events.put(('progress',None,msg)),bridge_missing=missing)
+                problem=None
+                try:
+                    if history:Chats(instance.game).seed_concept(history,summary)
+                except Exception as e:problem=str(e)
+                return instance,problem
+            def done(result):
+                instance,problem=result;self.prism_rows=[instance,*self.prism_rows];self.prism_page=0;self.prism_show_overview();self.prism_render()
+                if not problem:self.prism_clear_draft()
+                else:messagebox.showwarning('Bridge','Entwurf bleibt erhalten: '+self.clean(problem),parent=self)
+                self.status.set('Zielinstanz erstellt · Download Bridge offen.')
+                self.prism_bridge_review(instance,open_launcher=True)
+            self.task('Prism-Zielinstanz vorbereiten…',work,done)
+        self.safe(f)
+    def prism_bridge_review(self,instance,open_launcher=False):
+        if self.busy:return
+        def f():
+            c=self.prism_require_connection()
+            def done(result):
+                current,rows,issues,warnings,_=result
+                d=tk.Toplevel(self,bg=self.bg);d.title('Prism Download Bridge');d.geometry('760x580');d.transient(self)
+                self.section(d,current.name,'In Prism: Mods → Mods herunterladen → CurseForge. Projekt und passende Version prüfen, erst dann zum Download auswählen. Keine automatische Client-Steuerung.')
+                text='\n'.join(issues+warnings)
+                if text:ttk.Label(d,text=self.clean(text[:1800]),style='Muted.TLabel',wraplength=700).pack(anchor='w',padx=8)
+                _,cards=self.card_area(d)
+                cards.set_rows([design.CardRow(x['token'],x['name'],(x['status'],),[design.CardAction('Suchbegriff kopieren',lambda v=x['name']:self.copy(v))],fallback='✓' if x['ok'] else '○') for x in rows],'Keine offenen Mods.')
+                footer=self.row(d)
+                def open_target():
+                    self.safe(lambda:prism.show_instance(c,current))
+                def recheck():
+                    d.destroy();self.prism_bridge_review(current)
+                def finish():
+                    if self.busy:return
+                    if not messagebox.askyesno('Bridge abschließen','Prism-Downloads beendet? Prüfergebnis bestätigt nur Dateien und Metadaten, keinen erfolgreichen Spielstart. '+('Abhängigkeitshinweise beachten.' if warnings else ''),parent=d):return
+                    d.destroy()
+                    def finished(value):
+                        final,_,_=value;self.prism_rows=[final if x.id==final.id else x for x in self.prism_rows];self.prism_render();self.status.set('Download Bridge abgeschlossen · Teststart möglich.')
+                    self.task('Zielinstanz abschließend prüfen…',lambda:bridge.finish(c,current),finished)
+                self.btn(footer,'Prism öffnen',open_target,True,lock=False).pack(side='left')
+                self.btn(footer,'Erneut prüfen',recheck,lock=False).pack(side='left',padx=4)
+                button=self.btn(footer,'Abschließen',finish,True,lock=False);button.pack(side='right')
+                if issues or not all(x['ok'] for x in rows):button.state(['disabled'])
+                if open_launcher:open_target()
+            self.task('Bridge-Dateien und Herkunft prüfen…',lambda:bridge.review(c,instance),done)
         self.safe(f)
     def prism_external_profiles(self):
         if self.busy:return

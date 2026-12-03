@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 import hashlib,json,os,re,shutil,subprocess,sys,tempfile,uuid,zipfile
-from .core import jar_info,log_report,redact
+from .core import jar_info,target_mod_info,loader_matches,log_report,redact
 from .services import Catalog,api,request,CatalogHTTPError
 
 UIDS={'forge':'net.minecraftforge','neoforge':'net.neoforged','fabric':'net.fabricmc.fabric-loader','quilt':'org.quiltmc.quilt-loader'}
@@ -117,7 +117,13 @@ def verify_instance(connection,instance):
     return current
 def launch(connection,instance):
     current=verify_instance(connection,instance)
+    if bridge_pending(current):raise ValueError('Download Bridge noch offen. Erst fehlende Mods prüfen.')
     return subprocess.Popen([*connection.command(),'--launch',current.id],shell=False)
+BRIDGE_MARKER='packsmith-bridge.json'
+def bridge_pending(instance):
+    marker=instance.folder/BRIDGE_MARKER
+    return marker.exists() or linked(marker)
+
 def show_instance(connection,instance):
     current=verify_instance(connection,instance)
     return subprocess.Popen([*connection.command(),'--show',current.id],shell=False)
@@ -356,7 +362,7 @@ def describe(plan):
         '',*[f'{title} ({provider}: {pid})' for provider,pid,title in plan.projects],
         '',*[f"{f['path']} · {f['display_version']} · {'Lokal (Modrinth verifiziert)' if f.get('local_path') and f['provider']=='Modrinth' else f['provider']}" for f in plan.files],
         '', 'Versions-/Abhängigkeitsmetadaten geprüft; keine Laufzeitgarantie. JARs enthalten ausführbaren Code. Prism lädt Minecraft/Java/Loader beim Start selbst.'])
-def create(connection,plan,progress=lambda s:None):
+def create(connection,plan,progress=lambda s:None,*,bridge_missing=()):
     """Only writes a brand-new instance; instance.cfg is published last."""
     root=checked_root(connection);data=safe_dir(connection.data)
     if not valid_name(plan.name) or not valid_token(plan.minecraft) or plan.loader not in {*UIDS,'vanilla'} or (plan.loader!='vanilla' and not valid_token(plan.loader_version)):raise ValueError('Ungültiger Instanzplan.')
@@ -390,9 +396,9 @@ def create(connection,plan,progress=lambda s:None):
             p=mods/filename
             with p.open('xb') as out:out.write(blob)
             if not zipfile.is_zipfile(p):raise ValueError('Ungültiges JAR: '+filename)
-            info=jar_info(p);current={x for x in info['ids'] if x}
+            info=target_mod_info(jar_info(p),plan.loader,plan.minecraft);current={x for x in info['ids'] if x}
             if info['issue']:raise ValueError('Mod-Metadaten nicht lesbar: '+filename)
-            if info['loader'] not in ('?',plan.loader) and not (plan.loader=='quilt' and info['loader']=='fabric') and not (plan.loader=='neoforge' and info['loader']=='forge'):raise ValueError('JAR-Loader stimmt nicht mit dem Plan überein: '+filename)
+            if not loader_matches(info,plan.loader,plan.minecraft):raise ValueError('JAR-Loader stimmt nicht mit dem Plan überein: '+filename+' · erwartet '+plan.loader+' · erkannt '+(', '.join(info['loaders']) or info['loader']))
             if ids&current:raise ValueError('Doppelte Mod-ID im Plan.')
             ids|=current
             if f.get('local_path') or f['provider']=='GitHub':
@@ -406,11 +412,14 @@ def create(connection,plan,progress=lambda s:None):
         if plan.loader!='vanilla':components.append({'uid':UIDS[plan.loader],'version':plan.loader_version})
         (stage/'mmc-pack.json').write_text(json.dumps({'formatVersion':1,'components':components},indent=2),encoding='utf-8')
         (stage/'instance.cfg').write_text('InstanceType=OneSix\nname='+plan.name+'\niconKey=default\n',encoding='utf-8')
+        if bridge_missing:
+            from .bridge import make_record
+            (stage/BRIDGE_MARKER).write_text(json.dumps(make_record(plan,bridge_missing),ensure_ascii=False),encoding='utf-8')
         progress('Neue Instanz bereitstellen')
         if checked_root(connection)!=root or safe_dir(data)!=data:raise ValueError('Prism-Ordner hat sich geändert.')
         target.mkdir(exist_ok=False)
         try:
-            for name in ('minecraft','mmc-pack.json','instance.cfg'):
+            for name in ('minecraft','mmc-pack.json',*((BRIDGE_MARKER,) if bridge_missing else ()), 'instance.cfg'):
                 if linked(target) or (target/name).exists() or linked(target/name):raise ValueError('Zielkonflikt; keine Datei überschrieben.')
                 os.rename(stage/name,target/name)
         except Exception as e:

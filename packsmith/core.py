@@ -270,24 +270,58 @@ class Workspace:
         m['status']='restored'; atomic_write(folder/'manifest.json',json.dumps(m,indent=2).encode())
 
 def jar_info(p):
-    info={'name':p.name.removesuffix('.disabled').removesuffix('.jar'),'file':p.name,'enabled':not p.name.endswith('.disabled'),'ids':[],'version':'','loader':'?','requires':[],'issue':''}
+    """Parse each top-level loader descriptor independently; no class execution."""
+    info={'name':p.name.removesuffix('.disabled').removesuffix('.jar'),'file':p.name,'enabled':not p.name.endswith('.disabled'),'ids':[],'version':'','loader':'?','requires':[],'issue':'','loaders':[],'variants':{},'descriptor_errors':{}}
     try:
         with zipfile.ZipFile(p) as z:
             def read(n):
-                if z.getinfo(n).file_size>512*1024: raise ValueError('Metadaten zu groß')
-                return z.read(n).decode('utf-8',errors='replace')
+                if z.getinfo(n).file_size>512*1024:raise ValueError('Metadaten zu groß')
+                return z.read(n).decode('utf-8-sig')
             names=set(z.namelist())
-            if 'fabric.mod.json' in names:
-                m=json.loads(read('fabric.mod.json')); info.update(name=m.get('name') or info['name'],ids=[m['id']],version=str(m.get('version','')),loader='fabric',requires=list(m.get('depends',{})))
-            elif 'quilt.mod.json' in names:
-                m=json.loads(read('quilt.mod.json')).get('quilt_loader',{}); info.update(name=(m.get('metadata') or {}).get('name') or info['name'],ids=[m.get('id','')],version=str(m.get('version','')),loader='quilt',requires=[x.get('id') for x in m.get('depends',[]) if isinstance(x,dict) and x.get('id')])
-            elif names&{'META-INF/neoforge.mods.toml','META-INF/mods.toml'}:
-                n='META-INF/neoforge.mods.toml' if 'META-INF/neoforge.mods.toml' in names else 'META-INF/mods.toml'; m=tomllib.loads(read(n)); mods=m.get('mods',[])
-                info.update(name=', '.join(str(x.get('displayName') or x.get('modId','')) for x in mods) or info['name'],ids=[x['modId'] for x in mods],version=', '.join(str(x.get('version','')) for x in mods),loader='neoforge' if 'neoforge' in n else 'forge',requires=[x['modId'] for d in m.get('dependencies',{}).values() for x in d if x.get('mandatory') is True or x.get('type')=='required'])
-            elif 'mcmod.info' in names:
-                m=json.loads(read('mcmod.info')); mods=m if isinstance(m,list) else m.get('modList',[]); info.update(name=', '.join(str(x.get('name') or x.get('modid','')) for x in mods) or info['name'],ids=[x.get('modid','') for x in mods],version=', '.join(str(x.get('version','')) for x in mods),loader='forge')
-    except Exception as e: info['issue']=str(e)
+            descriptors=[('fabric','fabric.mod.json'),('quilt','quilt.mod.json'),('neoforge','META-INF/neoforge.mods.toml'),('forge','META-INF/mods.toml'),('forge','mcmod.info')]
+            for loader,n in descriptors:
+                if n not in names or loader in info['variants']:continue
+                try:
+                    if sum(x.filename==n for x in z.infolist())!=1:raise ValueError('Doppelter Deskriptor')
+                    if loader=='fabric':
+                        m=json.loads(read(n));v=dict(name=m.get('name') or info['name'],ids=[m['id']],version=str(m.get('version','')),requires=list(m.get('depends',{})))
+                    elif loader=='quilt':
+                        m=json.loads(read(n))['quilt_loader'];v=dict(name=(m.get('metadata') or {}).get('name') or info['name'],ids=[m['id']],version=str(m.get('version','')),requires=[x.get('id') for x in m.get('depends',[]) if isinstance(x,dict) and x.get('id')])
+                    elif n.endswith('.toml'):
+                        m=tomllib.loads(read(n));mods=m.get('mods',[])
+                        v=dict(name=', '.join(str(x.get('displayName') or x.get('modId','')) for x in mods) or info['name'],ids=[x['modId'] for x in mods],version=', '.join(str(x.get('version','')) for x in mods),requires=[x['modId'] for d in m.get('dependencies',{}).values() for x in d if x.get('mandatory') is True or x.get('type')=='required'])
+                    else:
+                        m=json.loads(read(n));mods=m if isinstance(m,list) else m.get('modList',[])
+                        v=dict(name=', '.join(str(x.get('name') or x.get('modid','')) for x in mods) or info['name'],ids=[x.get('modid','') for x in mods],version=', '.join(str(x.get('version','')) for x in mods),requires=[])
+                    if not v['ids'] or not all(isinstance(x,str) and x for x in v['ids']) or not all(isinstance(x,str) for x in v['requires']) or not isinstance(v['name'],str):raise ValueError('Ungültige Mod-Metadaten')
+                    if loader in info['descriptor_errors']:continue
+                    info['variants'][loader]=v
+                except (ValueError,TypeError,KeyError,AttributeError,RuntimeError,OSError) as e:
+                    info['descriptor_errors'][loader]=n+': '+str(e)
+            info['loaders']=list(info['variants'])
+            if info['loaders']:
+                primary=info['loaders'][0];info.update(info['variants'][primary],loader=primary)
+            elif info['descriptor_errors']:info['issue']='; '.join(info['descriptor_errors'].values())
+    except Exception as e:info['issue']=str(e)
     return info
+
+def target_mod_info(info,loader,minecraft=''):
+    """Return a target-specific view, keeping incompatible or corrupt files visible."""
+    variants=info.get('variants',{});errors=info.get('descriptor_errors',{})
+    chosen=loader if loader in variants else None
+    if loader in errors:return {**info,'issue':errors[loader]}
+    if chosen is None and loader=='quilt' and 'fabric' in variants:chosen='fabric'
+    if chosen is None and loader=='neoforge' and 'forge' in variants:
+        if minecraft=='1.20.1' or 'neoforge' in variants['forge']['requires']:chosen='forge'
+    if chosen is not None:return {**info,**variants[chosen],'loader':chosen,'issue':''}
+    return info
+
+def loader_matches(info,loader,minecraft=''):
+    if loader in info.get('descriptor_errors',{}):return False
+    actual=target_mod_info(info,loader,minecraft)
+    if actual.get('issue'):return False
+    return (actual['loader'] in ('?',loader) or loader=='quilt' and actual['loader']=='fabric' or
+            loader=='neoforge' and actual['loader']=='forge' and (minecraft=='1.20.1' or 'neoforge' in actual['requires']))
 
 # Stat-keyed metadata only; never cache the actual JAR contents or trust this
 # cache for write authorization. Each inventory enumerates the real directory.
@@ -307,7 +341,7 @@ def _inventory_valid(info,name):
     return (isinstance(info,dict) and info.get('file')==name and
             info.get('enabled')==(not name.endswith('.disabled')) and not info.get('issue') and
             all(isinstance(info.get(k),str) for k in ('name','version','loader','issue')) and
-            all(isinstance(info.get(k),list) and all(isinstance(v,str) for v in info[k]) for k in ('ids','requires')))
+            all(isinstance(info.get(k),list) and all(isinstance(v,str) for v in info[k]) for k in ('ids','requires','loaders')) and isinstance(info.get('variants'),dict) and isinstance(info.get('descriptor_errors'),dict))
 
 def inventory(root,*,persistent=False,force=False):
     root=Path(root).resolve()
@@ -318,7 +352,7 @@ def inventory(root,*,persistent=False,force=False):
         try:
             if cache_path.stat().st_size<=INVENTORY_DISK_LIMIT:
                 obj=read_json(cache_path,{})
-                if isinstance(obj,dict) and obj.get('schema')==1 and isinstance(obj.get('entries'),dict):disk=obj['entries']
+                if isinstance(obj,dict) and obj.get('schema')==2 and isinstance(obj.get('entries'),dict):disk=obj['entries']
         except (OSError,ValueError):pass
     fresh={};result=[]
     for p in sorted((root/'mods').glob('*'),key=lambda p:p.name.lower()):
@@ -349,7 +383,7 @@ def inventory(root,*,persistent=False,force=False):
         result.append(_copy.deepcopy(info))
     if persistent and fresh!=disk:
         try:
-            payload=json.dumps({'schema':1,'entries':fresh},ensure_ascii=False,separators=(',',':')).encode()
+            payload=json.dumps({'schema':2,'entries':fresh},ensure_ascii=False,separators=(',',':')).encode()
             if len(payload)<=INVENTORY_DISK_LIMIT:
                 atomic_write(cache_path,payload)
                 paths=sorted(directory.glob('*.json'),key=lambda p:p.stat().st_mtime_ns,reverse=True)
@@ -358,11 +392,11 @@ def inventory(root,*,persistent=False,force=False):
     return result
 
 def diagnose(root,loader=''):
-    mods=inventory(root); active=[m for m in mods if m['enabled']]; ids={}; warnings=[]
+    mods=inventory(root); active=[target_mod_info(m,loader) if loader else m for m in mods if m['enabled']]; ids={}; warnings=[]
     for m in active:
         for mid in m['ids']: ids.setdefault(mid,[]).append(m['file'])
         if m['issue']: warnings.append(f'Metadaten/Archiv: {m["file"]}: {m["issue"]}')
-        if loader and m['loader']!='?' and m['loader']!=loader and not (loader=='quilt' and m['loader']=='fabric'): warnings.append(f'Loader prüfen: {m["file"]} ({m["loader"]}, Instanz {loader})')
+        if loader and not m['issue'] and not loader_matches(m,loader): warnings.append(f'Loader prüfen: {m["file"]} ({m["loader"]}, Instanz {loader})')
     for mid,files in ids.items():
         if len(files)>1: warnings.append(f'Doppelte Mod-ID {mid}: '+', '.join(files))
     ignore={'minecraft','java','forge','neoforge','fabricloader','quilt_loader','fabric-loader'}

@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib, json, os, re, urllib.parse, zipfile
 from . import prism, curseforge
-from .core import jar_info
+from .core import jar_info,target_mod_info,loader_matches
 from .services import Catalog, CatalogHTTPError, api
 
 BUILTINS={'minecraft','java','forge','neoforge','fabricloader','fabric-loader','quilt_loader','quilt-loader'}
@@ -35,8 +35,8 @@ def local_index(instances,mc,loader):
             count+=1
             try:
                 if path.stat().st_size>160*1024*1024:continue
-                info=jar_info(path)
-                if info['issue'] or not info['ids'] or info['loader']!=loader:continue
+                info=target_mod_info(jar_info(path),loader,mc)
+                if info['issue'] or not info['ids'] or not loader_matches(info,loader,mc):continue
                 aliases={norm(info['name']),*(norm(x) for x in info['ids'])}
                 result.append((path,info,aliases,cf_names.get(path.name),root))
             except (OSError,ValueError,TypeError):continue
@@ -234,10 +234,6 @@ def unified_plan(name,projects,mc='',loader='',lv='',*,instances=(),report=None,
             if isinstance(e,CatalogHTTPError) and e.status in (401,403,429):stop_network=True
             row['status']='Noch offen: '+str(e);missing.append(row['name'])
         rows.append(row)
-    if missing:
-        error=prism.PlanCheckError('Noch zu beschaffen: '+', '.join(missing)+'. Gewünschte Mods bleiben ausgewählt. Im passenden Launcher-Profil installieren und Plan erneut prüfen.',rows)
-        error.target=(mc,loader,lv);error.network_stopped=stop_network
-        raise error
     # Preserve the existing published incompatibility check for Modrinth files.
     seen={(f['provider'],f['project']):f['version'] for f in files.values()}
     for f in files.values():
@@ -248,7 +244,13 @@ def unified_plan(name,projects,mc='',loader='',lv='',*,instances=(),report=None,
             other=seen.get(('Modrinth',d.get('project_id')))
             if (other and (not d.get('version_id') or other==d['version_id'])) or (d.get('version_id') and d['version_id'] in [ver for (provider,_),ver in seen.items() if provider=='Modrinth']):
                 raise prism.PlanCheckError('Veröffentlichter Modkonflikt im Plan.',rows)
-    return prism.Plan(name.strip(),mc,loader,lv,tuple(canonical),tuple(files.values()))
+    plan=prism.Plan(name.strip(),mc,loader,lv,tuple(canonical),tuple(files.values()))
+    if missing:
+        error=prism.PlanCheckError('Noch zu beschaffen: '+', '.join(missing)+'. Gewünschte Mods bleiben ausgewählt.',rows)
+        error.target=(mc,loader,lv);error.network_stopped=stop_network
+        if not stop_network:error.partial_plan=plan
+        raise error
+    return plan
 
 def manifest_pairs(path,mc,loader,lv):
     """Read only the bounded manifest from a user-exported ZIP, never extract files."""
