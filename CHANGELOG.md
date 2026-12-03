@@ -53,5 +53,8 @@ Ivory/Sand/Sage-Design, damals Forest-Alternative, Windows-Startmenü und verbes
 ## [1.2.0](https://github.com/Tortugagames/Packsmith/releases/tag/v1.2.0) – Foundation
 Update-Sperre, Import-Selbsttest und Rollback; historischer Stand mit separater KI-API, lokaler Schlüssel-/Budgetverwaltung. Ältere Details im Release-Quellcode. Recovery startet Versionen vor 1.4.0 nicht.
 
-## Unreleased
-Nur Projektdokumentation zur Übergabe zwischen Chats; keine Softwareänderung oder neue Versionsnummer.
+## 1.8.0 – Prism Studio (Release-Kandidat, CI/Publish noch nicht bestätigt)
+- Prism-Instanzübersicht und konfigurierbare Launcher-Verbindung, neue Instanzen aus bestätigtem Plan, optionaler KI-Konzeptentwurf, Modrinth-Suche, gemeinsame Versionen/Loader und Pflichtabhängigkeiten.
+- Prüfsummen, sichere Dateinamen, isolierte neue Instanzen; kontrollierter Start und Auswertung neuer Test-Logs.
+- Neue Regressionstests für Dateisicherheit, Versionswahl, Plan-Konflikte, CLI, GUI und Planbestätigung; Test-/Veröffentlichungsstatus noch offen.
+

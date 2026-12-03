@@ -27,3 +27,6 @@ Forest wurde auf Wunsch entfernt und migriert zu Midnight. Schriftart, Größe u
 
 ## Technische Regeln
 Tk nur im UI-Thread; keine blockierenden Archiv-/Netzwerkzugriffe in UI-Callbacks. Bildcaches begrenzen, Layout nicht unnötig neu aufbauen. Kompatibilitätsmodus und sicherer Start beibehalten. Neue UI in allen fünf Themes, mit langen vorhandenen Chats, unterschiedlichen Fenstergrößen, Tastatur-/Mausbedienung und Windows-Tests überprüfen. Ein Mockup oder Linux-Prototyp ist keine Bestätigung der Windows-Darstellung.
+
+## Prism Studio (1.8.0)
+Modpacks als neuer Workspace-Eintrag, bestehende fünf Ansichten unverändert; paginierte Karten (20), kompakte Statuszeile, Starten/Bearbeiten/Test-Logs. Erstellungsformular mit klarer Trennung von optionalem KI-Konzept, überprüftem Plan und bestätigter Installation. Bestätigungsbutton bleibt bei fehlendem/veraltetem Plan sichtbar und deaktiviert. Alle Themes, gerundete Karten, schlichte Darstellung und bestehender Ladeblock bleiben erhalten. Keine neue Abhängigkeit.

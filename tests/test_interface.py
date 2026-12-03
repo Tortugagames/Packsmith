@@ -46,7 +46,7 @@ class InterfaceTests(unittest.TestCase):
                 if 'display' in str(e).lower():self.skipTest('GUI benötigt Display')
                 raise
             try:
-                app.update();self.assertEqual([app.nb.tab(x,'text') for x in app.nb.tabs()],['Assistent','Mods','Änderungen','Verlauf','Einstellungen']);self.assertEqual(app.theme.get(),'Ivory')
+                app.update();self.assertEqual([app.nb.tab(x,'text') for x in app.nb.tabs()],['Assistent','Mods','Änderungen','Verlauf','Einstellungen','Modpacks']);self.assertEqual(app.theme.get(),'Ivory')
                 app.nav_buttons[str(app.settings_tab)].invoke();app.update();self.assertEqual(app.nb.select(),str(app.settings_tab));self.assertEqual(app.nav_buttons[str(app.settings_tab)].cget('style'),'Selected.Nav.TButton')
                 app.theme.set('Midnight');app.apply_theme();self.assertEqual(app.bg,'#1c222c')
                 app.ws=core.Workspace(d);app.rootvar.set(d);app.session.data['profiles']={'a':{'client_id':'a','subject':'one'},'b':{'client_id':'b','subject':'two'}};app.session.data['active']='a';app.sync_share();self.assertFalse(app.share.get())

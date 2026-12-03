@@ -7,8 +7,8 @@ Stand 2026-12-03. Keine Termine oder Versionsnummern als verbindliche Zusage ver
 - 1.7.3/1.7.4: Chat Studio und Soft Studio mit sichtbaren Rundungen und Kompatibilitätsmodus.
 - 1.7.5: Performance-Optimierungen, Cache, inkrementelle UI und Minecraft-Grasblock-Ladeanimation. CI und Veröffentlichung bestätigt; praktische 1.7.5-Bestätigung noch offen.
 
-## Nächster größerer Entwicklungsschwerpunkt: Prism Launcher
-Bereits gewünschte Integration, früher als 1.8.0 vorgeschlagen. Vor Umsetzung konkrete Anforderungen mit Nutzer abstimmen. Ziel: bestehende Instanzen zuverlässiger erkennen, optional neue Instanzen erstellen/verwalten, passende Minecraft-Version und Loader aus Modanforderungen empfehlen, Start und Test unterstützen. Keine automatische Kontenanmeldung, kein unautorisierter Download von Minecraft/Java/Loader, keine riskanten Änderungen an bestehenden Instanzen. Offizielle Prism-Schnittstellen und tatsächliche Installationsstruktur prüfen. Erst ein kleiner sicherer Prototyp mit Testinstanz und Regressionstests.
+## Prism Launcher (1.8.0 freigegeben, Implementierung erfolgt; CI/Release noch prüfen)
+Freigabe erteilt: neue Übersicht mit Erkennung, Auswahl, Erstellen, Starten und Test-Logs. Umsetzung enthält Planprüfung (Modrinth, optional CurseForge), KI-Konzept über bestehenden Plan, eindeutige neue Ordner und lokale Logdiagnose. Offizielle CLI und Metadaten geprüft. Reale Prism-/Minecraft-Tests bleiben offen; automatisierte Regressionstests mit isolierter Instanz und simuliertem Launcher/Netzwerk. Kein automatischer Launcher-/Java-/Minecraft-Download durch Packsmith und keine Kontenübernahme.
 
 ## Weitere sinnvolle, noch nicht umgesetzte Ideen
 - Eigenständige Update-Prüfung innerhalb von Recovery, mit verifiziertem Download, Rollback und eigener Versionsnummer. Heute kann Packsmith eine neuere Recovery-Kopie mitliefern.
@@ -19,7 +19,7 @@ Bereits gewünschte Integration, früher als 1.8.0 vorgeschlagen. Vor Umsetzung 
 
 ## Vorschlag für die nächsten Entwicklungsphasen (noch nicht freigegeben)
 - Vor dem nächsten großen Feature: 1.7.5 auf dem Nutzer-PC bestätigen; bei konkreten Regressionen gezielter 1.7.x-Hotfix. Kein Pflicht-Release ohne Änderungsbedarf.
-- Prism Studio (möglicher 1.8.x-Zyklus): zuerst vorhandene Instanzen mit Version/Loader/Modzahl erkennen, auswählen und kontrolliert starten; dann neue Instanz aus bestätigtem Plan in separatem Verzeichnis erstellen. Offizielle Schnittstellen vor Implementierung prüfen. Keine Zugangsdaten übernehmen, keine bestehende Instanz überschreiben. Erst neue Testinstanz, dann echte Instanzen.
+- Prism Studio: siehe freigegebene Phase oben. Weitere Launcher-Funktionen nur nach Bedarf, insbesondere echte Starttests und zusätzliche Metadaten-/Kompatibilitätsfälle.
 - Mod Health / Test Studio: lokale Diagnose ohne KI-Anmeldung sichtbar machen (fehlende Pflichtabhängigkeiten, doppelte IDs, Loader-Hinweise, Logs); bestätigte Befunde von Heuristiken trennen. Testläufe und zugehörige neue Logs vergleichen; keine automatische Behauptung, Minecraft habe erfolgreich das Hauptmenü erreicht. Optionale KI-Erklärung und reversible Testgruppen nach Bestätigung.
 - Lokales, editierbares Modpack-Projektgedächtnis je Instanz: Ziele, Regeln, Entscheidungen und offene Aufgaben, getrennt vom Chatverlauf. Derzeit werden nur bis zu sechs abgeschlossene Dialogpaare als Modellkontext genutzt. Neue Gedächtnisinhalte transparent anzeigen, Vorschläge bestätigen lassen, begrenzten Kontext gezielt auswählen, widerrufbar halten; keine zusätzlichen KI-Aufrufe ohne Auftrag. Keine Übertragung ohne entsprechende Freigabe.
 - Anschließend optional Progression Studio: versionsgebundene Quest-/Rezeptplanung und Abhängigkeitsgraph aus verifizierten Daten, Vorschau und Backup vor Anwendung. Später portable Modpack-Profile und Export; keine ungeprüfte Weiterverteilung fremder JARs.

@@ -18,7 +18,8 @@ Stand 2026-12-03, Version 1.7.5 veröffentlicht. Historische Fehler sind nicht a
 - Websuche und Modelle abhängig vom Konto und der Schnittstelle. Keine automatisch bezahlten Fallbacks. 429 nicht automatisch wiederholen.
 - Metadaten-Cache basiert auf Dateiattributen; bei Verdacht auf veraltete Angaben Neu laden/Ctrl+R. Keine kryptografische Dateiidentität durch Cache garantiert.
 - Recovery-SHA-256 schützt gegen beschädigte Downloads, nicht gegen ein kompromittiertes Repository. Importtest ist kein kompletter GUI-Test. Downgrade kann neuere Datenformate anders interpretieren. Versionen vor 1.4.0 nicht über Recovery starten.
-- Keine vollständige Prism-Integration, kein Minecraft-Laufzeittest, keine universelle Modkonflikt-/Questgarantie. Keine komplette Welt- oder Instanzsicherung durch Datei-Backups.
+- 1.8.0 Release-Kandidat: Prism-Integration implementiert, echte Launcher-/Minecraft-Starts und Kontoanmeldung noch nicht praktisch verifiziert. Benutzerdefinierte Qt-INI-Pfadkodierungen bzw. Flatpak ohne direkte Programmdatei können manuelle Einrichtung erfordern; widersprüchliche Instanzordner blockieren Start/Erstellung. Noch kein vollständiger Constraint-/Mixin-Resolver oder Minecraft-Laufzeittest. Keine komplette Welt- oder Instanzsicherung durch Datei-Backups.
+- 1.8.0: Automatische Empfehlung auf gemeinsame veröffentlichte Modrinth-Releases und Prism-Metadaten begrenzt; bei Abhängigkeitskonflikten Version/Loader oder Modauswahl explizit anpassen. CurseForge benötigt explizite Auswahl. Unterbrochene finale Bereitstellung kann einen unvollständigen neuen Ordner hinterlassen, der nicht blind gelöscht wird.
 
 ## Fehlerdiagnose
 - Zuerst Version, OS, reproduzierbare Schritte und sichtbare Fehlermeldung erfassen. Keine persönlichen Pfade oder Zugangsdaten ins Repository übernehmen.

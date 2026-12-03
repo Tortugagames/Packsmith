@@ -15,7 +15,9 @@ import copy, time
 from collections import OrderedDict
 import urllib.parse
 
-class App(tk.Tk):
+from .prism_ui import PrismStudio
+
+class App(PrismStudio,tk.Tk):
     def __init__(self):
         super().__init__(); self.title('Packsmith · Minecraft Studio · '+__version__); self.geometry('1190x790'); self.minsize(890,620)
         self.cfg=settings(); self.updating=False; self.chats=None; self.ws=None; self.assistant=None; self.busy=False; self.events=queue.Queue(); self.results=[]; self.files=[]; self.mods=[]; self.versions=[]; self.proc=None
@@ -160,7 +162,7 @@ class App(tk.Tk):
         outer=ttk.Frame(self,padding=(22,15)); outer.pack(fill='both',expand=True)
         h=self.row(outer); self.brandmark=tk.Canvas(h,width=37,height=39,highlightthickness=0,bd=0); self.brandmark.pack(side='left',padx=(0,8)); self.label(h,'packsmith.','Brand.TLabel').pack(side='left'); self.label(h,'  STUDIO','Muted.TLabel').pack(side='left',pady=(8,0)); self.btn(h,'Updates',self.update_dialog).pack(side='right'); self.label(h,'v'+__version__,'Muted.TLabel').pack(side='right',padx=14)
         self.pack_shell=design.RoundedPanel(outer,self,radius=18,padding=10,edge=False);self.pack_shell.pack(fill='x',pady=(2,6))
-        r=ttk.Frame(self.pack_shell.body,style='Card.TFrame');r.pack(fill='x'); self.pack_icon=tk.Canvas(r,width=44,height=44,highlightthickness=0,bd=0,bg=self.panel);self.pack_icon.pack(side='left',padx=(0,10)); self.draw_pack_icon(); self.label(r,'Modpack','Section.TLabel').pack(side='left',padx=(0,12)); self.rootcombo=ttk.Combobox(r,textvariable=self.rootvar,values=([self.rootvar.get()] if self.rootvar.get() else known_instances(self.cfg)),style='Root.TCombobox'); self.rootcombo.pack(side='left',fill='x',expand=True); self.rootcombo.bind('<<ComboboxSelected>>',lambda e:self.safe(lambda:self.open_root(self.rootvar.get()))); self.rootcombo.bind('<Return>',lambda e:self.safe(lambda:self.open_root(self.rootvar.get()))); self.btn(r,'Öffnen',lambda:self.safe(lambda:self.open_root(self.rootvar.get()))).pack(side='left',padx=6); self.btn(r,'+ Modpack',self.pick_root).pack(side='left')
+        r=ttk.Frame(self.pack_shell.body,style='Card.TFrame');r.pack(fill='x'); self.pack_icon=tk.Canvas(r,width=44,height=44,highlightthickness=0,bd=0,bg=self.panel);self.pack_icon.pack(side='left',padx=(0,10)); self.draw_pack_icon(); self.label(r,'Modpack','Section.TLabel').pack(side='left',padx=(0,12)); self.rootcombo=ttk.Combobox(r,textvariable=self.rootvar,values=([self.rootvar.get()] if self.rootvar.get() else known_instances(self.cfg)),style='Root.TCombobox'); self.rootcombo.pack(side='left',fill='x',expand=True); self.rootcombo.bind('<<ComboboxSelected>>',lambda e:self.safe(lambda:self.open_root(self.rootvar.get()))); self.rootcombo.bind('<Return>',lambda e:self.safe(lambda:self.open_root(self.rootvar.get()))); self.btn(r,'Öffnen',lambda:self.safe(lambda:self.open_root(self.rootvar.get()))).pack(side='left',padx=6); self.btn(r,'Ordner…',self.pick_root).pack(side='left')
         r=ttk.Frame(self.pack_shell.body,style='Card.TFrame');r.pack(fill='x',pady=(2,0)); self.instance_info=tk.StringVar(value='Keine Instanz ausgewählt'); ttk.Label(r,textvariable=self.instance_info,style='Card.Muted.TLabel').pack(anchor='w',padx=54)
         r=ttk.Frame(outer); r.pack(side='bottom',fill='x',pady=(4,0)); r.configure(height=42);r.pack_propagate(False);self.progress=design.GrassLoader(r,self); ttk.Label(r,textvariable=self.status,style='Muted.TLabel').pack(side='left'); self.progress_row=r
         workspace=ttk.Frame(outer); workspace.pack(fill='both',expand=True,pady=(10,0))
@@ -230,8 +232,10 @@ class App(tk.Tk):
         r=self.row(p); self.label(r,'Schriftart').pack(side='left'); families=sorted(set(font.families(self)),key=str.casefold); choices=[f for f in ('Segoe UI','Segoe UI Variable Text','Arial','Inter','Verdana','DejaVu Sans','Noto Sans') if f in families]; choices=list(dict.fromkeys([self.font_family.get(),*choices])); family=ttk.Combobox(r,textvariable=self.font_family,values=choices,state='readonly',width=22);family.pack(side='left',padx=12);family.bind('<<ComboboxSelected>>',lambda e:self.safe(self.change_theme))
         r=self.row(p); self.label(r,'Schriftstärke').pack(side='left'); weight=ttk.Combobox(r,textvariable=self.font_weight,values=['Normal','Kräftig'],state='readonly',width=15);weight.pack(side='left',padx=12);weight.bind('<<ComboboxSelected>>',lambda e:self.safe(self.change_theme))
         r=self.row(p);self.simple_toggle=ttk.Checkbutton(r,text='Schlichte Darstellung (Kompatibilitätsmodus)',variable=self.simple_ui,command=lambda:self.safe(self.change_theme));self.simple_toggle.pack(side='left');self.buttons.append(self.simple_toggle)
-        self.label(p,'Enter senden · Shift+Enter Absatz · Strg+N neuer Chat · Alt+1–5','Muted.TLabel').pack(anchor='w',pady=8)
+        self.label(p,'Enter senden · Shift+Enter Absatz · Strg+N neuer Chat · Alt+1–6','Muted.TLabel').pack(anchor='w',pady=8)
         self.btn(p,'Datenordner öffnen',lambda:self.safe(self.open_data),lock=False).pack(anchor='w',pady=8)
+        self.prism_tab=page('Modpacks');self.build_prism(self.prism_tab)
+        self.nav_buttons[str(self.prism_tab)].pack(before=self.nav_buttons[str(self.chat_tab)],fill='x',pady=3)
         self.nb.bind('<<NotebookTabChanged>>',self.tab_changed); self.tab_changed()
     def tab_changed(self,event=None):
         selected=self.nb.select()
@@ -239,6 +243,7 @@ class App(tk.Tk):
         if selected==str(self.review_tab) and not self.busy:self.review()
         if selected==str(self.history_tab) and not self.busy:self.history()
         if selected==str(self.mods_tab) and not self.busy:self.filter_mods()
+        if hasattr(self,'prism_tab') and selected==str(self.prism_tab) and not self.busy and not self.prism_loaded:self.prism_scan()
     def suggest_prompt(self,text):
         if self.busy:return
         self.nb.select(self.chat_tab)
@@ -361,6 +366,7 @@ class App(tk.Tk):
         self.apply_theme();self.save();self.draw_pack_icon();self.mod_render_key=None;self.chat_render_key=None;self.render_chat();self.review()
         if self.nb.select()==str(self.mods_tab):self.filter_mods()
         if self.nb.select()==str(self.history_tab):self.history()
+        if self.nb.select()==str(self.prism_tab):self.prism_render()
     def pick_root(self):
         if self.busy:return
         p=filedialog.askdirectory(title='Minecraft-Instanzordner auswählen');
@@ -412,6 +418,7 @@ class App(tk.Tk):
         self.buttons[:]=[b for b in self.buttons if b.winfo_exists()]
         for b in self.buttons:b.state(['disabled'])
         self.lock_controls(True)
+        self.prism_sync_buttons()
         def run():
             try:self.events.put(('done',done,work()))
             except Exception as e:self.events.put(('error',None,str(e)))
@@ -461,8 +468,10 @@ class App(tk.Tk):
                     self.status.set('Fehler');self.account_status.set(self.session.label());self.render_chat();messagebox.showerror('Packsmith',self.clean(val),parent=self)
                 else:self.status.set('Bereit');self.safe(lambda:callback(val))
                 if self.updating:return
+                self.prism_sync_buttons()
                 if not self.busy:
                     self.review()
+                    if self.nb.select()==str(self.prism_tab) and not self.prism_loaded:self.prism_scan()
                     if self.nb.select()==str(self.mods_tab):self.filter_mods()
         except queue.Empty:pass
         if newest_live is not None and self.job_cancel is not None and not self.job_cancel.is_set():self.show_live(newest_live)

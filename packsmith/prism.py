@@ -1,0 +1,310 @@
+"""Prism Studio: isolated instance creation, discovery and test launch."""
+from dataclasses import dataclass
+from pathlib import Path
+import hashlib,json,os,re,shutil,subprocess,sys,tempfile,uuid,zipfile
+from .core import jar_info,log_report,redact
+from .services import Catalog,api,request
+
+UIDS={'forge':'net.minecraftforge','neoforge':'net.neoforged','fabric':'net.fabricmc.fabric-loader','quilt':'org.quiltmc.quilt-loader'}
+META='https://meta.prismlauncher.org/v1/'
+TOKEN=re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.+-]{0,100}$')
+PROJECT=re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]{0,100}$')
+SAFE_NAME=re.compile(r'^[\w][\w .()-]{0,79}$',re.UNICODE)
+RESERVED={'con','prn','aux','nul',*(f'com{i}' for i in range(1,10)),*(f'lpt{i}' for i in range(1,10))}
+def linked(p):
+    return p.is_symlink() or (hasattr(p,'is_junction') and p.is_junction())
+def safe_dir(p):
+    if not p:raise ValueError('Ordner fehlt.')
+    p=Path(p).expanduser().absolute()
+    if any(linked(a) for a in (p,*p.parents)) or not p.is_dir():raise ValueError('Ordner fehlt oder ist ein Link/Junction.')
+    return p.resolve()
+def small_text(p):
+    if any(linked(a) for a in (p,*p.parents)) or not p.is_file():raise ValueError('Datei fehlt oder ist ein Link.')
+    with p.open('rb') as f:raw=f.read(1024*1024+1)
+    if len(raw)>1024*1024:raise ValueError('Metadaten zu groß.')
+    return raw.decode('utf-8-sig')
+def ini_value(path,key):
+    try:
+        for line in small_text(path).splitlines():
+            if line.startswith(key+'='):return line.split('=',1)[1].strip().strip('"')
+    except (OSError,ValueError):pass
+    return ''
+@dataclass(frozen=True)
+class Connection:
+    executable:str
+    data:str
+    instances:str
+    def command(self):
+        p=Path(self.executable)
+        if not self.executable or not p.is_absolute() or not p.is_file():raise ValueError('Prism-Programmdatei auswählen.')
+        if p.suffix.lower() in ('.bat','.cmd','.ps1','.sh','.lnk') or (os.name=='nt' and p.suffix.lower()!='.exe'):raise ValueError('Direkte Prism-Programmdatei auswählen.')
+        if os.name!='nt' and not os.access(p,os.X_OK):raise ValueError('Prism-Datei ist nicht ausführbar.')
+        checked_root(self)
+        return [str(p),'--dir',self.data]
+def checked_root(connection):
+    data=safe_dir(connection.data);root=safe_dir(connection.instances)
+    raw=ini_value(data/'prismlauncher.cfg','InstanceDir') or 'instances'
+    expected=Path(raw).expanduser()
+    if not expected.is_absolute():expected=data/expected
+    if safe_dir(expected)!=root:raise ValueError('Instanzordner stimmt nicht mit Prism überein. Unter Prism → Einstellungen → Ordner korrigieren.')
+    if root==data or data.is_relative_to(root):raise ValueError('Ungültiger Instanzordner.')
+    return root
+
+def discover(cfg):
+    home=Path.home();exe=cfg.get('prism_executable','')
+    if not exe:
+        candidates=[shutil.which('prismlauncher'),shutil.which('prismlauncher.exe')]
+        if os.name=='nt':
+            for key in ('ProgramFiles','ProgramFiles(x86)','LOCALAPPDATA'):
+                if os.environ.get(key):
+                    b=Path(os.environ[key]);candidates.extend([b/'PrismLauncher'/'prismlauncher.exe',b/'Programs'/'PrismLauncher'/'prismlauncher.exe'])
+            candidates.append(home/'scoop/apps/prismlauncher/current/prismlauncher.exe')
+        elif sys.platform=='darwin':candidates.append(Path('/Applications/Prism Launcher.app/Contents/MacOS/prismlauncher'))
+        exe=next((str(Path(p).absolute()) for p in candidates if p and Path(p).is_file()),'')
+    data=cfg.get('prism_data','')
+    if not data:
+        roots=([Path(exe).parent] if exe else [])+[Path(os.environ.get('APPDATA',home/'.config'))/'PrismLauncher',home/'scoop/persist/prismlauncher',home/'.local/share/PrismLauncher',home/'.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher',home/'Library/Application Support/PrismLauncher']
+        data=next((str(p.absolute()) for p in roots if (p/'prismlauncher.cfg').is_file() or (p/'instances').is_dir()),'')
+    if not data:return Connection(exe,'','')
+    root=safe_dir(data);raw=ini_value(root/'prismlauncher.cfg','InstanceDir')
+    folder=Path(cfg.get('prism_instances') or raw or 'instances').expanduser()
+    if not folder.is_absolute():folder=root/folder
+    return Connection(exe,str(root),str(folder.absolute()))
+@dataclass(frozen=True)
+class Instance:
+    id:str
+    name:str
+    folder:Path
+    game:Path
+    minecraft:str
+    loader:str
+    loader_version:str
+    mods:int
+def inspect_instance(folder):
+    folder=safe_dir(folder)
+    if folder.name.startswith(('.','-')):raise ValueError('Keine startbare Instanz.')
+    cfg=folder/'instance.cfg'
+    if linked(cfg) or not cfg.is_file():raise ValueError('Keine Prism-Instanz.')
+    m=json.loads(small_text(folder/'mmc-pack.json'))
+    if not isinstance(m,dict) or not isinstance(m.get('components'),list):raise ValueError('Ungültiges Manifest.')
+    components={c.get('uid'):c.get('version','') for c in m['components'] if isinstance(c,dict)}
+    mc=components.get('net.minecraft','')
+    if not isinstance(mc,str) or not mc:raise ValueError('Minecraft-Version unbekannt.')
+    found=[k for k,v in UIDS.items() if v in components]
+    loader=found[0] if len(found)==1 else 'vanilla' if not found else 'unbekannt'
+    game=next((folder/n for n in ('minecraft','.minecraft') if (folder/n).is_dir()),None)
+    if game is None:
+        game=folder/'minecraft'
+        if linked(game) or game.exists():raise ValueError('Spielordner ungültig.')
+    else:game=safe_dir(game)
+    mods=game/'mods'
+    count=sum(1 for p in mods.iterdir() if p.name.lower().endswith(('.jar','.jar.disabled')) and not linked(p) and p.is_file()) if mods.is_dir() and not linked(mods) else 0
+    return Instance(folder.name,ini_value(cfg,'name') or folder.name,folder,game,mc,loader,str(components.get(UIDS.get(loader),'')),count)
+def instances(connection):
+    if not connection.instances or not Path(connection.instances).exists():return []
+    root=safe_dir(connection.instances);result=[]
+    for p in sorted(root.iterdir(),key=lambda x:x.name.casefold()):
+        if p.name.startswith('.') or linked(p) or not p.is_dir():continue
+        try:result.append(inspect_instance(p))
+        except (OSError,ValueError,TypeError):continue
+    return result
+def verify_instance(connection,instance):
+    root=safe_dir(connection.instances)
+    if instance.folder.parent!=root:raise ValueError('Instanz gehört nicht zum gewählten Prism-Ordner.')
+    if not instance.id or Path(instance.id).name!=instance.id or instance.id in ('.','..'):raise ValueError('Ungültige Instanz-ID.')
+    current=inspect_instance(root/instance.id)
+    if current.game!=instance.game:raise ValueError('Instanz hat sich geändert. Liste aktualisieren.')
+    return current
+def launch(connection,instance):
+    current=verify_instance(connection,instance)
+    return subprocess.Popen([*connection.command(),'--launch',current.id],shell=False)
+def log_snapshot(game):
+    game=Path(game)
+    if not game.exists() and not linked(game):return {}
+    game=safe_dir(game);result={}
+    for folder in (game/'logs',game/'crash-reports'):
+        if not folder.is_dir() or linked(folder):continue
+        paths=[p for p in folder.iterdir() if p.is_file() and not linked(p) and p.suffix in ('.log','.txt')]
+        for p in sorted(paths,key=lambda p:p.stat().st_mtime_ns,reverse=True)[:12]:
+            st=p.stat()
+            with p.open('rb') as f:
+                f.seek(max(0,st.st_size-4096));tail=f.read(4096)
+            result[str(p.relative_to(game))]=(st.st_mtime_ns,st.st_size,hashlib.sha256(tail).hexdigest())
+    return result
+def test_report(game,before):
+    game=Path(game);after=log_snapshot(game)
+    changed=[k for k,v in after.items() if before.get(k)!=v]
+    if not changed:return 'Seit dem Teststart keine neuen oder geänderten Logs erkannt. Kein Nachweis eines erfolgreichen Minecraft-Starts.'
+    out=['Seit Teststart neue/geänderte Dateien (letzte 512 KiB):']
+    for name in sorted(changed,key=lambda k:after[k][0],reverse=True)[:5]:
+        p=game/name
+        if any(linked(a) for a in (p,*p.parents)):continue
+        with p.open('rb') as f:
+            f.seek(max(0,p.stat().st_size-512*1024));data=f.read(512*1024).decode('utf-8','replace')
+        out.extend([name,redact(log_report(data))])
+    out.append('Heuristische Hinweise. Auch ein leerer Fehlerbericht oder Launcher-Exitcode 0 beweist keinen erfolgreichen Spielstart.')
+    return '\n\n'.join(out)
+def metadata(uid):
+    if uid not in {'net.minecraft','net.fabricmc.intermediary',*UIDS.values()}:raise ValueError('Unbekannte Metadatenkomponente.')
+    obj=api(META+uid+'/index.json',limit=24*1024*1024,timeout=35)
+    if obj.get('uid')!=uid or not isinstance(obj.get('versions'),list):raise ValueError('Ungültiger Prism-Metadatenindex.')
+    return obj['versions']
+def valid_token(value):
+    return isinstance(value,str) and TOKEN.fullmatch(value) is not None
+def loader_choices(mc,loader,fetch):
+    if not valid_token(mc):raise ValueError('Ungültige Minecraft-Version.')
+    if loader=='vanilla':return ['']
+    rows=fetch(UIDS[loader])
+    if loader in ('fabric','quilt') and not any(x.get('version')==mc for x in fetch('net.fabricmc.intermediary')):return []
+    valid=[]
+    for x in rows:
+        v=x.get('version');req=[r for r in x.get('requires',[]) if r.get('uid')=='net.minecraft']
+        if not valid_token(v):continue
+        if req and not all(r.get('equals')==mc for r in req):continue
+        if loader in ('forge','neoforge') and not req:continue
+        if x.get('type') not in (None,'release') and not x.get('recommended'):continue
+        valid.append(x)
+    valid.sort(key=lambda x:(bool(x.get('recommended')),x.get('releaseTime','')),reverse=True)
+    return list(dict.fromkeys(x['version'] for x in valid))
+def parse_projects(text):
+    result=[]
+    for token in re.split(r'[\s,;]+',text.strip()):
+        if not token:continue
+        provider,pid=('CurseForge',token[3:]) if token.startswith('cf:') else ('Modrinth',token.removeprefix('mr:'))
+        if not PROJECT.fullmatch(pid) or provider=='CurseForge' and not pid.isdigit():raise ValueError('Modrinth-ID/Slug oder cf:Zahl verwenden, keine URLs.')
+        if (provider,pid) not in result:result.append((provider,pid))
+    if len(result)>16:raise ValueError('Maximal 16 gewünschte Mods pro Plan.')
+    return result
+def concept(session,model,prompt):
+    if not session.ready or not model:raise ValueError('ChatGPT-Anmeldung, Credit-Sperre und Modell erforderlich.')
+    if not prompt.strip() or len(prompt)>4000 or redact(prompt)!=prompt:raise ValueError('Konzepttext fehlt, ist zu lang oder enthält mögliche Geheimnisse.')
+    answer=session.response(model,[{'role':'user','content':prompt}],
+        'Entwirf ein Minecraft-Modpack-Konzept. Gib ausschließlich JSON mit name (kurzer Name), concept (deutscher Entwurf mit Progression), mods (Liste von maximal 16 vermuteten Modrinth-Projekt-Slugs) zurück. Keine URLs, lokalen Pfade, Befehle oder behauptete Kompatibilität. Packsmith prüft Vorschläge separat. Keine Werkzeuge.',[])
+    raw='\n'.join(c.get('text','') for o in answer.get('output',[]) if o.get('type')=='message' for c in o.get('content',[]) if c.get('type')=='output_text').strip()
+    if raw.startswith(chr(96)*3):raw=re.sub(r'^'+re.escape(chr(96)*3)+r'(?:json)?\s*|\s*'+re.escape(chr(96)*3)+r'$', '',raw)
+    obj=json.loads(raw)
+    if not isinstance(obj,dict) or not isinstance(obj.get('name'),str) or not isinstance(obj.get('concept'),str) or not isinstance(obj.get('mods'),list):raise ValueError('KI-Konzept hat kein gültiges Format.')
+    return {'name':redact(obj['name'])[:80],'concept':redact(obj['concept'])[:8000],'mods':[x for x in obj['mods'][:16] if isinstance(x,str) and PROJECT.fullmatch(x)]}
+def version_key(v):
+    return tuple(int(x) for x in v.split('.')) if re.fullmatch(r'\d+(?:\.\d+)*',v) else ()
+def recommend(projects,mc='',loader='',cf_key='',fetch=None):
+    fetch=fetch or metadata
+    if mc and not valid_token(mc):raise ValueError('Ungültige Minecraft-Version.')
+    if loader and loader not in {*UIDS,'vanilla'}:raise ValueError('Unbekannter Loader.')
+    if projects and loader=='vanilla':raise ValueError('Mods benötigen einen Modloader.')
+    if any(p=='CurseForge' for p,_ in projects) and not (mc and loader):raise ValueError('Für CurseForge Minecraft-Version und Loader ausdrücklich auswählen.')
+    base=Catalog('unknown','forge',cf_key);canonical=[];common=None
+    for provider,pid in projects:
+        if provider=='Modrinth':
+            info=base.mr('project/'+pid)
+            if info.get('project_type')!='mod' or not PROJECT.fullmatch(str(info.get('id',''))):raise ValueError('Kein Mod-Projekt: '+pid)
+            pid=info['id'];rows=base.mr('project/'+pid+'/version',limit=24*1024*1024)
+            combos={(g,l) for v in rows if v.get('version_type')=='release' for g in v.get('game_versions',[]) if valid_token(g) for l in v.get('loaders',[]) if l in UIDS}
+            common=combos if common is None else common&combos
+            canonical.append((provider,pid,str(info.get('title') or pid)))
+        else:
+            c=Catalog(mc,loader,cf_key);info=c.cf('mods/'+str(int(pid)))
+            if not c.versions(pid,provider):raise ValueError('Keine passende CurseForge-Version: '+pid)
+            canonical.append((provider,pid,str(info.get('name') or pid)))
+    canonical=list(dict.fromkeys(canonical))
+    releases={x['version'] for x in fetch('net.minecraft') if x.get('type')=='release' and valid_token(x.get('version'))}
+    if common is None:common={(v,l) for v in releases for l in ([loader] if loader else ['fabric'])}
+    options=[(g,l) for g,l in common if g in releases and (not mc or mc==g) and (not loader or loader==l)]
+    options.sort(key=lambda p:(version_key(p[0]),p[0],p[1]),reverse=True)
+    if not options:raise ValueError('Keine gemeinsame veröffentlichte Minecraft-/Loader-Version. Modauswahl ändern.')
+    cached={}
+    def cached_fetch(uid):
+        if uid not in cached:cached[uid]=fetch(uid)
+        return cached[uid]
+    for g,l in options[:30]:
+        versions=loader_choices(g,l,cached_fetch)
+        if versions:return g,l,versions,canonical
+    raise ValueError('Kein bestätigter Prism-Loader für die geprüften Kandidaten.')
+@dataclass(frozen=True)
+class Plan:
+    name:str
+    minecraft:str
+    loader:str
+    loader_version:str
+    projects:tuple
+    files:tuple
+def valid_name(name):
+    return isinstance(name,str) and SAFE_NAME.fullmatch(name) and not name.endswith(('.', ' ')) and name.split('.')[0].lower() not in RESERVED
+def make_plan(name,projects,mc='',loader='',loader_version='',cf_key='',fetch=None):
+    name=name.strip()
+    if not valid_name(name):raise ValueError('Kurzen, gültigen Instanznamen eingeben.')
+    mc,loader,versions,canonical=recommend(projects,mc,loader,cf_key,fetch)
+    lv=loader_version or versions[0]
+    if lv not in versions:raise ValueError('Loader-Version nicht in bestätigten Prism-Metadaten.')
+    files={};seen={}
+    if canonical:
+        catalog=Catalog(mc,loader,cf_key)
+        for provider,pid,title in canonical:
+            for f in catalog.plan(pid,provider):
+                k=(provider,f['project'])
+                if k in seen and seen[k]!=f['version']:raise ValueError('Widersprüchliche Abhängigkeitsversionen.')
+                seen[k]=f['version'];path=f['path'].casefold()
+                if path in files and files[path]!=f:raise ValueError('Kollidierende Installationsdateien.')
+                files[path]=f
+                if len(files)>50:raise ValueError('Installationsplan überschreitet 50 Dateien.')
+        for f in files.values():
+            if f['provider']=='Modrinth':
+                v=catalog.mr('version/'+f['version'])
+                for d in v.get('dependencies',[]):
+                    if d.get('dependency_type')!='incompatible':continue
+                    other=seen.get(('Modrinth',d.get('project_id')))
+                    if (other and (not d.get('version_id') or other==d['version_id'])) or (d.get('version_id') and d['version_id'] in [ver for (provider,_),ver in seen.items() if provider=='Modrinth']):raise ValueError('Veröffentlichter Modkonflikt im Plan.')
+    return Plan(name,mc,loader,lv,tuple(canonical),tuple(files.values()))
+def describe(plan):
+    return '\n'.join([plan.name,f'Minecraft {plan.minecraft} · {plan.loader} {plan.loader_version}',
+        f'{len(plan.projects)} gewünschte Projekte · {len(plan.files)} Installationsdateien (inkl. Pflichtabhängigkeiten)',
+        '',*[f'{title} ({provider}: {pid})' for provider,pid,title in plan.projects],
+        '',*[f"{f['path']} · {f['display_version']} · {f['provider']}" for f in plan.files],
+        '', 'Versions-/Abhängigkeitsmetadaten geprüft; keine Laufzeitgarantie. JARs enthalten ausführbaren Code. Prism lädt Minecraft/Java/Loader beim Start selbst.'])
+def create(connection,plan,progress=lambda s:None):
+    """Only writes a brand-new instance; instance.cfg is published last."""
+    root=checked_root(connection);data=safe_dir(connection.data)
+    if not valid_name(plan.name) or not valid_token(plan.minecraft) or plan.loader not in {*UIDS,'vanilla'} or (plan.loader!='vanilla' and not valid_token(plan.loader_version)):raise ValueError('Ungültiger Instanzplan.')
+    if len(plan.files)>50 or (plan.loader=='vanilla' and plan.files):raise ValueError('Ungültiger Installationsplan.')
+    slug=re.sub(r'[^A-Za-z0-9_-]+','-',plan.name).strip('-_')[:48] or 'modpack'
+    target=root/('packsmith-'+slug+'-'+uuid.uuid4().hex[:12])
+    with tempfile.TemporaryDirectory(prefix='.packsmith-',dir=root) as tmp:
+        stage=Path(tmp);game=stage/'minecraft';mods=game/'mods';mods.mkdir(parents=True)
+        ids=set();names=set();total=0
+        for n,f in enumerate(plan.files,1):
+            rel=f['path']
+            if not isinstance(rel,str) or not rel.startswith('mods/') or rel.count('/')!=1 or rel.casefold() in names:raise ValueError('Unsicherer oder doppelter Dateiname.')
+            filename=rel.split('/',1)[1]
+            if not filename or len(filename)>240 or filename.startswith('.') or not filename.lower().endswith('.jar') or re.search(r'[\\:<>"|?*\x00-\x1f]',filename):raise ValueError('Unsicherer Dateiname.')
+            if filename.split('.')[0].lower() in RESERVED:raise ValueError('Reservierter Dateiname.')
+            names.add(rel.casefold())
+            hashes={k:v for k,v in f['hashes'].items() if k in ('sha512','sha1','md5')}
+            if not hashes or not f['url'].startswith('https://'):raise ValueError('Download ohne sichere URL/Prüfsumme.')
+            progress(f'Mod {n}/{len(plan.files)}: {filename}')
+            blob=request(f['url'],limit=160*1024*1024,timeout=120);total+=len(blob)
+            if total>1024*1024*1024:raise ValueError('Gesamtplan überschreitet 1 GiB.')
+            if any(hashlib.new(k,blob).hexdigest().lower()!=str(v).lower() for k,v in hashes.items()):raise ValueError('Falsche Prüfsumme: '+filename)
+            p=mods/filename
+            with p.open('xb') as out:out.write(blob)
+            if not zipfile.is_zipfile(p):raise ValueError('Ungültiges JAR: '+filename)
+            info=jar_info(p);current={x for x in info['ids'] if x}
+            if info['issue']:raise ValueError('Mod-Metadaten nicht lesbar: '+filename)
+            if info['loader'] not in ('?',plan.loader) and not (plan.loader=='quilt' and info['loader']=='fabric') and not (plan.loader=='neoforge' and info['loader']=='forge'):raise ValueError('JAR-Loader stimmt nicht mit dem Plan überein: '+filename)
+            if ids&current:raise ValueError('Doppelte Mod-ID im Plan.')
+            ids|=current
+        components=[{'uid':'net.minecraft','version':plan.minecraft,'important':True}]
+        if plan.loader!='vanilla':components.append({'uid':UIDS[plan.loader],'version':plan.loader_version})
+        (stage/'mmc-pack.json').write_text(json.dumps({'formatVersion':1,'components':components},indent=2),encoding='utf-8')
+        (stage/'instance.cfg').write_text('InstanceType=OneSix\nname='+plan.name+'\niconKey=default\n',encoding='utf-8')
+        progress('Neue Instanz bereitstellen')
+        if checked_root(connection)!=root or safe_dir(data)!=data:raise ValueError('Prism-Ordner hat sich geändert.')
+        target.mkdir(exist_ok=False)
+        try:
+            for name in ('minecraft','mmc-pack.json','instance.cfg'):
+                if linked(target) or (target/name).exists() or linked(target/name):raise ValueError('Zielkonflikt; keine Datei überschrieben.')
+                os.rename(stage/name,target/name)
+        except Exception as e:
+            try:target.rmdir()
+            except OSError:pass
+            raise RuntimeError('Bereitstellung unterbrochen. Nur neuen Packsmith-Ordner in Prism prüfen; bestehende Instanzen wurden nicht ersetzt.') from e
+    return inspect_instance(target)

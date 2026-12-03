@@ -43,6 +43,12 @@ Fünf Hauptbereiche: Assistent, Mods, Änderungen, Verlauf, Einstellungen. Einst
 - Plananbindung: Scope chatgpt.tokens.use.direct; Nutzer bestätigt deaktivierte Credit-Nutzung im Konto. Keine alternative kostenpflichtige KI-Schnittstelle. Modellverfügbarkeit und Websuche kontoabhängig. Anmeldedaten niemals in Prompts. Externe Dokumentation/Community-Beiträge sind keine geprüften Kompatibilitätsgarantien.
 - Anhänge nur nach Zustimmung übertragen; Rohdaten nicht dauerhaft im Chatverlauf gespeichert.
 
+## Prism Studio 1.8.0 (Implementierung, Release-Verifikation ausstehend)
+- packsmith/prism.py: Erkennung/Verbindungsprüfung, gemeinsame Mod-/Loader-Versionen, Installationsplan, isolierte Instanzerstellung, CLI-Start und Log-Vergleich.
+- packsmith/prism_ui.py: neue Modpacks-Übersicht, 20 Karten pro Seite, manuelle Verbindungsdaten, KI-Konzept und Modrinth-Suche, bestätigungspflichtige Erstellung, Bearbeiten/Starten/Test-Logs. Alle bisherigen Tabs bleiben. Neue Pfade in lokalen Einstellungen, keine Prism-Kontodaten.
+- Ein expliziter KI-Konzeptaufruf nutzt unverändert Session.response und das ausgewählte Modell, ohne Werkzeuge oder lokale Dateidaten. Slugs werden erst danach im Katalog bestätigt. Erstellungsplan ist unabhängig von vorhandener Instanz; Änderungen an Eingabefeldern verwerfen dessen Freigabestatus.
+- Prism lädt Spiel/Java/Loader selbst. Start mit --dir und --launch nach Instanz-ID, keine Shell. Logdiagnose lokal, kein Erfolgsnachweis. Neue Instanzen erhalten eindeutige Ordner-ID; Download/Hash/JAR-Prüfung vor Veröffentlichung. Kein Überschreiben bestehender Welten. Versionserkennung ist ein Metadatenabgleich, keine vollständige Kompatibilitätsprüfung.
+
 ## Performance seit 1.7.5
 Metadaten-Cache anhand Dateiidentität, Größe und Zeitstempeln: max. 4096 RAM-Einträge, acht Instanzcaches auf Disk, je max. 8 MiB. Neu laden/Ctrl+R erzwingt Neuanalyse. Cache ist kein kryptografischer Nachweis und ersetzt keine Änderungsprüfungen. Modliste und Chats im Worker laden; Icons nur für sichtbare Seite extrahieren, Tk-Bildcache begrenzen; Modauswahl ohne Karten-Neuaufbau; Suche 180 ms verzögert. Versteckte Karten erst bei Bedarf. Chat inkrementell bei unverändertem Layout/Seitenanfang, sonst regulär neu aufbauen. Tk-Operationen im UI-Thread.
 
