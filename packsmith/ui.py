@@ -22,16 +22,25 @@ class App(tk.Tk):
         self.theme=tk.StringVar(value=design.normalize(self.cfg.get('theme'))); self.scale=tk.StringVar(value=str(self.cfg.get('font',13) if self.cfg.get('font_v16') else max(13,int(self.cfg.get('font',13))))); self.font_family=tk.StringVar(value=self.cfg.get('font_family','Segoe UI' if sys.platform=='win32' else 'DejaVu Sans')); self.font_weight=tk.StringVar(value=self.cfg.get('font_weight','Normal')); self.mod_marked=set(); self.mod_images=[]; self.mod_page=0; self.mod_icons={}; self.mod_remote={}; self.chat_tables=[]; self.instance_image=None
         self.session=Session(); self.account_status=tk.StringVar(value=self.session.label()); self.model=tk.StringVar(value=self.cfg.get('chatgpt_model','')); self.cfkey=tk.StringVar(); self.key_status=tk.StringVar(); self.secret_entries=[]; self.load_keys()
         self.update_repo=tk.StringVar(value=updater.DEFAULT_REPO); self.share=tk.BooleanVar(value=False); self.status=tk.StringVar(value='Bereit'); self.pending_label=tk.StringVar(value='Keine Änderungen'); self.launch_cmd=tk.StringVar(value=self.cfg.get('launch_cmd',''))
-        self.job_cancel=None;self.job_pending=None;self.live_started=False;self.live_value='';self.work_steps=[];self.work_started=0;self.work_label=tk.StringVar();self.work_percent=tk.StringVar();self.work_elapsed=tk.StringVar();self.attach_paths=[];self.sidebar_open=False;self.drop_target=None;self.force_follow=False;self.chat_widgets=[]
+        self.job_cancel=None;self.job_pending=None;self.live_started=False;self.live_value='';self.work_steps=[];self.work_started=0;self.work_label=tk.StringVar();self.work_percent=tk.StringVar();self.work_elapsed=tk.StringVar();self.attach_paths=[];self.sidebar_open=False;self.drop_target=None;self.force_follow=False;self.chat_widgets=[];self.chat_limit=16;self.startup_pending=True;self.startup_timer=None
         self.marked=set(); self.review_images=[]; self.history_images=[]; self.chat_media=[]; self.offered=None; self.style=ttk.Style(self); self.style.theme_use('clam'); self.textwidgets=[]; self.trees=[]; self.buttons=[]; self.page_names={}; self.nav_buttons={}; self.apply_theme(); self.build(); self.apply_theme()
         self.after(80,self.poll); self.protocol('WM_DELETE_WINDOW',self.close)
         self.bind('<Control-o>',lambda e:self.pick_root()); self.bind('<Control-r>',lambda e:self.refresh()); self.bind('<Control-Shift-p>',lambda e:self.nb.select(self.review_tab)); self.nb.enable_traversal()
         for i in range(len(self.nb.tabs())): self.bind(f'<Alt-Key-{i+1}>',lambda e,n=i:self.nb.select(n))
         self.bind('<Control-n>',lambda e:self.new_chat())
         self.bind('<Control-comma>',lambda e:self.nb.select(self.settings_tab))
-        self.after(500,self.setup_desktop);self.after(700,self.setup_drop)
-        if self.rootvar.get() and Path(self.rootvar.get()).is_dir(): self.open_root(self.rootvar.get(),initial=True)
-        else: self.status.set('Wähle zuerst deinen Minecraft-Instanzordner.')
+        self.after(500,self.setup_desktop)
+        # Native Explorer subclassing is disabled until verified on a real Windows desktop.
+        self.startup_timer=self.after(150,self.start_saved_instance)
+    def start_saved_instance(self):
+        self.startup_pending=False;self.startup_timer=None
+        if self.busy or self.ws:return
+        if '--safe-mode' in sys.argv:
+            self.status.set('Sicherer Start · gespeicherte Instanz nicht automatisch geladen.')
+            return
+        if self.rootvar.get() and Path(self.rootvar.get()).is_dir():
+            self.safe(lambda:self.open_root(self.rootvar.get(),initial=True))
+        else:self.status.set('Wähle zuerst deinen Minecraft-Instanzordner.')
     def apply_theme(self):
         self.bg,self.panel,self.fg,self.muted,self.accent,self.sel,self.line,self.ink,dark=design.THEMES[design.normalize(self.theme.get())]
         try: sz=max(10,min(20,int(self.scale.get())))
@@ -54,7 +63,11 @@ class App(tk.Tk):
         s.configure('Workspace.TNotebook',background=self.bg,borderwidth=0,tabmargins=0)
         s.layout('Workspace.TNotebook.Tab',[])
         s.configure('Workspace.TFrame',background=self.bg)
-        design.style_round(self)
+        if os.name!='nt':design.style_round(self)
+        else:
+            disabled=design.blend(self.bg,'#808080',.22);muted=design.blend(self.fg,disabled,.45)
+            for name in ('TButton','Accent.TButton','Nav.TButton','Selected.Nav.TButton'):
+                s.map(name,background=[('disabled',disabled),('active',self.sel)],foreground=[('disabled',muted),('active',self.fg)],bordercolor=[('disabled',disabled)],lightcolor=[('disabled',disabled)],darkcolor=[('disabled',disabled)])
         if hasattr(self,'nav'):self.nav.configure(width=max(174,sz*13))
         if hasattr(self,'brandmark'):
             self.brandmark.configure(background=self.bg); self.brandmark.delete('all')
@@ -67,6 +80,9 @@ class App(tk.Tk):
             self.chat.tag_configure('assistant_name',foreground=self.accent if dark else '#42644d',font=(family,sz,'bold'),spacing1=14,spacing3=4)
             self.chat.tag_configure('message',spacing1=2,spacing3=12,lmargin1=18,lmargin2=18,rmargin=18)
             self.chat.tag_configure('user_message',background=self.bg,spacing1=8,spacing3=12,lmargin1=30,lmargin2=30,rmargin=18)
+            for tag,bg in [('md_table_header',self.bg),('md_table_even',design.blend(self.panel,self.bg,.4)),('md_table_odd',self.panel)]:
+                self.chat.tag_configure(tag,background=bg,foreground=self.fg,lmargin1=18,lmargin2=18,rmargin=18,spacing1=5,spacing3=5)
+            self.chat.tag_configure('md_table_header',font='PacksmithBold')
             self.chat.tag_configure('live',foreground=self.fg,lmargin1=18,lmargin2=18,rmargin=18,spacing3=3)
             self.chat.tag_configure('md_body',spacing1=2,spacing3=3,lmargin1=18,lmargin2=18,rmargin=18)
             self.chat.tag_configure('md_heading',font=(family,sz+2,'bold'),spacing1=12,spacing3=6,lmargin1=18,lmargin2=18,rmargin=18)
@@ -131,7 +147,8 @@ class App(tk.Tk):
         chatspace=ttk.Frame(p);chatspace.pack(fill='both',expand=True)
         self.chat_sidebar=ttk.Frame(chatspace,padding=(0,0,9,0));self.sidebar_tree=self.tree(self.chat_sidebar,['Chats'],[200]);self.sidebar_tree.bind('<Double-1>',lambda e:self.sidebar_select());self.sidebar_tree.bind('<Return>',lambda e:self.sidebar_select());r=self.row(self.chat_sidebar);self.btn(r,'Umbenennen',self.rename_chat).pack(side='left');self.btn(r,'Löschen',self.delete_sidebar_chat).pack(side='right')
         self.chat_main=ttk.Frame(chatspace);self.chat_main.pack(side='right',fill='both',expand=True)
-        self.chat=self.text(self.chat_main,readonly=True);chat_format.readonly(self.chat)
+        r=self.row(self.chat_main);self.older_button=self.btn(r,'Ältere Nachrichten',self.older_chat);self.older_button.pack(side='left');self.btn(r,'Letzte Antwort kopieren',self.copy_last,lock=False).pack(side='right')
+        self.chat=self.text(self.chat_main,readonly=True);chat_format.readonly(self.chat);self.chat.tag_raise('sel')
         self.chat_actions=ttk.Frame(self.chat_main);self.chat_actions.pack(fill='x',pady=(7,0))
         self.work_panel=ttk.Frame(self.chat_main,style='Card.TFrame',padding=9)
         r=self.row(self.work_panel);ttk.Label(r,textvariable=self.work_label,style='Muted.TLabel',wraplength=550).pack(side='left',fill='x',expand=True);ttk.Label(r,textvariable=self.work_elapsed,style='Muted.TLabel').pack(side='right',padx=7)
@@ -326,10 +343,10 @@ class App(tk.Tk):
         if (p/'minecraft').is_dir() and not (p/'mods').is_dir():p=p/'minecraft'
         if not p.is_dir():raise ValueError('Instanzordner nicht gefunden.')
         if not any((p/n).exists() for n in ('mods','config','options.txt','logs','versions')) and not messagebox.askyesno('Ordner prüfen','Keine typische Minecraft-Struktur gefunden. Trotzdem öffnen?'):return
-        self.reset_work_panel();self.attach_paths=[];self.render_attachments();self.marked.clear(); self.mod_marked.clear(); self.mod_page=0;self.mod_icons={};self.mod_remote={};self.mods=[];self.offered=None;self.chat_media=[]; self.ws=Workspace(p); self.rootvar.set(str(self.ws.root)); self.sync_share(); v,l=detect(p)
+        self.chat_limit=16;self.reset_work_panel();self.attach_paths=[];self.render_attachments();self.marked.clear(); self.mod_marked.clear(); self.mod_page=0;self.mod_icons={};self.mod_remote={};self.mods=[];self.offered=None;self.chat_media=[]; self.ws=Workspace(p); self.rootvar.set(str(self.ws.root)); self.sync_share(); v,l=detect(p)
         self.version.set(v); self.loader.set(l)
         self.instance_info.set('Minecraft '+(v or 'unbekannt')+'   ·   '+({'forge':'Forge','neoforge':'NeoForge','fabric':'Fabric','quilt':'Quilt'}.get(l,'Loader unbekannt')))
-        self.draw_pack_icon();self.filter_mods();self.assistant=None;self.chats=None;self.force_follow=True;self.prompt.delete('1.0','end');self.settext(self.chat,'Chatverlauf wird geladen …');self.load_chats();self.save();self.rootcombo.configure(values=known_instances(self.cfg));self.history();self.review();self.refresh()
+        self.draw_pack_icon();self.filter_mods();self.assistant=None;self.chats=None;self.force_follow=True;self.prompt.delete('1.0','end');self.settext(self.chat,'Chatverlauf wird geladen …');self.load_chats();self.save();self.rootcombo.configure(values=known_instances(self.cfg));self.review();self.refresh()
     def draw_pack_icon(self):
         if not hasattr(self,'pack_icon'):return
         c=self.pack_icon;c.configure(bg=self.bg);c.delete('all');self.instance_image=None
@@ -399,7 +416,9 @@ class App(tk.Tk):
                     self.status.set('Fehler');self.account_status.set(self.session.label());self.render_chat();messagebox.showerror('Packsmith',self.clean(val),parent=self)
                 else:self.status.set('Bereit');self.safe(lambda:callback(val))
                 if self.updating:return
-                if not self.busy:self.review();self.filter_mods()
+                if not self.busy:
+                    self.review()
+                    if self.nb.select()==str(self.mods_tab):self.filter_mods()
         except queue.Empty:pass
         if newest_live is not None and self.job_cancel is not None and not self.job_cancel.is_set():self.show_live(newest_live)
         if self.job_cancel is not None:
@@ -411,7 +430,9 @@ class App(tk.Tk):
             self.task('Modliste wird gelesen…',lambda:inventory(w.root),self.got_mods)
         self.safe(f)
     def got_mods(self,result):
-        self.mods=result;self.mod_icons={};self.mod_remote={};self.mod_marked.intersection_update(m['file'] for m in self.mods);self.filter_mods();self.history()
+        self.mods=result;self.mod_icons={};self.mod_remote={};self.mod_marked.intersection_update(m['file'] for m in self.mods)
+        if self.nb.select()==str(self.mods_tab):self.filter_mods()
+        if self.nb.select()==str(self.history_tab):self.history()
     def load_mod_art(self):
         if self.busy or not self.ws:return
         def f():
@@ -449,7 +470,7 @@ class App(tk.Tk):
             ttk.Label(body,text=' · '.join(v for v in (m.get('version',''),m.get('loader',''),status) if v),style='Card.TLabel').pack(anchor='w')
             self.btn(row,'Details',lambda v=m:self.details_window(v.get('name') or v['file'],v['file']+'\n\nMod-IDs: '+', '.join(v['ids'])+'\nAbhängigkeiten: '+', '.join(v['requires'])+'\n'+v.get('issue',''))).pack(side='right')
             for widget in (row,body,*body.winfo_children()):self.mod_cards._attach_wheel(widget)
-        artwork.trim_cache();self.mod_cards.update_idletasks();self.mod_canvas.yview_moveto(old_scroll)
+        artwork.trim_cache();self.mod_canvas.yview_moveto(old_scroll)
     def mark_mod(self,name):
         if self.busy:return
         if name in self.mod_marked:self.mod_marked.remove(name)
@@ -670,11 +691,19 @@ class App(tk.Tk):
         self.require();
         if not self.chats:raise ValueError('Chatverlauf nicht verfügbar.')
         if self.busy:return
-        self.reset_work_panel();self.attach_paths=[];self.render_attachments();self.force_follow=True;self.chats.new(); self.assistant=None; self.offered=None; self.chat_media=[]; self.render_chat(); self.render_chat_actions();self.refresh_sidebar()
+        self.chat_limit=16;self.reset_work_panel();self.attach_paths=[];self.render_attachments();self.force_follow=True;self.chats.new(); self.assistant=None; self.offered=None; self.chat_media=[]; self.render_chat(); self.render_chat_actions();self.refresh_sidebar()
     def load_chats(self):
         try: self.chats=Chats(self.ws.root);self.chat_media=next((m.get('media',[]) for m in reversed(self.chats.messages()) if m.get('role')=='assistant'),[]); self.render_chat();self.refresh_sidebar()
         except Exception as e:
             self.chats=None; self.settext(self.chat,'Chatverlauf konnte nicht geladen werden. Die Originaldaten bleiben erhalten.'); messagebox.showerror('Chatverlauf',str(e),parent=self)
+    def copy_last(self):
+        if self.chats:
+            answer=next((m['content'] for m in reversed(self.chats.messages()) if m.get('role')=='assistant'),None)
+            if answer is not None:self.copy(answer)
+    def older_chat(self):
+        if self.busy or not self.chats:return
+        self.chat_limit+=16;self.force_follow=False;self.render_chat()
+        self.chat.yview_moveto(0)
     def render_chat(self):
         messages=self.chats.messages() if self.chats else []
         follow=self.force_follow or self.chat.yview()[1]>=.998
@@ -682,22 +711,17 @@ class App(tk.Tk):
         anchor=self.chat.index('@0,0')
         for widget in self.chat_tables+self.chat_widgets:
             if widget.winfo_exists():widget.destroy()
-        self.chat_tables=[];self.chat_widgets=[];self.chat.configure(state='normal'); self.chat.delete('1.0','end');self.live_started=False;self.live_value=''
+        self.chat_tables=[];self.chat_widgets=[];self.chat.configure(state='normal');self.chat.delete('1.0','end');self.live_started=False;self.live_value=''
+        if hasattr(self,'older_button'):
+            self.older_button.configure(text=f'Ältere Nachrichten ({len(messages)-self.chat_limit})' if len(messages)>self.chat_limit else 'Ältere Nachrichten')
+            self.older_button.state(['!disabled'] if len(messages)>self.chat_limit and not self.busy else ['disabled'])
         if not messages:
-            self.chat.insert('end','Make it yours.\n','welcome'); self.chat.insert('end','Was möchtest du an deinem Modpack verändern?\n','welcome_sub')
-        for m in messages:
+            self.chat.insert('end','Make it yours.\n','welcome');self.chat.insert('end','Was möchtest du an deinem Modpack verändern?\n','welcome_sub')
+        for m in messages[-self.chat_limit:]:
             self.chat.insert('end','Du\n' if m['role']=='user' else 'Packsmith\n','user_name' if m['role']=='user' else 'assistant_name')
-            if m['role']=='user':
-                bubble=ttk.Frame(self.chat,style='Bubble.TFrame',padding=10)
-                cols=max(25,min(65,(self.chat.winfo_width()-70)//max(5,font.nametofont('TkDefaultFont').measure('0')) if self.chat.winfo_width()>100 else 45))
-                lines=sum(max(1,(len(line)+cols-1)//cols) for line in m['content'].split('\n'))
-                w=tk.Text(bubble,wrap='char',height=max(1,min(200,lines+1)),width=cols,bd=0,highlightthickness=0,relief='flat',padx=3,pady=3,bg=self.bg,fg=self.fg,font='TkDefaultFont',selectbackground=self.sel,selectforeground=self.fg)
-                w.insert('1.0',m['content']);w.pack(fill='both',expand=True);chat_format.readonly(w,self.chat);chat_format.bind_scroll(bubble,self.chat)
-                self.chat.window_create('end',window=bubble,padx=18,pady=5);self.chat.insert('end','\n');self.chat_widgets.append(bubble)
-            else:
-                chat_format.render(self.chat,m['content'],self);self.chat.insert('end','\n','md_space')
-            b=ttk.Button(self.chat,text='Kopieren',command=lambda v=m['content']:self.copy(v));chat_format.bind_scroll(b,self.chat);self.chat.window_create('end',window=b,padx=18,pady=3);self.chat.insert('end','\n');self.chat_widgets.append(b)
-        self.chat.configure(state='disabled');self.chat.update_idletasks()
+            if m['role']=='user':self.chat.insert('end',m['content']+'\n','user_message')
+            else:chat_format.render(self.chat,m['content'],self);self.chat.insert('end','\n','md_space')
+        self.chat.tag_raise('sel');self.chat.configure(state='disabled')
         if follow:self.chat.see('end')
         else:self.chat.yview(anchor)
         if hasattr(self,'quick'):
@@ -746,7 +770,7 @@ class App(tk.Tk):
                 self.chats.delete(ident);self.select_chat(self.chats.data['active'])
         self.safe(f)
     def setup_drop(self):
-        if os.name=='nt':
+        if os.name=='nt' and '--enable-experimental-drop' in sys.argv:
             try:self.drop_target=attachments.WindowsDrop(self,lambda paths:self.events.put(('drop',None,paths)))
             except (OSError,AttributeError,TypeError):pass
     def add_attachments(self):
@@ -785,7 +809,6 @@ class App(tk.Tk):
     def begin_work(self):
         follow=self.chat.yview()[1]>=.998
         self.work_started=time.monotonic();self.work_steps=[];self.work_elapsed.set('00:00');self.work_panel.pack(fill='x',pady=(7,0));self.stop_button.pack(side='right',padx=5);self.update_work('Aufgabe wird analysiert',None,None)
-        self.chat.update_idletasks()
         if follow:self.chat.see('end')
     def update_work(self,label,current,total):
         self.status.set(label);self.work_label.set(label)
@@ -839,7 +862,7 @@ class App(tk.Tk):
         self.safe(f)
     def select_chat(self,id):
         if self.busy:return
-        self.require(); self.reset_work_panel();self.force_follow=True;self.attach_paths=[];self.render_attachments();self.chats.select(id); self.assistant=None; self.offered=None; self.chat_media=next((m.get('media',[]) for m in reversed(self.chats.messages()) if m.get('role')=='assistant'),[]); self.render_chat(); self.render_chat_actions();self.refresh_sidebar()
+        self.require(); self.chat_limit=16;self.reset_work_panel();self.force_follow=True;self.attach_paths=[];self.render_attachments();self.chats.select(id); self.assistant=None; self.offered=None; self.chat_media=next((m.get('media',[]) for m in reversed(self.chats.messages()) if m.get('role')=='assistant'),[]); self.render_chat(); self.render_chat_actions();self.refresh_sidebar()
     def got_answer(self,answer):
         self.chat_media=list(getattr(self.assistant,'media',[]))[-8:]
         self.chats.append('assistant',self.clean(answer),self.chat_media)

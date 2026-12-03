@@ -80,33 +80,21 @@ def bind_scroll(widget,target):
         target.yview_scroll(step*max(1,abs(delta)//120)*3,'units');return 'break'
     for event in ('<MouseWheel>','<Button-4>','<Button-5>'):widget.bind(event,wheel)
 
-def selectable_cell(frame,value,app,width,header=False):
-    f=tkfont.nametofont('PacksmithBold' if header else 'TkDefaultFont')
-    px=max(45,width-18);lines=0
-    for line in str(value).splitlines() or ['']:
-        # Approximate wrapped line count conservatively from actual font metrics.
-        lines+=max(1,(f.measure(line)+px-1)//px)
-    w=tk.Text(frame,height=max(1,lines+1),width=max(5,width//max(5,f.measure('0'))),wrap='word',relief='flat',bd=0,highlightthickness=0,padx=7,pady=4,bg=app.bg if header else app.panel,fg=app.fg,font=f,selectbackground=app.sel,selectforeground=app.fg)
-    w.insert('1.0',plain(str(value)));readonly(w,app.chat);return w
-
 def render(widget,text,app):
+    # A single Text widget: no embedded Tk windows, no nested geometry
+    # negotiation. Tables remain selectable and scroll with the chat.
     for typ,content in blocks(text):
         if typ=='table':
-            frame=tk.Frame(widget,bg=app.line,bd=0);n=len(content[0])
-            width=max(260,min(760,widget.winfo_width()-65 if widget.winfo_width()>100 else 620))
-            for col in range(n):frame.grid_columnconfigure(col,weight=1,uniform='table')
-            for row,values in enumerate(content):
-                for col,v in enumerate(values):
-                    l=selectable_cell(frame,v,app,width//n,row==0)
-                    l.grid(row=row,column=col,sticky='nsew',padx=1,pady=1)
-            ttk.Button(frame,text='Tabelle kopieren',command=lambda rows=content:app.copy('\n'.join('\t'.join(plain(v) for v in row) for row in rows))).grid(row=len(content),column=0,columnspan=n,sticky='e',pady=2)
-            bind_scroll(frame,widget)
-            for child in frame.winfo_children():bind_scroll(child,widget)
-            widget.window_create('end',window=frame,padx=12,pady=5);widget.insert('end','\n','md_body')
-            app.chat_tables.append(frame)
-        elif typ=='code':
-            widget.insert('end',content+'\n','md_code')
-            b=ttk.Button(widget,text='Code kopieren',command=lambda v=content:app.copy(v));bind_scroll(b,widget);widget.window_create('end',window=b,padx=18,pady=3);widget.insert('end','\n');app.chat_tables.append(b)
+            widget.insert('end','\n','md_space')
+            header=content[0]
+            for i,row in enumerate(content):
+                tag='md_table_header' if i==0 else 'md_table_even' if i%2==0 else 'md_table_odd'
+                for j,v in enumerate(row):
+                    if j:widget.insert('end','  │  ',tag)
+                    inline(widget,v,tag)
+                widget.insert('end','\n',tag)
+            widget.insert('end','\n','md_space')
+        elif typ=='code':widget.insert('end',content+'\n','md_code')
         elif typ=='space':widget.insert('end','\n','md_space')
         else:
             tag={'heading':'md_heading','list':'md_list','body':'md_body'}[typ];inline(widget,content,tag);widget.insert('end','\n',tag)

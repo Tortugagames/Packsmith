@@ -89,7 +89,7 @@ class StudioTests(unittest.TestCase):
                 app.chats=Chats(self.root,self.root/'data');app.chats.append('assistant','# Titel\n**Fett**\n| Mod | Status |\n| --- | --- |\n| A | Aktiv |')
                 app.render_chat()
                 self.assertIn('Fett',app.chat.get('1.0','end'));self.assertNotIn('**Fett**',app.chat.get('1.0','end'))
-                self.assertEqual(len(app.chat_tables),1);self.assertTrue(app.chat.tag_ranges('md_bold'))
+                self.assertEqual(len(app.chat_tables),0);self.assertTrue(app.chat.tag_ranges('md_bold'));self.assertTrue(app.chat.tag_ranges('md_table_header'))
                 with patch.object(app,'send') as send:
                     self.assertEqual(app.send_enter(),'break');send.assert_called_once()
                 app.prompt.delete('1.0','end');app.prompt.insert('1.0','line');app.prompt.mark_set('insert','end-1c')
