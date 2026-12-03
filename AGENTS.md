@@ -51,3 +51,6 @@ Stand: 2026-12-03, stabile Version 1.8.5. Gilt für das gesamte Repository. Bei 
 
 ## Rendering-Regel nach Nutzerfeedback 1.8.4
 - Keine bewegten nativen Kindfenster oder Canvas-Window-Einbettungen für Kartenlisten. Ein viewport-begrenzter Zeichenbereich pro Liste; nur sichtbare Karten zeichnen. Keine überlagerten Canvas-Hintergründe bei großen Panels. Sichtbare Nutzerregression hat Vorrang vor früherem automatisiertem Testerfolg. Native Chattexte, Sicherheitsbestätigungen, Themes und Bedienfunktionen erhalten.
+
+## Launcher-Erweiterung (freigegeben)
+- Kein eigener CurseForge-API-Key notwendig. Quellreihenfolge lokale Bibliothek, Modrinth, autorisierte Entwicklerquellen, externe Clients. Modpackbild links und Launcher-Zugehörigkeit rechts; stabilen Kartenrenderer bewahren. Keine undokumentierten Client-Endpunkte/Schlüssel oder unbelegte Automatisierungsversprechen.

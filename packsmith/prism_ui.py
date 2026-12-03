@@ -1,9 +1,9 @@
 """Prism Studio views; all disk scans and network calls use App.task."""
-import copy,subprocess,json
+import copy,subprocess,json,base64,webbrowser
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk,filedialog,messagebox
-from . import prism,design,chat_format
+from . import prism,design,chat_format,curseforge
 from .chats import Chats
 from .chatgpt import CancelToken
 import time
@@ -15,14 +15,14 @@ from . import knowledge
 class PrismStudio:
     def build_prism(self,p,create_page):
         self.prism_messages=[];self.prism_pending_prompt='';self.prism_draft_timer=None;self.prism_restoring=True;self.prism_report=[];self.prism_connection_error='';self.prism_versions=[];self.manual_instances=[]
-        self.prism_loaded=False;self.prism_connection=None;self.prism_rows=[];self.prism_page=0;self.prism_tests={};self.prism_plan=None;self.prism_approved_inputs=None
+        self.cf_connection=curseforge.Connection('');self.cf_rows=[];self.cf_error='';self.launcher_icons={};self.pack_icon_cache={};self.prism_loaded=False;self.prism_connection=None;self.prism_rows=[];self.prism_page=0;self.prism_tests={};self.prism_plan=None;self.prism_approved_inputs=None
         self.prism_connection_text=tk.StringVar(value='Prism noch nicht geprüft')
         self.prism_state=tk.StringVar(value='Wähle Prism Launcher und seine Datenordner.')
         self.prism_name=tk.StringVar(value='Mein Modpack')
         self.prism_mc=tk.StringVar();self.prism_loader=tk.StringVar(value='Automatisch');self.prism_lv=tk.StringVar();self.prism_projects=tk.StringVar()
         self.prism_header=ttk.Frame(p);self.prism_header.pack(fill='x')
-        r=self.row(self.prism_header);self.label(r,'Prism Studio','Section.TLabel').pack(side='left')
-        self.btn(r,'Aktualisieren',self.prism_scan).pack(side='right');self.btn(r,'Verbinden…',self.prism_configure).pack(side='right',padx=4)
+        r=self.row(self.prism_header);self.label(r,'Modpack Studio','Section.TLabel').pack(side='left')
+        self.btn(r,'Aktualisieren',self.prism_scan).pack(side='right');self.btn(r,'Prism verbinden…',self.prism_configure).pack(side='right',padx=4);self.btn(r,'CurseForge verbinden…',self.cf_configure).pack(side='right',padx=4)
         ttk.Label(self.prism_header,textvariable=self.prism_connection_text,style='Muted.TLabel',wraplength=620).pack(anchor='w',pady=(0,5))
         r=self.row(self.prism_header);self.btn(r,'Prism öffnen',self.prism_open_launcher).pack(side='left');self.btn(r,'Ordner öffnen…',self.pick_root).pack(side='left',padx=5);self.btn(r,'Neues Modpack +',self.prism_show_form,True).pack(side='right')
         self.prism_overview=ttk.Frame(p);self.prism_overview.pack(fill='both',expand=True)
@@ -203,12 +203,20 @@ class PrismStudio:
             except (OSError,ValueError) as e:c=prism.Connection('','','');rows=[];error=str(e)
             try:manual=known_instances(cfg)
             except OSError:manual=[p for p in cfg.get('instances',{}) if Path(p).is_dir()]
-            return c,rows,manual,error
+            try:
+                cf=curseforge.discover(cfg);cf_rows=curseforge.instances(cf);cf_error=''
+            except (OSError,ValueError) as e:cf=curseforge.Connection('');cf_rows=[];cf_error=str(e)
+            icons={}
+            for i,connection in [(i,c) for i in rows]+[(i,cf) for i in cf_rows]:
+                if len(icons)>=64:break
+                raw=curseforge.local_icon(i,connection)
+                if raw:icons[str(i.game)]=raw
+            return c,rows,manual,error,cf,cf_rows,cf_error,icons
         def done(result):
-            old=self.prism_connection;self.prism_connection,self.prism_rows,self.manual_instances,self.prism_connection_error=result;self.prism_page=0
+            old=self.prism_connection;self.prism_connection,self.prism_rows,self.manual_instances,self.prism_connection_error,self.cf_connection,self.cf_rows,self.cf_error,self.launcher_icons=result;self.pack_icon_cache.clear();self.prism_page=0
             if old!=self.prism_connection:self.prism_invalidate()
             self.prism_render()
-        self.task('Prism-Instanzen werden gelesen…',work,done)
+        self.task('Launcher-Instanzen werden gelesen…',work,done)
     def prism_turn(self,step):
         if self.busy:return
         self.prism_page=max(0,self.prism_page+step);self.prism_render();self.prism_canvas.yview_moveto(0)
@@ -217,20 +225,100 @@ class PrismStudio:
         c=self.prism_connection
         self.prism_connection_text.set(('Prism erkannt' if c.executable else 'Prism-Programmdatei fehlt')+' · '+str(len(self.prism_rows))+' Prism-Modpacks' if c and c.instances else 'Prism-Datenordner auswählen · portable Installation möglich')
         if self.prism_connection_error:self.prism_connection_text.set('Prism-Verbindung prüfen: '+self.clean(self.prism_connection_error))
+        self.prism_connection_text.set(self.prism_connection_text.get()+' | '+('CurseForge: '+self.clean(self.cf_error) if self.cf_error else f'CurseForge: {len(self.cf_rows)} Modpacks' if self.cf_connection.instances else 'CurseForge nicht verbunden'))
         rows=[]
-        listed={str(i.game.resolve()) for i in self.prism_rows}
+        launcher_rows=[(i,'Prism') for i in self.prism_rows]+[(i,'CurseForge') for i in self.cf_rows]
+        listed={str(i.game.resolve()) for i,_ in launcher_rows}
         local=[p for p in self.manual_instances if p not in listed]
-        total=len(self.prism_rows)+len(local);self.prism_page=min(self.prism_page,max(0,(total-1)//20));self.prism_page_text.set(f'{total} Modpacks · Seite {self.prism_page+1}/{max(1,(total+19)//20)}')
-        start=self.prism_page*20;end=start+20
-        for instance in self.prism_rows[start:end]:
-            actions=[design.CardAction('Bearbeiten',lambda v=instance:self.prism_edit(v)),
-                design.CardAction('Starten',lambda v=instance:self.prism_start(v),True),
-                design.CardAction('Test-Logs',lambda v=instance:self.prism_logs(v))]
-            rows.append(design.CardRow(str(instance.game),instance.name,(f'Minecraft {instance.minecraft} · {instance.loader} {instance.loader_version} · {instance.mods} Mods',),actions))
-        for path in local[max(0,start-len(self.prism_rows)):max(0,end-len(self.prism_rows))]:
-            q=Path(path);name=q.parent.name if q.name in ('minecraft','.minecraft') else q.name
-            rows.append(design.CardRow(path,name,('Lokales Modpack',),[design.CardAction('Bearbeiten',lambda v=path:self.open_root(v),True)]))
+        all_rows=launcher_rows+[(p,'Lokal') for p in local]
+        total=len(all_rows);self.prism_page=min(self.prism_page,max(0,(total-1)//20));self.prism_page_text.set(f'{total} Modpacks · Seite {self.prism_page+1}/{max(1,(total+19)//20)}')
+        for instance,source in all_rows[self.prism_page*20:(self.prism_page+1)*20]:
+            if source=='Lokal':
+                q=Path(instance);name=q.parent.name if q.name in ('minecraft','.minecraft') else q.name
+                rows.append(design.CardRow(instance,name,('Lokales Modpack',),[design.CardAction('Bearbeiten',lambda v=instance:self.open_root(v),True)],fallback='◆',badge='Lokal'))
+                continue
+            if source=='Prism':
+                actions=[design.CardAction('Bearbeiten',lambda v=instance:self.prism_edit(v)),
+                    design.CardAction('Starten',lambda v=instance:self.prism_start(v),True),
+                    design.CardAction('Test-Logs',lambda v=instance:self.prism_logs(v))]
+            else:
+                actions=[design.CardAction('Bearbeiten',lambda v=instance:self.cf_edit(v)),
+                    design.CardAction('Client öffnen',lambda v=instance:self.cf_open_client(v),True,bool(self.cf_connection.executable)),
+                    design.CardAction('Mods finden…',lambda v=instance:self.cf_find_mod(v)),
+                    design.CardAction('Test-Logs',lambda v=instance:self.cf_logs(v))]
+            rows.append(design.CardRow(str(instance.game),instance.name,(f'Minecraft {instance.minecraft} · {instance.loader} {instance.loader_version} · {instance.mods} Mods',),actions,self.launcher_picture(instance),'◆',source))
         self.prism_cards.set_rows(rows,'Keine erkannten Instanzen. Verbinde deinen Launcher oder erstelle ein Modpack.')
+    def launcher_picture(self,instance):
+        key=str(instance.game)
+        if key in self.pack_icon_cache:return self.pack_icon_cache[key]
+        raw=self.launcher_icons.get(key)
+        if not raw:return None
+        try:
+            img=tk.PhotoImage(master=self,data=base64.b64encode(raw).decode('ascii'))
+            factor=max(1,(max(img.width(),img.height())+39)//40)
+            if factor>1:img=img.subsample(factor)
+            self.pack_icon_cache[key]=img
+            return img
+        except tk.TclError:return None
+    def cf_configure(self):
+        if self.busy:return
+        d=tk.Toplevel(self,bg=self.bg);d.title('CurseForge verbinden');d.transient(self);d.geometry('680x270')
+        root=tk.StringVar(value=self.cf_connection.instances);exe=tk.StringVar(value=self.cf_connection.executable)
+        self.section(d,'CurseForge ohne API-Key','Wähle unter CurseForge → Einstellungen → Minecraft → Modding-Ordner den Unterordner Instances. Die Programmdatei ist optional.')
+        for label,var,is_file in [('Instances-Ordner',root,False),('CurseForge-Programmdatei',exe,True)]:
+            self.label(d,label).pack(anchor='w',padx=12)
+            r=self.row(d);ttk.Entry(r,textvariable=var).pack(side='left',fill='x',expand=True,padx=10)
+            def choose(v=var,f=is_file):
+                p=filedialog.askopenfilename(parent=d) if f else filedialog.askdirectory(parent=d)
+                if p:v.set(p)
+            ttk.Button(r,text='Auswählen…',command=choose).pack(side='right',padx=10)
+        def save():
+            if self.busy:return
+            values={'curseforge_instances':root.get().strip(),'curseforge_executable':exe.get().strip()}
+            try:
+                if not values['curseforge_instances'] or any(self.clean(v)!=v for v in values.values()):raise ValueError('Gültigen Instances-Ordner ohne Zugangsdaten auswählen.')
+                c=curseforge.discover(values)
+                if c.executable:c.command()
+            except (OSError,ValueError) as e:messagebox.showerror('CurseForge',self.clean(str(e)),parent=d);return
+            self.cfg.update(values);self.safe(self.save);d.destroy();self.prism_loaded=False;self.prism_scan()
+        ttk.Button(d,text='Speichern & prüfen',command=save,style='Accent.TButton').pack(anchor='e',padx=12,pady=8);d.grab_set()
+    def cf_edit(self,instance):
+        def f():
+            current=curseforge.verify_instance(self.cf_connection,instance)
+            self.open_root(str(current.game))
+            if self.ws and self.ws.root==current.game:
+                self.project_name.set(current.name)
+                self.version.set('' if current.minecraft=='unbekannt' else current.minecraft)
+                self.loader.set('' if current.loader=='unbekannt' else current.loader)
+                self.instance_info.set(f'Minecraft {current.minecraft} · {current.loader} {current.loader_version}')
+        self.safe(f)
+    def cf_open_client(self,instance):
+        def f():
+            c=self.cf_connection;current=curseforge.verify_instance(c,instance)
+            if not messagebox.askyesno('CurseForge öffnen','CurseForge öffnen? Wähle dort das gewünschte Profil. Packsmith startet Minecraft nicht automatisch.',parent=self):return
+            def work():
+                before=prism.log_snapshot(current.game);curseforge.open_client(c);return before
+            def done(before):
+                self.prism_tests[str(current.game)]=before;self.status.set('CurseForge geöffnet · Profil im Client auswählen.')
+            self.task('CurseForge wird geöffnet…',work,done)
+        self.safe(f)
+    def cf_logs(self,instance):
+        def f():
+            current=curseforge.verify_instance(self.cf_connection,instance)
+            before=self.prism_tests.get(str(current.game))
+            if before is None:raise ValueError('Zuerst Client öffnen und das Profil dort starten.')
+            self.task('Neue Test-Logs werden ausgewertet…',lambda:prism.test_report(current.game,before),lambda report:self.details_window('CurseForge-Testbericht',report))
+        self.safe(f)
+    def cf_find_mod(self,instance=None,initial=''):
+        from tkinter import simpledialog
+        if self.busy:return
+        if instance:curseforge.verify_instance(self.cf_connection,instance)
+        query=simpledialog.askstring('CurseForge-Mod finden','Modname (offizielle Webseite; Installation im Client bestätigen):',parent=self,initialvalue=initial)
+        if not query:return
+        if self.clean(query)!=query:raise ValueError('Suchbegriff enthält möglicherweise Zugangsdaten.')
+        name=instance.name if instance else 'dein Zielprofil'
+        if messagebox.askyesno('Externe Installation',f'Öffne die offizielle CurseForge-Suche für {query}. Wähle eine passende Version und bestätige im Client die Installation in {name}. Danach in Packsmith aktualisieren (bei Prism ggf. autorisierten JAR-Import verwenden). Packsmith lädt hier nichts selbst herunter.',parent=self):
+            webbrowser.open(curseforge.search_url(query))
     def prism_configure(self):
         if self.busy:return
         # Each selection is explicit; cancel does not overwrite previous settings.
@@ -460,5 +548,5 @@ class PrismStudio:
                 buttons[pid]=action
                 models.append(design.CardRow(pid,str(meta['name']),(meta['provider']+' · '+str(meta.get('description') or ''),),[action],self.cached_picture(meta),'◆'))
             cards.set_rows(models,'Keine Treffer. Versuche einen anderen Suchbegriff.')
-            self.btn(d,'Fertig',d.destroy,True,lock=False).pack(anchor='e',pady=8,padx=12);d.grab_set()
+            footer=self.row(d);self.btn(footer,'CurseForge-Websuche…',lambda:self.safe(lambda:self.cf_find_mod(initial=query)),lock=False).pack(side='left',padx=8);self.btn(footer,'Fertig',d.destroy,True,lock=False).pack(side='right',pady=8,padx=12);d.grab_set()
         self.task('Modrinth und verfügbare Kataloge werden durchsucht…',work,done)

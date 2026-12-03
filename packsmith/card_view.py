@@ -19,6 +19,7 @@ class CardRow:
     actions:list=field(default_factory=list)
     image:object=None
     fallback:str=''
+    badge:str=''
 
 class CardViewport(tk.Canvas):
     def __init__(self,parent,app):
@@ -132,9 +133,15 @@ class CardViewport(tk.Canvas):
                 self.create_image(x+20,top+20,image=row.image,tags='card-render');x+=52
             elif row.fallback:
                 self.create_text(x+20,top+20,text=row.fallback,fill=a.muted,font=bold,tags='card-render');x+=52
-            self.create_text(x,top,text=self.fit(row.title,width-x-16,bold),anchor='nw',fill=a.fg,font=bold,tags='card-render')
+            right=width-16
+            if row.badge and width>=260:
+                badge_width=max(52,normal.measure(row.badge)+16);right-=badge_width+8
+                color={'Prism':'#5078a0','CurseForge':'#b65427','Lokal':'#626c63'}.get(row.badge,'#626c63')
+                self.rounded(right+8,top,width-12,top+self.line+5,color,'',9)
+                self.create_text((right+8+width-12)/2,top+(self.line+5)/2,text=row.badge,fill='#ffffff',font=normal,tags='card-render')
+            self.create_text(x,top,text=self.fit(row.title,right-x,bold),anchor='nw',fill=a.fg,font=bold,tags='card-render')
             for n,line in enumerate(row.lines,1):
-                self.create_text(x,top+n*self.line,text=self.fit(line,width-x-16,normal),anchor='nw',fill=a.muted,font=normal,tags='card-render')
+                self.create_text(x,top+n*self.line,text=self.fit(line,right-x,normal),anchor='nw',fill=a.muted,font=normal,tags='card-render')
             if row.actions:
                 by=bottom-10-self.button_height;gap=6
                 available=max(1,width-28-gap*(len(row.actions)-1))
