@@ -2,6 +2,12 @@
 
 Stand 2026-12-03. Zusammenfassung der 14 tatsächlich veröffentlichten stabilen GitHub-Releases; ältere Details nach Bedarf im jeweiligen Tag prüfen. Keine erfundenen Release-Einträge für nicht vorliegende Versionen. [Alle Releases](https://github.com/Tortugagames/Packsmith/releases).
 
+## Unreleased – 1.8.1 Chat & Theme Studio
+- Theme-Dialogkorrektur, Obsidian und Deep Ocean, sieben Themes.
+- Inline-Katalogbilder, Markdown-Tabellen, begrenzte Balken- und Ablaufvisualisierungen; verständlichere Antworten.
+- Mehrstufiger Konzeptchat mit Abbruch und Übernahme in die neu erstellte Instanz; erweiterte Versionsfelder optional, Installationsplan getrennt.
+- Fortschrittsbalken im Footer, animiertes Assistenten-Symbol; neue Regressionstests. Veröffentlichung noch nicht bestätigt.
+
 ## [1.8.0](https://github.com/Tortugagames/Packsmith/releases/tag/v1.8.0) – Prism Studio
 - Prism-Instanzübersicht und konfigurierbare Launcher-Verbindung, neue Instanzen aus bestätigtem Plan, optionaler KI-Konzeptentwurf, Modrinth-Suche, gemeinsame Versionen/Loader und Pflichtabhängigkeiten.
 - Prüfsummen, sichere Dateinamen, isolierte neue Instanzen; kontrollierter Start und Auswertung neuer Test-Logs.

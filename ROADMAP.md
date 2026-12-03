@@ -12,6 +12,9 @@ Stand 2026-12-03. Keine Termine oder Versionsnummern als verbindliche Zusage ver
 ## Prism Launcher (1.8.0 veröffentlicht; reale Prism-/Minecraft-Tests offen)
 Freigabe erteilt: neue Übersicht mit Erkennung, Auswahl, Erstellen, Starten und Test-Logs. Umsetzung enthält Planprüfung (Modrinth, optional CurseForge), KI-Konzept über bestehenden Plan, eindeutige neue Ordner und lokale Logdiagnose. Offizielle CLI und Metadaten geprüft. Reale Prism-/Minecraft-Tests bleiben offen; elf neue Regressionstests mit isolierter Instanz, realer Tkinter-GUI und simuliertem Launcher/Netzwerk bestanden auf Windows und Linux. Kein automatischer Launcher-/Java-/Minecraft-Download durch Packsmith und keine Kontenübernahme.
 
+## 1.8.1 – Chat & Theme Studio (beauftragt, Release-Kandidat)
+Einheitliche Theme-Oberflächen und Dialoge, zwei weitere Dark-Themes, eingebettete Katalogbilder, Tabellen/Balken/Abläufe, einfacher Konzeptchat als erster Chat der neuen Instanz, Fortschritt im Footer und Assistenten-Arbeitsindikator. Verifikation ausstehend.
+
 ## Weitere sinnvolle, noch nicht umgesetzte Ideen
 - Eigenständige Update-Prüfung innerhalb von Recovery, mit verifiziertem Download, Rollback und eigener Versionsnummer. Heute kann Packsmith eine neuere Recovery-Kopie mitliefern.
 - Windows-Explorer-Drag-and-drop erneut prüfen; nur nach realistischen Windows-Tests aktivieren. Dateiauswahl bleibt.

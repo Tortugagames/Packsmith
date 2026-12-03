@@ -12,6 +12,8 @@ Modernes, ruhiges Minecraft-Studio statt klassischer kantiger Windows-Utility. I
 | Clay | #eaddd4 | #fff5ed | #392a29 | #69534e | #d7a38c | #e9c2ad | #ceb4a7 | #382923 |
 | Glacier | #dce7eb | #f6fbfd | #233842 | #4d6571 | #a3c4d2 | #bdd9e4 | #adc1ca | #20353d |
 | Lavender | #e5deed | #faf7fd | #352e43 | #62566f | #c3addc | #d7c8e8 | #c6b8d2 | #30253e |
+| Obsidian | #161419 | #211e27 | #eeeaf2 | #c0b7cd | #c1a8ef | #493b60 | #51485e | #22182f |
+| Deep Ocean | #10232a | #19343d | #e3f4f3 | #a9c8ce | #80d1c6 | #305961 | #3b616a | #102e34 |
 
 Forest wurde auf Wunsch entfernt und migriert zu Midnight. Schriftart, Größe und Stärke bleiben einstellbar; Windows-Standard Segoe UI. Keine fest verdrahteten hellen Farben in dunklen Themes.
 
@@ -26,7 +28,10 @@ Forest wurde auf Wunsch entfernt und migriert zu Midnight. Schriftart, Größe u
 - Seit 1.7.5: kleiner eigener isometrischer hüpfender Grasblock mit Schatten und Ladepunkten, 12,5 FPS, nur ein Timer während laufender Aufgaben; stoppt bei Abschluss, reduzierte Bewegung im Kompatibilitätsmodus.
 
 ## Technische Regeln
-Tk nur im UI-Thread; keine blockierenden Archiv-/Netzwerkzugriffe in UI-Callbacks. Bildcaches begrenzen, Layout nicht unnötig neu aufbauen. Kompatibilitätsmodus und sicherer Start beibehalten. Neue UI in allen fünf Themes, mit langen vorhandenen Chats, unterschiedlichen Fenstergrößen, Tastatur-/Mausbedienung und Windows-Tests überprüfen. Ein Mockup oder Linux-Prototyp ist keine Bestätigung der Windows-Darstellung.
+Tk nur im UI-Thread; keine blockierenden Archiv-/Netzwerkzugriffe in UI-Callbacks. Bildcaches begrenzen, Layout nicht unnötig neu aufbauen. Kompatibilitätsmodus und sicherer Start beibehalten. Neue UI in allen sieben Themes, mit langen vorhandenen Chats, unterschiedlichen Fenstergrößen, Tastatur-/Mausbedienung und Windows-Tests überprüfen. Ein Mockup oder Linux-Prototyp ist keine Bestätigung der Windows-Darstellung.
 
 ## Prism Studio (1.8.0)
 Modpacks als neuer Workspace-Eintrag, bestehende fünf Ansichten unverändert; paginierte Karten (20), kompakte Statuszeile, Starten/Bearbeiten/Test-Logs. Erstellungsformular mit klarer Trennung von optionalem KI-Konzept, überprüftem Plan und bestätigter Installation. Bestätigungsbutton bleibt bei fehlendem/veraltetem Plan sichtbar und deaktiviert. Alle Themes, gerundete Karten, schlichte Darstellung und bestehender Ladeblock bleiben erhalten. Keine neue Abhängigkeit.
+
+## Chat & Theme Studio (1.8.1)
+Palette auch für Toplevel, Tk Text/Entry/Menu/Canvas und vorhandene Karten anwenden; native OS-Titelleisten, Dateiauswahl und Meldungsfenster können Systemfarben nutzen. Obsidian (dunkles Violett/Grau) und Deep Ocean (dunkles Petrol) als zwei zusätzliche Dark-Themes am Ende der Auswahl. Konzeptchat mit großem Verlauf, Eingabe, Modellwahl, Stoppen, optionalen erweiterten Versions-/Loader-Feldern und separater Planansicht. Fortschritt und Schritte unten neben Grasblock, Arbeitsindikator direkt am Assistenten; keine Arbeitskarte im Chat. Inline-Bilder, Balkendiagramme und Ablaufkarten in nativem Text; keine verschachtelten Fenster. Einfache Sprache und kurze UI-Texte für Bedienung auf Niveau 10. Klasse. Alle neuen UI-Bestandteile in sieben Themes und Kompatibilitätsmodus prüfen.

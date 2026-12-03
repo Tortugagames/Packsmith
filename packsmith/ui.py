@@ -26,7 +26,7 @@ class App(PrismStudio,tk.Tk):
         self.session=Session(); self.account_status=tk.StringVar(value=self.session.label()); self.model=tk.StringVar(value=self.cfg.get('chatgpt_model','')); self.cfkey=tk.StringVar(); self.key_status=tk.StringVar(); self.secret_entries=[]; self.load_keys()
         self.update_repo=tk.StringVar(value=updater.DEFAULT_REPO); self.share=tk.BooleanVar(value=False); self.status=tk.StringVar(value='Bereit'); self.pending_label=tk.StringVar(value='Keine Änderungen'); self.launch_cmd=tk.StringVar(value=self.cfg.get('launch_cmd',''))
         self.job_cancel=None;self.job_pending=None;self.live_started=False;self.live_value='';self.work_steps=[];self.work_started=0;self.work_label=tk.StringVar();self.work_percent=tk.StringVar();self.work_elapsed=tk.StringVar();self.attach_paths=[];self.sidebar_open=False;self.drop_target=None;self.force_follow=False;self.chat_widgets=[];self.bubble_images={};self.bubble_count=0;self.chat_limit=16;self.table_tags=[];self.copy_regions=[];self.chat_session_id=None;self.chat_first=0;self.chat_rendered_count=0;self.chat_render_key=None;self.chat_rendered_messages=[];self.chat_content_end=None;self.chat_layout_width=0;self.chat_resize_timer=None;self.simple_ui=tk.BooleanVar(value=bool(self.cfg.get('simple_ui',False)) or '--safe-mode' in sys.argv);self.startup_pending=True;self.startup_timer=None
-        self.marked=set(); self.review_images=[]; self.history_images=[]; self.chat_media=[]; self.offered=None; self.style=ttk.Style(self); self.style.theme_use('clam'); self.textwidgets=[]; self.trees=[]; self.buttons=[]; self.page_names={}; self.nav_buttons={}; self.apply_theme(); self.build(); self.apply_theme()
+        self.marked=set(); self.review_images=[]; self.history_images=[]; self.chat_media=[]; self.offered=None; self.prism_cancel=None; self.style=ttk.Style(self); self.style.theme_use('clam'); self.textwidgets=[]; self.trees=[]; self.buttons=[]; self.page_names={}; self.nav_buttons={}; self.apply_theme(); self.build(); self.apply_theme()
         self.after(80,self.poll); self.protocol('WM_DELETE_WINDOW',self.close)
         self.bind('<Control-o>',lambda e:self.pick_root()); self.bind('<Control-r>',lambda e:self.refresh(force=True)); self.bind('<Control-Shift-p>',lambda e:self.nb.select(self.review_tab)); self.nb.enable_traversal()
         for i in range(len(self.nb.tabs())): self.bind(f'<Alt-Key-{i+1}>',lambda e,n=i:self.nb.select(n))
@@ -46,6 +46,7 @@ class App(PrismStudio,tk.Tk):
         else:self.status.set('Wähle zuerst deinen Minecraft-Instanzordner.')
     def apply_theme(self):
         self.bg,self.panel,self.fg,self.muted,self.accent,self.sel,self.line,self.ink,dark=design.THEMES[design.normalize(self.theme.get())]
+        design.defaults(self)
         self.bubble_color=design.blend(self.panel,self.sel,.65) if dark else design.blend(self.bg,self.accent,.18)
         try: sz=max(10,min(20,int(self.scale.get())))
         except ValueError: sz=11
@@ -88,6 +89,7 @@ class App(PrismStudio,tk.Tk):
             self.brandmark.create_polygon(18,3,33,12,18,21,3,12,fill='#b7caa5',outline='')
             self.brandmark.create_polygon(3,14,17,23,17,35,3,27,fill='#465b46',outline='')
             self.brandmark.create_polygon(19,23,33,14,33,27,19,35,fill='#b19162',outline='')
+        self.textwidgets[:]=[w for w in self.textwidgets if w.winfo_exists()]
         for w in self.textwidgets: w.configure(bg=self.panel,fg=self.fg,insertbackground=self.fg,selectbackground=self.sel,selectforeground=self.fg,highlightbackground=self.line,highlightcolor=self.accent,font=(family,sz,weight),highlightthickness=1)
         if hasattr(self,'chat'):
             self.chat.configure(highlightthickness=0,padx=12,pady=12,wrap='word' if self.simple_ui.get() else 'none')
@@ -112,12 +114,18 @@ class App(PrismStudio,tk.Tk):
             self.chat.tag_configure('md_inline',font=('Consolas' if sys.platform=='win32' else 'TkFixedFont',sz),background=self.bg)
             self.chat.tag_configure('md_code',font=('Consolas' if sys.platform=='win32' else 'TkFixedFont',sz),background=self.bg,lmargin1=22,lmargin2=22,rmargin=16,spacing1=4,spacing3=4,wrap='char')
             self.chat.tag_configure('md_link',foreground=self.accent if dark else '#345b42',underline=True)
+            self.chat.tag_configure('md_chart',foreground=self.accent if dark else '#517451',lmargin1=20,lmargin2=20,wrap='char')
+            self.chat.tag_configure('md_flow',background=self.sel,foreground=self.fg,lmargin1=24,lmargin2=24,rmargin=24,spacing1=5,spacing3=5,wrap='word',font='PacksmithBold')
+            self.chat.tag_configure('md_arrow',foreground=self.accent if dark else '#517451',lmargin1=34,lmargin2=34,wrap='word')
+            self.chat.tag_configure('md_image',lmargin1=18,lmargin2=18,spacing1=5,spacing3=5,wrap='word')
             self.chat.tag_configure('welcome',foreground=self.fg,font=(family,sz+9,'bold'),justify='center',spacing1=35,spacing3=12)
             self.chat.tag_configure('welcome_sub',foreground=self.muted,justify='center',spacing3=8)
         if hasattr(self,'composer_shell'):self.composer_shell.redraw();self.prompt.configure(highlightthickness=0)
         if hasattr(self,'chat_shell'):self.chat_shell.redraw()
         if hasattr(self,'pack_shell'):self.pack_shell.redraw()
-        if hasattr(self,'work_panel'):self.work_panel.redraw()
+        design.native_theme(self)
+        if hasattr(self,'pack_icon'):self.pack_icon.configure(bg=self.panel)
+        if hasattr(self,'prism_conversation'):self.prism_render_conversation()
     def label(self,parent,text,style=None):
         style=style or 'TLabel'
         if isinstance(parent,ttk.Frame) and parent.cget('style')=='Card.TFrame' and style in ('TLabel','Section.TLabel','Muted.TLabel'):style='Card.'+style
@@ -164,7 +172,13 @@ class App(PrismStudio,tk.Tk):
         self.pack_shell=design.RoundedPanel(outer,self,radius=18,padding=10,edge=False);self.pack_shell.pack(fill='x',pady=(2,6))
         r=ttk.Frame(self.pack_shell.body,style='Card.TFrame');r.pack(fill='x'); self.pack_icon=tk.Canvas(r,width=44,height=44,highlightthickness=0,bd=0,bg=self.panel);self.pack_icon.pack(side='left',padx=(0,10)); self.draw_pack_icon(); self.label(r,'Modpack','Section.TLabel').pack(side='left',padx=(0,12)); self.rootcombo=ttk.Combobox(r,textvariable=self.rootvar,values=([self.rootvar.get()] if self.rootvar.get() else known_instances(self.cfg)),style='Root.TCombobox'); self.rootcombo.pack(side='left',fill='x',expand=True); self.rootcombo.bind('<<ComboboxSelected>>',lambda e:self.safe(lambda:self.open_root(self.rootvar.get()))); self.rootcombo.bind('<Return>',lambda e:self.safe(lambda:self.open_root(self.rootvar.get()))); self.btn(r,'Öffnen',lambda:self.safe(lambda:self.open_root(self.rootvar.get()))).pack(side='left',padx=6); self.btn(r,'Ordner…',self.pick_root).pack(side='left')
         r=ttk.Frame(self.pack_shell.body,style='Card.TFrame');r.pack(fill='x',pady=(2,0)); self.instance_info=tk.StringVar(value='Keine Instanz ausgewählt'); ttk.Label(r,textvariable=self.instance_info,style='Card.Muted.TLabel').pack(anchor='w',padx=54)
-        r=ttk.Frame(outer); r.pack(side='bottom',fill='x',pady=(4,0)); r.configure(height=42);r.pack_propagate(False);self.progress=design.GrassLoader(r,self); ttk.Label(r,textvariable=self.status,style='Muted.TLabel').pack(side='left'); self.progress_row=r
+        r=ttk.Frame(outer); r.pack(side='bottom',fill='x',pady=(4,0)); r.configure(height=42);r.pack_propagate(False);self.progress=design.GrassLoader(r,self); self.progress_row=r
+        ttk.Label(r,textvariable=self.status,style='Muted.TLabel',width=43).pack(side='left',fill='x',expand=True)
+        self.work_panel=ttk.Frame(r);self.step_bar=ttk.Progressbar(self.work_panel,mode='indeterminate',maximum=100,length=120);self.step_bar.pack(side='left',padx=4)
+        ttk.Label(self.work_panel,textvariable=self.work_percent,style='Muted.TLabel',width=6).pack(side='left')
+        ttk.Label(self.work_panel,textvariable=self.work_elapsed,style='Muted.TLabel').pack(side='left',padx=4)
+        self.btn(self.work_panel,'Schritte',self.toggle_steps,lock=False).pack(side='left')
+        self.steps_text=tk.Text(self.work_panel,height=4,wrap='word');self.textwidgets.append(self.steps_text);chat_format.readonly(self.steps_text)
         workspace=ttk.Frame(outer); workspace.pack(fill='both',expand=True,pady=(10,0))
         self.nav_shell=design.RoundedPanel(workspace,self,radius=20,padding=10,edge=False);self.nav_shell.configure(width=190);self.nav_shell.pack(side='left',fill='y',padx=(0,12));self.nav_shell.pack_propagate(False);self.nav=self.nav_shell.body
         self.label(self.nav,'WORKSPACE','Muted.TLabel').pack(anchor='w',padx=14,pady=(8,10))
@@ -180,10 +194,6 @@ class App(PrismStudio,tk.Tk):
         self.chat_shell=design.RoundedPanel(self.chat_main,self,radius=26,padding=13,edge=True);self.chat_shell.pack(fill='both',expand=True)
         self.chat=self.text(self.chat_shell.body,readonly=True);chat_format.readonly(self.chat);self.chat.tag_raise('sel');self.chat.bind('<Configure>',self.chat_resized,add='+');self.chat.bind('<Button-3>',self.chat_menu)
         self.chat_actions=ttk.Frame(self.chat_main);self.chat_actions.pack(fill='x',pady=(7,0))
-        self.work_panel=design.RoundedPanel(self.chat_main,self,radius=18,padding=10,edge=False)
-        r=self.row(self.work_panel.body);ttk.Label(r,textvariable=self.work_label,style='Card.Muted.TLabel',wraplength=550).pack(side='left',fill='x',expand=True);ttk.Label(r,textvariable=self.work_elapsed,style='Card.Muted.TLabel').pack(side='right',padx=7)
-        r=self.row(self.work_panel.body);self.step_bar=ttk.Progressbar(r,mode='indeterminate',maximum=100);self.step_bar.pack(side='left',fill='x',expand=True);ttk.Label(r,textvariable=self.work_percent,style='Card.Muted.TLabel',width=7).pack(side='left',padx=5);self.btn(r,'Schritte',self.toggle_steps,lock=False).pack(side='right')
-        self.steps_text=tk.Text(self.work_panel.body,height=4,wrap='word',relief='flat',bd=0,padx=6,pady=4);self.textwidgets.append(self.steps_text);chat_format.readonly(self.steps_text)
         self.render_chat()
         self.quick=ttk.Frame(p); self.quick.pack(fill='x',pady=(8,0))
         for label,prompt in [('Mods finden','Suche passende Mods für mein Modpack.'),('Performance','Analysiere mein Modpack und schlage Performance-Verbesserungen vor.'),('Fehler beheben','Analysiere die Modliste und die letzten Logs auf Fehler.'),('Quests','Prüfe mein Modpack und schlage eine passende Questline vor.')]:
@@ -414,7 +424,10 @@ class App(PrismStudio,tk.Tk):
         self.prompt.insert('insert','\n');return 'break'
     def task(self,title,work,done):
         if self.busy:return
-        self.busy=True; self.status.set(title); self.progress.pack(side='right'); self.progress.start(12)
+        self.busy=True; self.status.set(title); self.progress.pack(side='right'); self.work_panel.pack(side='right'); self.progress.start(12)
+        if self.job_cancel is None:
+            self.work_elapsed.set('');self.work_percent.set('—');self.step_bar.configure(mode='indeterminate',value=0);self.step_bar.start(12)
+            self.steps_text.configure(state='normal');self.steps_text.delete('1.0','end');self.steps_text.insert('end',title);self.steps_text.configure(state='disabled')
         self.buttons[:]=[b for b in self.buttons if b.winfo_exists()]
         for b in self.buttons:b.state(['disabled'])
         self.lock_controls(True)
@@ -457,13 +470,17 @@ class App(PrismStudio,tk.Tk):
                 cancelled=self.job_cancel is not None and self.job_cancel.is_set()
                 was_chat=self.job_cancel is not None
                 if cancelled and self.ws is not None and self.job_pending is not None:self.ws.pending=self.job_pending
-                self.busy=False; self.progress.stop(); self.progress.pack_forget()
+                concept_cancelled=self.prism_cancel is not None and self.prism_cancel.is_set()
+                if self.prism_cancel is not None:
+                    self.prism_cancel=None;self.prism_concept_finished()
+                self.busy=False; self.progress.stop(); self.progress.pack_forget();self.step_bar.stop();self.work_panel.pack_forget();self.work_nav_tick(0)
                 for b in self.buttons:
                     if b.winfo_exists():b.state(['!disabled'])
                 self.lock_controls(False)
                 if was_chat:self.finish_work(cancelled,typ=='error')
                 if cancelled:
                     self.status.set('Auftrag gestoppt · neue Änderungen verworfen');self.render_chat();self.render_chat_actions()
+                elif concept_cancelled:self.status.set('Konzept-Anfrage gestoppt.')
                 elif typ=='error':
                     self.status.set('Fehler');self.account_status.set(self.session.label());self.render_chat();messagebox.showerror('Packsmith',self.clean(val),parent=self)
                 else:self.status.set('Bereit');self.safe(lambda:callback(val))
@@ -475,7 +492,7 @@ class App(PrismStudio,tk.Tk):
                     if self.nb.select()==str(self.mods_tab):self.filter_mods()
         except queue.Empty:pass
         if newest_live is not None and self.job_cancel is not None and not self.job_cancel.is_set():self.show_live(newest_live)
-        if self.job_cancel is not None:
+        if self.job_cancel is not None or self.prism_cancel is not None:
             seconds=int(time.monotonic()-self.work_started);self.work_elapsed.set(f'{seconds//60:02d}:{seconds%60:02d}')
         self.after(80,self.poll)
     def refresh(self,force=False):
@@ -614,7 +631,7 @@ class App(PrismStudio,tk.Tk):
         self.safe(f)
     def choose_dialog(self,title,items,callback):
         if not items:messagebox.showinfo(title,'Keine Einträge.'); return
-        d=tk.Toplevel(self); d.title(title); d.geometry('640x430'); d.transient(self); d.grab_set(); f=ttk.Frame(d,padding=14); f.pack(fill='both',expand=True); t=self.tree(f,['Eintrag'],[540]); self.filltree(t,[(name,) for _,name in items]); t.selection_set('0')
+        d=tk.Toplevel(self,bg=self.bg); d.title(title); d.geometry('640x430'); d.transient(self); d.grab_set(); f=ttk.Frame(d,padding=14); f.pack(fill='both',expand=True); t=self.tree(f,['Eintrag'],[540]); self.filltree(t,[(name,) for _,name in items]); t.selection_set('0')
         def choose():
             if t.selection(): val=items[int(t.selection()[0])][0]; d.destroy(); self.safe(lambda:callback(val))
         ttk.Button(f,text='Auswählen',command=choose).pack(anchor='e',pady=8); t.bind('<Double-1>',lambda e:choose()); d.bind('<Return>',lambda e:choose()); d.bind('<Escape>',lambda e:d.destroy()); t.focus_set()
@@ -639,6 +656,31 @@ class App(PrismStudio,tk.Tk):
         if hasattr(parent,'_attach_wheel'):
             for w in (shell,shell.back,c):parent._attach_wheel(w)
         return c
+    def work_nav_tick(self,frame):
+        if not hasattr(self,'chat_tab'):return
+        active=self.busy and (self.job_cancel is not None or self.prism_cancel is not None)
+        nav=self.nav_buttons[str(self.chat_tab)]
+        text='Assistent  '+('◐','◓','◑','◒')[(frame//3)%4] if active else 'Assistent'
+        if nav.cget('text')!=text:nav.configure(text=text)
+    def inline_chat_image(self,widget,url,label='Bild'):
+        if self.simple_ui.get() or not knowledge.image_url(url):return False
+        refs=getattr(widget,'_media_refs',[])
+        if len(refs)>=32:return False
+        path=knowledge.chat_image_path(url)
+        if path is None:return False
+        if not path.is_file():path=APP_DIR/'mod-icons'/(hashlib.sha256(url.encode()).hexdigest()+'.png')
+        try:
+            if not path.is_file() or path.is_symlink() or path.stat().st_size>4*1024*1024:return False
+            import struct
+            with path.open('rb') as f:header=f.read(24)
+            if len(header)!=24 or header[:8]!=b'\x89PNG\r\n\x1a\n' or header[12:16]!=b'IHDR':return False
+            w,h=struct.unpack('>II',header[16:24])
+            if not 0<w<=2048 or not 0<h<=2048:return False
+            im=tk.PhotoImage(master=widget,file=str(path));width=max(100,min(320,widget.winfo_width()-70 if widget.winfo_width()>120 else 300));factor=max(1,(im.width()+width-1)//width,(im.height()+179)//180)
+            if factor>1:im=im.subsample(factor)
+            pos=widget.index('end-1c');widget.image_create(pos,image=im);widget.insert('end','\n','md_image');widget.tag_add('md_image',pos,'end-1c')
+            widget.insert('end',self.clean(label)[:100]+'\n','md_body');refs.append(im);widget._media_refs=refs;return True
+        except (OSError,ValueError,tk.TclError):return False
     def cached_picture(self,meta):
         # Network downloads happen in the assistant worker; rendering uses cached PNGs only.
         url=meta.get('icon_url')
@@ -727,9 +769,10 @@ class App(PrismStudio,tk.Tk):
         c=self.require().pending[path];name,kind,action,meta=self.change_info(c)
         self.details_window(name,f'{kind} · {action}\n{path}\n{c.reason}\n\n'+self.ws.change_details(path),meta)
     def details_window(self,title,content,meta=None):
-        d=tk.Toplevel(self);d.title(str(title)[:100]);d.geometry('780x520')
-        self.section(d,str(title)[:120])
-        t=tk.Text(d,wrap='word',bg=self.panel,fg=self.fg,padx=12,pady=10);scroll=ttk.Scrollbar(d,command=t.yview);t.configure(yscrollcommand=scroll.set);scroll.pack(side='right',fill='y');t.pack(fill='both',expand=True);t.insert('1.0',self.clean(content));t.configure(state='disabled')
+        d=tk.Toplevel(self,bg=self.bg);d.title(str(title)[:100]);d.geometry('780x520');d.transient(self)
+        frame=ttk.Frame(d,padding=14);frame.pack(fill='both',expand=True)
+        self.section(frame,str(title)[:120])
+        t=self.text(frame,readonly=True);self.settext(t,self.clean(content));chat_format.readonly(t);design.native_theme(self,d)
         if meta:
             for label,url in [('Mod-Seite',meta.get('url')),*[(f'Bild {i+1}',u) for i,u in enumerate(meta.get('gallery') or [])][:8]]:
                 if self.public_media_url(url):self.btn(d,label,lambda v=url:webbrowser.open(v),lock=False).pack(side='left',padx=4,pady=5)
@@ -824,7 +867,7 @@ class App(PrismStudio,tk.Tk):
         if abs(self.chat.winfo_width()-self.chat_layout_width)>=60:self.render_chat()
     def chat_menu(self,event):
         index=self.chat.index('@%d,%d'%(event.x,event.y))
-        menu=tk.Menu(self,tearoff=False)
+        menu=tk.Menu(self,tearoff=False,bg=self.panel,fg=self.fg,activebackground=self.sel,activeforeground=self.fg)
         if self.chat.tag_ranges('sel'):menu.add_command(label='Auswahl kopieren',command=lambda:self.copy(self.chat.get('sel.first','sel.last')))
         for kind,label in [('table','Tabelle kopieren'),('code','Code kopieren'),('message','Nachricht kopieren')]:
             region=next((r for r in reversed(self.copy_regions) if r[0]==kind and self.chat.compare(r[1],'<=',index) and self.chat.compare(index,'<',r[2])),None)
@@ -866,7 +909,7 @@ class App(PrismStudio,tk.Tk):
             if widget.winfo_exists():widget.destroy()
         self.chat_tables=[];self.chat_widgets=[];self.copy_regions=[]
         self.chat.configure(state='normal');self.chat.delete('1.0','end')
-        self.bubble_images.clear();self.bubble_count=0
+        self.bubble_images.clear();self.bubble_count=0;self.chat._media_refs=[]
         for tag in self.table_tags:self.chat.tag_delete(tag)
         self.table_tags=[];self.live_started=False;self.live_value=''
         width=max(360,self.chat_layout_width if self.chat_layout_width>120 else 600)
@@ -889,7 +932,14 @@ class App(PrismStudio,tk.Tk):
         start=self.chat.index('end-1c')
         self.chat.insert('end','Du\n' if m['role']=='user' else 'Packsmith\n','user_name' if m['role']=='user' else 'assistant_name')
         if m['role']=='user':chat_format.render_user(self.chat,m['content'],self)
-        else:chat_format.render(self.chat,m['content'],self);self.chat.insert('end','\n','md_space')
+        else:
+            chat_format.render(self.chat,m['content'],self)
+            shown=set(knowledge.answer_images(m['content']))
+            for meta in m.get('media',[])[:6]:
+                if not isinstance(meta,dict):continue
+                for url in knowledge.media_images(meta)[:2]:
+                    if url not in shown and self.inline_chat_image(self.chat,url,str(meta.get('name') or 'Mod')):shown.add(url)
+            self.chat.insert('end','\n','md_space')
         self.copy_regions.append(('message',start,self.chat.index('end-1c'),m['content']))
     def show_live(self,value):
         if not isinstance(value,str) or (not value and not self.live_started):return
@@ -974,7 +1024,7 @@ class App(PrismStudio,tk.Tk):
         self.prompt.insert('1.0',prompt.split('\n\n[Anhänge: ',1)[0]);self.send()
     def begin_work(self):
         follow=self.chat.yview()[1]>=.998
-        self.work_started=time.monotonic();self.work_steps=[];self.work_elapsed.set('00:00');self.work_panel.pack(fill='x',pady=(7,0));self.stop_button.pack(side='right',padx=5);self.update_work('Aufgabe wird analysiert',None,None)
+        self.work_started=time.monotonic();self.work_steps=[];self.work_elapsed.set('00:00');self.stop_button.pack(side='right',padx=5);self.update_work('Aufgabe wird analysiert',None,None)
         if follow:self.chat.see('end')
     def update_work(self,label,current,total):
         self.status.set(label);self.work_label.set(label)
@@ -990,13 +1040,12 @@ class App(PrismStudio,tk.Tk):
             self.steps_text.insert('end',name+(' · '+str(round(c/t*100))+' %' if t and c is not None else ' · nicht messbar')+'\n')
         self.steps_text.configure(state='disabled');self.steps_text.see('end')
     def toggle_steps(self):
-        if self.steps_text.winfo_manager():self.steps_text.pack_forget()
-        else:self.steps_text.pack(fill='x')
+        self.details_window('Arbeitsschritte',self.steps_text.get('1.0','end-1c') or self.status.get())
     def stop_chat(self):
         if self.job_cancel is not None and not self.job_cancel.is_set():
             self.job_cancel.set();self.stop_button.state(['disabled']);self.status.set('Auftrag wird gestoppt…');self.work_label.set('Warte auf Abschluss des laufenden Netzwerk- oder Dateischritts…')
     def finish_work(self,cancelled,failed=False):
-        self.step_bar.stop();self.stop_button.pack_forget();self.stop_button.state(['!disabled']);self.job_cancel=None;self.job_pending=None
+        self.step_bar.stop();self.work_panel.pack_forget();self.stop_button.pack_forget();self.stop_button.state(['!disabled']);self.job_cancel=None;self.job_pending=None
         seconds=int(time.monotonic()-self.work_started);self.work_elapsed.set(f'{seconds//60:02d}:{seconds%60:02d}')
         if cancelled or failed:
             self.work_label.set('Auftrag gestoppt' if cancelled else 'Auftrag fehlgeschlagen');self.step_bar.configure(mode='determinate',value=0);self.work_percent.set('—')
@@ -1012,7 +1061,7 @@ class App(PrismStudio,tk.Tk):
         def f():
             self.require()
             if not self.chats:raise ValueError('Chatverlauf nicht verfügbar.')
-            d=tk.Toplevel(self);d.title('Chats');d.geometry('730x460');d.transient(self);d.grab_set()
+            d=tk.Toplevel(self,bg=self.bg);d.title('Chats');d.geometry('730x460');d.transient(self);d.grab_set()
             frame=ttk.Frame(d,padding=14);frame.pack(fill='both',expand=True)
             t=self.tree(frame,['Gespeicherte Chats'],[600])
             items=self.chats.choices();self.filltree(t,[(name,) for _,name in items]);t.selection_set('0')
@@ -1039,11 +1088,6 @@ class App(PrismStudio,tk.Tk):
     def render_chat_actions(self):
         if not hasattr(self,'chat_actions') or self.busy:return
         self.clear_cards(self.chat_actions);self.chat_images=[]
-        for meta in self.chat_media[-3:]:
-            row=ttk.Frame(self.chat_actions,style='Card.TFrame',padding=6);row.pack(fill='x',pady=2)
-            self.picture(row,meta,self.chat_images)
-            ttk.Label(row,text=str(meta.get('name') or 'Mod')[:80],style='Card.TLabel').pack(side='left')
-            self.btn(row,'Bilder & Infos',lambda m=meta:self.details_window(m.get('name') or 'Mod',str(m.get('description') or ''),m)).pack(side='right')
         if self.offered and self.offered==self.snapshot():
             paths=getattr(self,'offer_paths',None)
             count=len(self.ws.expanded_selection(paths)) if paths else len(self.offered)
@@ -1093,7 +1137,7 @@ class App(PrismStudio,tk.Tk):
         subprocess.Popen([recovery.windowless_python(),str(target),str(Path(__file__).resolve().parents[1])],cwd=target.parent,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     def update_dialog(self):
         if self.busy:return
-        d=tk.Toplevel(self); d.title('Packsmith · Updates'); d.transient(self); d.grab_set(); d.resizable(True,False)
+        d=tk.Toplevel(self,bg=self.bg); d.title('Packsmith · Updates'); d.transient(self); d.grab_set(); d.resizable(True,False)
         f=ttk.Frame(d,padding=18); f.pack(fill='both',expand=True)
         self.label(f,'Installierte Version: '+__version__,'Section.TLabel').pack(anchor='w',pady=(0,8))
         self.label(f,'Update-Quelle (bereits eingerichtet)').pack(anchor='w')

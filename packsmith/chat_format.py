@@ -15,11 +15,15 @@ def blocks(text):
     lines=str(text).splitlines();i=0
     while i<len(lines):
         line=lines[i];i+=1
-        if line.startswith(chr(96)*3):
-            code=[]
-            while i<len(lines) and not lines[i].startswith(chr(96)*3):code.append(lines[i]);i+=1
+        trimmed=line.strip()
+        if trimmed.startswith(chr(96)*3):
+            language=trimmed[3:].strip().lower();code=[]
+            while i<len(lines) and not lines[i].strip().startswith(chr(96)*3):code.append(lines[i]);i+=1
             if i<len(lines):i+=1
-            yield 'code','\n'.join(code);continue
+            if language=='chart' and chart_rows(code):yield 'chart',chart_rows(code)
+            elif language=='flow' and 2<=len(code)<=12 and all(0<len(x.strip())<=140 for x in code):yield 'flow',[x.strip() for x in code]
+            else:yield 'code','\n'.join(code)
+            continue
         if '|' in line and i<len(lines) and separator(lines[i]):
             header=cells(line)
             if len(header)==len(cells(lines[i])) and 2<=len(header)<=6:
@@ -27,7 +31,14 @@ def blocks(text):
                 while i<len(lines) and '|' in lines[i] and len(cells(lines[i]))==len(header) and len(rows)<100:
                     rows.append(cells(lines[i]));i+=1
                 yield 'table',rows;continue
-        m=re.match(r'^(#{1,6})\s+(.+)$',line)
+        im=re.fullmatch(r'!\[([^\]\n]*)\]\((https://[^)\s]+)\)',trimmed)
+        if im:yield 'image',(im[1],im[2]);continue
+        from .knowledge import image_url
+        bare=re.fullmatch(r'(https://[^\s]+\.(?:png|jpe?g|webp|gif))',trimmed,re.I)
+        link=re.fullmatch(r'\[([^\]\n]+)\]\((https://[^)\s]+\.(?:png|jpe?g|webp|gif))\)',trimmed,re.I)
+        if bare and image_url(bare[1]):yield 'image',('Bild',bare[1]);continue
+        if link and image_url(link[2]):yield 'image',(link[1],link[2]);continue
+        m=re.match(r'^(#{1,6})\s+(.+)$',trimmed)
         if m:yield 'heading',m[2];continue
         m=re.match(r'^\s*[-*+]\s+(.+)$',line)
         if m:yield 'list','•  '+m[1];continue
@@ -188,6 +199,17 @@ def table_layout(rows,measure,available):
         formatted.append(['\t│\t'.join(col[i] if i<len(col) else '' for col in cols) for i in range(max(map(len,cols)))])
     return stops,formatted
 
+def chart_rows(lines):
+    rows=[]
+    if not 1<=len(lines)<=12:return []
+    for line in lines:
+        label,sep,value=line.partition('|')
+        if not sep or not label.strip() or len(label)>70 or not re.fullmatch(r'\s*\d+(?:\.\d+)?\s*',value):return []
+        n=float(value)
+        if not math.isfinite(n):return []
+        rows.append((label.strip(),n,value.strip()))
+    return rows
+
 def render(widget,text,app):
     # No Text.window_create or embedded cells: one selectable, scrollable surface.
     normal=tkfont.nametofont('TkDefaultFont');bold=tkfont.nametofont('PacksmithBold')
@@ -213,6 +235,21 @@ def render(widget,text,app):
                     for line in row:widget.insert('end',line+'\n',(tag,layout))
             app.copy_regions.append(('table',start,widget.index('end-1c'),'\n'.join('\t'.join(plain(v) for v in row) for row in content)))
             widget.insert('end','\n','md_space')
+        elif typ=='image':
+            label,url=content
+            if not hasattr(app,'inline_chat_image') or not app.inline_chat_image(widget,url,label):
+                widget.insert('end',(label or 'Bild')+' (Vorschau nicht verfügbar)\n','md_body')
+                if url.startswith('https://'):widget.insert('end',url+'\n','md_link')
+        elif typ=='flow':
+            for i,label in enumerate(content):
+                if i:widget.insert('end','    ↓\n','md_arrow')
+                widget.insert('end','  '+label+'  \n','md_flow')
+        elif typ=='chart':
+            start=widget.index('end-1c');maximum=max((r[1] for r in content),default=1) or 1
+            for label,n,value in content:
+                widget.insert('end',label+'  ·  '+value+'\n','md_table_header')
+                widget.insert('end','█'*max(0,round(24*n/maximum))+'\n','md_chart')
+            app.copy_regions.append(('table',start,widget.index('end-1c'),'\n'.join(label+'\t'+value for label,_,value in content)))
         elif typ=='code':
             start=widget.index('end-1c');widget.insert('end',content+'\n','md_code');app.copy_regions.append(('code',start,widget.index('end-1c'),content))
         elif typ=='space':widget.insert('end','\n','md_space')

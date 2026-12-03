@@ -29,3 +29,8 @@ Stand: 2026-12-03, stabile Version 1.8.0. Gilt für das gesamte Repository. Bei 
 - Eigenständig nutzbar, auch wenn Packsmith nicht startet. Alte Releases behalten; keine dauerhafte Ansammlung kompletter Programmversionen auf dem PC.
 - Nur zuordenbare Programmdateien ersetzen/entfernen, Konflikte bestätigen, Prüfsummen und Manifest validieren, Transaktion sichern und bei Fehlern zurückrollen. Daten und Minecraft-Instanzen niemals durch Programmupdates überschreiben.
 - Bei Versionswechseln Kompatibilität der Datenformate prüfen; alte Versionen vor 1.4.0 enthalten eine separate kostenpflichtige KI-API und werden von Recovery nicht gestartet. Version 1.7.0 hat einen bekannten Windows-Startfehler.
+
+## Nutzeranforderungen seit 1.8.1
+- Jede App-eigene UI einschließlich Dialoge und Karten in jedem Theme prüfen. Alle sieben Themes erhalten; Betriebssystem-eigene Dialoge/Titelleisten ggf. gesondert kennzeichnen.
+- KI-Antworten und Bedienung kurz, klar, verständlich auf Niveau 10. Klasse. Bilder aus verifizierten öffentlichen Katalogquellen nach Möglichkeit direkt im Chat, Tabellen und verständliche grafische Abläufe/Zahlenvergleiche; Quellen und Kopieren erhalten. Keine ungeprüften Bild-URLs aus privaten Netzen, keine zusätzlichen KI-Kosten.
+- Modpack-Erstellung mit mehrstufigem Konzeptchat; bestätigten Entwurf samt Plan als ersten Chat der neuen Instanz speichern, vorhandene Chats schützen. Fortschrittsbalken unten neben Ladeicon, separates Statussymbol am Assistenten während KI-Arbeit.

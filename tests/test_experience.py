@@ -12,7 +12,7 @@ class ExperienceTests(unittest.TestCase):
         d=tempfile.TemporaryDirectory();self.addCleanup(d.cleanup)
         self.root=Path(d.name);(self.root/'config').mkdir()
     def test_themes_migrate_and_are_complete(self):
-        self.assertEqual(len(design.THEMES),5);self.assertEqual(design.normalize('Forest'),'Midnight')
+        self.assertEqual(len(design.THEMES),7);self.assertEqual(list(design.THEMES)[-2:],['Obsidian','Deep Ocean']);self.assertEqual(design.normalize('Forest'),'Midnight')
         self.assertEqual(design.normalize('unknown'),'Ivory')
         for values in design.THEMES.values():self.assertEqual(len(values),9)
     def test_cancel_stream_and_text(self):

@@ -36,6 +36,22 @@ class Chats:
         m={'role':role,'content':str(content)}
         if role=='assistant' and media:m['media']=[{k:v for k,v in x.items() if k in ('name','description','icon_url','url','gallery','provider','version')} for x in media[:8]]
         self.active()['messages'].append(m); self.save()
+    def seed_concept(self,messages,plan_summary=''):
+        """Transfer a completed concept without overwriting any existing chat."""
+        import copy
+        previous=copy.deepcopy(self.data)
+        rows=[{'role':m['role'],'content':str(m['content'])} for m in messages if m.get('role') in ('user','assistant')]
+        if not rows:return
+        if plan_summary:
+            if rows[-1]['role']=='assistant':rows[-1]['content']+='\n\n## Bestätigter Installationsplan\n'+str(plan_summary)
+            else:rows.append({'role':'assistant','content':'## Bestätigter Installationsplan\n'+str(plan_summary)})
+        try:
+            if any(s['messages'] for s in self.data['sessions']):
+                session={'id':uuid.uuid4().hex,'created':datetime.now().isoformat(timespec='seconds'),'messages':[]}
+                self.data['sessions'].insert(0,session);self.data['active']=session['id']
+            else:session=self.active()
+            session['title']='Modpack-Konzept';session['messages']=rows;self.save()
+        except Exception:self.data=previous;raise
     def messages(self): return list(self.active()['messages'])
     def context(self):
         # Only completed user/assistant pairs; an interrupted prompt is visible but not re-sent.

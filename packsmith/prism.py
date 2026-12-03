@@ -175,11 +175,16 @@ def parse_projects(text):
         if (provider,pid) not in result:result.append((provider,pid))
     if len(result)>16:raise ValueError('Maximal 16 gewünschte Mods pro Plan.')
     return result
-def concept(session,model,prompt):
+def concept(session,model,prompt,history=(),cancel=None):
     if not session.ready or not model:raise ValueError('ChatGPT-Anmeldung, Credit-Sperre und Modell erforderlich.')
     if not prompt.strip() or len(prompt)>4000 or redact(prompt)!=prompt:raise ValueError('Konzepttext fehlt, ist zu lang oder enthält mögliche Geheimnisse.')
-    answer=session.response(model,[{'role':'user','content':prompt}],
-        'Entwirf ein Minecraft-Modpack-Konzept. Gib ausschließlich JSON mit name (kurzer Name), concept (deutscher Entwurf mit Progression), mods (Liste von maximal 16 vermuteten Modrinth-Projekt-Slugs) zurück. Keine URLs, lokalen Pfade, Befehle oder behauptete Kompatibilität. Packsmith prüft Vorschläge separat. Keine Werkzeuge.',[])
+    from .chatgpt import check_cancel
+    check_cancel(cancel)
+    items=[{'role':m['role'],'content':redact(str(m['content']))[:8000]} for m in list(history)[-12:] if m.get('role') in ('user','assistant')]
+    items.append({'role':'user','content':prompt})
+    answer=session.response(model,items,
+        'Entwirf oder überarbeite gemeinsam mit dem Nutzer ein Minecraft-Modpack-Konzept. Berücksichtige bisherige Chat-Entscheidungen; erkläre kurz und einfach auf Niveau der 10. Klasse. Gib ausschließlich JSON mit name (kurzer Name), concept (deutscher Entwurf mit Progression, Markdown-Überschriften und Tabellen wenn sinnvoll), mods (Liste von maximal 16 vermuteten Modrinth-Projekt-Slugs) zurück. Keine URLs, lokalen Pfade, Befehle oder behauptete Kompatibilität. Packsmith prüft Vorschläge separat. Keine Werkzeuge.',[],**({'cancel':cancel} if cancel is not None else {}))
+    check_cancel(cancel)
     raw='\n'.join(c.get('text','') for o in answer.get('output',[]) if o.get('type')=='message' for c in o.get('content',[]) if c.get('type')=='output_text').strip()
     if raw.startswith(chr(96)*3):raw=re.sub(r'^'+re.escape(chr(96)*3)+r'(?:json)?\s*|\s*'+re.escape(chr(96)*3)+r'$', '',raw)
     obj=json.loads(raw)

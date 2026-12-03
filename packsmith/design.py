@@ -9,6 +9,8 @@ THEMES={
     'Clay':('#eaddd4','#fff5ed','#392a29','#69534e','#d7a38c','#e9c2ad','#ceb4a7','#382923',False),
     'Glacier':('#dce7eb','#f6fbfd','#233842','#4d6571','#a3c4d2','#bdd9e4','#adc1ca','#20353d',False),
     'Lavender':('#e5deed','#faf7fd','#352e43','#62566f','#c3addc','#d7c8e8','#c6b8d2','#30253e',False),
+    'Obsidian':('#161419','#211e27','#eeeaf2','#c0b7cd','#c1a8ef','#493b60','#51485e','#22182f',True),
+    'Deep Ocean':('#10232a','#19343d','#e3f4f3','#a9c8ce','#80d1c6','#305961','#3b616a','#102e34',True),
 }
 def normalize(name):
     return 'Midnight' if name=='Forest' else name if name in THEMES else 'Ivory'
@@ -128,7 +130,9 @@ class GrassLoader(tk.Canvas):
         self.offset=h
         self.coords(self.shadow,21+h*.35,35,47-h*.35,39)
         for i,item in enumerate(self.dots):self.itemconfigure(item,fill=self.app.fg if i==(self.frame//4)%3 else self.app.sel)
-        self.frame+=1;self.timer=self.after(80,self.tick)
+        self.frame+=1
+        if hasattr(self.app,'work_nav_tick'):self.app.work_nav_tick(self.frame)
+        self.timer=self.after(80,self.tick)
     def stop(self):
         if self.timer is not None:
             self.after_cancel(self.timer);self.timer=None
@@ -136,3 +140,38 @@ class GrassLoader(tk.Canvas):
         self.offset=0
     def destroy(self):
         self.stop();super().destroy()
+
+def native_theme(app,widget=None):
+    """Update app-owned classic widgets, including open dialogs and hidden cards."""
+    root=widget or app
+    def walk(w):
+        try:
+            if isinstance(w,(tk.Tk,tk.Toplevel,tk.Frame,tk.LabelFrame)):
+                w.configure(bg=app.bg)
+            elif isinstance(w,(tk.Text,tk.Entry,tk.Listbox)):
+                w.configure(bg=app.panel,fg=app.fg,selectbackground=app.sel,selectforeground=app.fg,
+                            highlightbackground=app.line,highlightcolor=app.accent)
+                if isinstance(w,(tk.Text,tk.Entry)):w.configure(insertbackground=app.fg)
+                if isinstance(w,tk.Text):w.configure(font='TkDefaultFont')
+            elif isinstance(w,tk.Menu):
+                w.configure(bg=app.panel,fg=app.fg,activebackground=app.sel,activeforeground=app.fg)
+            elif isinstance(w,tk.Canvas):
+                w.configure(bg=app.panel if isinstance(w.master,ttk.Frame) and w.master.cget('style')=='Card.TFrame' else app.bg)
+                if isinstance(w.master,RoundedPanel):w.master.redraw()
+            elif isinstance(w,tk.Label):w.configure(bg=app.bg,fg=app.fg)
+            for child in w.winfo_children():walk(child)
+        except tk.TclError:pass
+    walk(root)
+
+def defaults(app):
+    # Classic Tk defaults apply to widgets created after a theme switch.
+    for pattern,value in [('*Toplevel.background',app.bg),('*Menu.background',app.panel),
+                          ('*Menu.foreground',app.fg),('*Menu.activeBackground',app.sel),
+                          ('*Menu.activeForeground',app.fg),('*Text.background',app.panel),
+                          ('*Text.foreground',app.fg),('*Text.insertBackground',app.fg),
+                          ('*Frame.background',app.bg),('*Label.background',app.bg),('*Label.foreground',app.fg),
+                          ('*Button.background',app.panel),('*Button.foreground',app.fg),('*Button.activeBackground',app.sel),('*Button.activeForeground',app.fg),
+                          ('*Listbox.background',app.panel),('*Listbox.foreground',app.fg),
+                          ('*Listbox.selectBackground',app.sel),('*Listbox.selectForeground',app.fg),
+                          ('*Entry.background',app.panel),('*Entry.foreground',app.fg)]:
+        app.option_add(pattern,value,80)

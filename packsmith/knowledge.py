@@ -99,3 +99,49 @@ def pack_reference(topic=''):
     q=str(topic).casefold().strip()
     matches=[p for p in PACKS if q and q in ' '.join(p[:3]).casefold()]
     return {'note':'Allgemeine Designreferenzen, keine vollständigen Modlisten oder Questdaten. Konkrete Edition über öffentliche Quellen prüfen.','packs':[{'name':n,'style':t,'principles':d,'url':u} for n,t,d,u in (matches or PACKS)]}
+
+# Chat images: only public catalog CDN URLs, never arbitrary URLs from the model.
+IMAGE_HOSTS={'cdn.modrinth.com','media.forgecdn.net','mediafilez.forgecdn.net'}
+def image_url(url):
+    if not isinstance(url,str) or len(url)>1800:return False
+    try:
+        u=urllib.parse.urlsplit(url)
+        return u.scheme=='https' and u.netloc in IMAGE_HOSTS and not u.query and not u.fragment
+    except ValueError:return False
+def chat_image_path(url):
+    import hashlib
+    if not image_url(url):return None
+    return APP_DIR/'chat-images'/(hashlib.sha256(url.encode()).hexdigest()+'.png')
+def chat_image_file(url):
+    """Bound downloads, dimensions and disk cache. Optional Pillow decodes JPEG/WebP."""
+    import struct,io
+    p=chat_image_path(url)
+    if p is None:return None
+    if p.is_file():return p
+    try:
+        raw=fetch(url,4*1024*1024)
+        png=raw.startswith(b'\x89PNG\r\n\x1a\n') and len(raw)>=33 and raw[12:16]==b'IHDR'
+        if png:
+            w,h=struct.unpack('>II',raw[16:24])
+            if not (0<w<=2048 and 0<h<=2048):return None
+        else:
+            # Optional, never auto-install; PNG works with built-in Tk.
+            from PIL import Image
+            with Image.open(io.BytesIO(raw)) as im:
+                if im.format not in ('JPEG','WEBP','GIF','PNG') or not (0<im.width<=4096 and 0<im.height<=4096):return None
+                im.thumbnail((640,480));buf=io.BytesIO();im.convert('RGBA').save(buf,format='PNG');raw=buf.getvalue()
+        if len(raw)>4*1024*1024:return None
+        p.parent.mkdir(parents=True,exist_ok=True)
+        atomic_write(p,raw)
+        for old in sorted(p.parent.glob('*.png'),key=lambda f:f.stat().st_mtime,reverse=True)[64:]:old.unlink(missing_ok=True)
+        return p
+    except Exception:return None
+def media_images(meta):
+    if not isinstance(meta,dict):return []
+    gallery=meta.get('gallery') or []
+    if not isinstance(gallery,list):gallery=[]
+    return list(dict.fromkeys(u for u in [meta.get('icon_url'),*gallery[:3]] if image_url(u)))[:3]
+def answer_images(text):
+    explicit=re.findall(r'!\[[^\]\n]*\]\((https://[^)\s]+)\)',str(text))
+    links=re.findall(r'https://[^\s)\]>]+\.(?:png|jpe?g|webp|gif)\b',str(text),re.I)
+    return list(dict.fromkeys(u for u in [*explicit,*links] if image_url(u)))[:6]
