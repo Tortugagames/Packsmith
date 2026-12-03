@@ -67,4 +67,4 @@ Release-Verifikation 1.8.6: Windows- und Linux-Testjobs sowie Publish erfolgreic
 ## Prism Download Bridge (freigegeben)
 - Vor Download Projektidentität, Zielversion/Loader und Verfügbarkeit im offiziellen Client prüfen. Nur die neue bestätigte Zielinstanz verwenden, keine zusätzlichen dauerhaften Downloadprofile. Fehlende/mehrdeutige Projekte offen lassen. Keine automatische Erfolgsmeldung bei unvollständiger Instanz; Multi-Loader-JARs zielbezogen prüfen. Keine undokumentierten Client-Keys oder Zugriffsumgehung.
 
-CI-Vorgabe (2026-12-04): Auf Nutzerwunsch maximal 15 Minuten pro Windows-/Linux-Testjob (vorher 20). Gilt für neue Workflow-Läufe; laufende Jobs behalten ihre Konfiguration. Release-Gate unverändert. Kein manueller Abbruch des laufenden Kandidaten durch diese Änderung.
+CI-Vorgabe (2026-12-04): Auf Nutzerwunsch maximal 10 Minuten pro Windows-/Linux-Testjob (vorher 20, kurzzeitig 15). Gilt für neue Workflow-Läufe; laufende Jobs behalten ihre Konfiguration. Release-Gate unverändert. Kein manueller Abbruch laufender Kandidaten durch diese Änderung.
