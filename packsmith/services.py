@@ -3,7 +3,7 @@ from __future__ import annotations
 import json, urllib.request, urllib.parse, urllib.error, hashlib, re, os
 from pathlib import Path
 from .core import inventory,diagnose,redact,log_report
-from .chatgpt import Session, PlanError
+from .chatgpt import Session, PlanError, save_response_diagnostic
 from . import knowledge
 import uuid
 UA='Packsmith/1.0 (personal Minecraft desktop utility)'
@@ -248,13 +248,14 @@ class Assistant:
         if not self.model:raise ValueError('Bitte ein ChatGPT-Modell auswählen.')
         if not self.session.ready:raise ValueError('Bitte zuerst die ChatGPT-Anmeldung und die Credit-Sperre in den Einstellungen bestätigen.')
         if self.clean(prompt)!=prompt:raise ValueError('Nachricht enthält möglicherweise Zugangsdaten.')
-        context=[{'role':m['role'],'content':self.clean(m['content'])} for m in self.history[-12:] if m['role'] in ('user','assistant')]
+        context=[{'role':m['role'],'content':self.clean(m['content'])} for m in self.history[-12:] if m['role'] in ('user','assistant') and m.get('content')!='(Keine Textantwort.)']
         items=[*context,{'role':'user','content':prompt}]
         instructions=SYSTEM+f'\nInstanz: Minecraft {getattr(self.catalog,"version","?")}, Loader {getattr(self.catalog,"loader","?")}. Dateien freigegeben: {self.allow_files}. CurseForge verfügbar: {bool(getattr(self.catalog,"cf_key",""))}.'
         tools=[{'type':'namespace','name':'packsmith','description':'Lokale Minecraft-Modpack-Werkzeuge; Änderungen nur vormerken.','tools':[{'type':'function',**t['function'],'strict':False} for t in TOOLS]}]
         web_requested=self.web;web_unavailable=False
         if web_requested:tools.append({'type':'web_search'})
         for step in range(10):
+            progress(f'ChatGPT verarbeitet Anfrage · Schritt {step+1}/10')
             try:response=self.session.response(self.model,items,instructions,tools)
             except PlanError as e:
                 if step!=0 or not web_requested or e.status!=400 or e.code!='subscription_sharing_unsupported_capability':raise
@@ -264,7 +265,10 @@ class Assistant:
             calls=[o for o in output if o.get('type')=='function_call']
             if not calls:
                 answer='\n'.join(c.get('text','') for o in output if o.get('type')=='message' for c in o.get('content',[]) if c.get('type')=='output_text')
-                if not answer:answer='\n'.join(c.get('refusal','') for o in output if o.get('type')=='message' for c in o.get('content',[]) if c.get('type')=='refusal') or '(Keine Textantwort.)'
+                if not answer.strip():answer='\n'.join(c.get('refusal','') for o in output if o.get('type')=='message' for c in o.get('content',[]) if c.get('type')=='refusal')
+                if not answer.strip():
+                    if output:save_response_diagnostic({},output)
+                    raise RuntimeError('ChatGPT hat die Anfrage ohne sichtbare Antwort beendet. Keine automatische Wiederholung. Bitte in einem neuen Chat erneut testen, gegebenenfalls Webrecherche deaktivieren. Diagnose: response-diagnostic.json im Packsmith-Datenordner.')
                 sources=[]
                 for o in output:
                     for c in o.get('content',[]):
@@ -274,6 +278,8 @@ class Assistant:
                 if sources:answer+='\n\nWebquellen:\n'+'\n'.join(sources[:20])
                 if web_unavailable:answer+='\n\nHinweis: Websuche für dieses Modell/Konto nicht verfügbar; Reddit-Beiträge wurden nicht automatisch recherchiert.'
                 answer=self.clean(answer);self.history.extend([{'role':'user','content':prompt},{'role':'assistant','content':answer}]);return answer
+            if any(c.get('status') not in (None,'completed') or not isinstance(c.get('call_id'),str) or not c['call_id'] or not isinstance(c.get('arguments'),str) for c in calls):raise RuntimeError('Unvollständiger Werkzeugaufruf. Keine Änderung ausgeführt.')
+            if len({c['call_id'] for c in calls})!=len(calls):raise RuntimeError('Doppelter Werkzeugaufruf. Auftrag gestoppt.')
             if len(calls)>20:raise ValueError('Zu viele Werkzeuge in einem Modellaufruf.')
             # Stateless Responses requires replaying output items before function outputs.
             if self.clean(json.dumps(output,ensure_ascii=False))!=json.dumps(output,ensure_ascii=False):raise ValueError('Modellantwort enthält möglicherweise Zugangsdaten. Auftrag gestoppt.')

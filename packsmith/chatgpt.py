@@ -47,7 +47,7 @@ def _open(url, *, form=None, body=None, token=None, timeout=40):
         raise ValueError('Unzulässiger ChatGPT-Endpunkt.')
     if token is not None and (u.netloc != 'api.openai.com' or not isinstance(token,str) or not token or token.startswith('sk-') or any(c.isspace() for c in token)):
         raise ValueError('Nur eine OAuth-Anmeldung ist für die KI zugelassen.')
-    headers = {'User-Agent':'Packsmith/1.4.0','Accept':'application/json'}
+    headers = {'User-Agent':'Packsmith/1.6.1','Accept':'application/json'}
     data = None
     if form is not None:
         data = urllib.parse.urlencode(form).encode()
@@ -197,19 +197,72 @@ def _token_fields(response,old=None):
     return {'access_token':access,'refresh_token':refresh,'expires_at':time.time()+seconds,'scopes':scopes}
 
 def parse_stream(response):
-    """Consume only a completed SSE response; never execute partial tool calls."""
-    total=0; parts=[]
+    """Recover completed output items and text from SSE, never run partial calls."""
+    total=0; parts=[]; done={}; texts={}; deltas={}; counts={}
+    def index(event,key):
+        x=event.get(key)
+        return x if type(x) is int and 0<=x<10000 else None
+    def merge(result):
+        # The final snapshot may omit output items on some streaming routes.
+        output=result.get('output',[])
+        if not isinstance(output,list) or any(not isinstance(o,dict) for o in output):
+            raise ValueError('Ungültige Modellantwort.')
+        merged=dict(done)
+        for k,item in enumerate(output):
+            ident=item.get('id')
+            match=next((n for n,v in merged.items() if ident and v.get('id')==ident),None)
+            if match is None:
+                if not done:match=k
+                elif k not in merged:match=k
+                elif not ident and item.get('type')==merged[k].get('type'):match=k
+                else:match=max(merged,default=-1)+1
+            old=merged.get(match,{})
+            candidate={**old,**item}
+            if old.get('content') and not item.get('content'):candidate['content']=old['content']
+            if old.get('arguments') and not item.get('arguments'):candidate['arguments']=old['arguments']
+            merged[match]=candidate
+        for k,c in sorted(set(texts)|set(deltas)):
+            key=(k,c);value=texts.get(key,''.join(deltas.get(key,[])))
+            if not value.strip():continue
+            item=merged.get(k)
+            if item is None:
+                item={'type':'message','role':'assistant','status':'completed','content':[]}
+                merged[k]=item
+            if item.get('type')!='message':continue
+            content=item.get('content') or []
+            if not isinstance(content,list):continue
+            content=list(content)
+            while len(content)<=c:content.append({'type':'output_text','text':''})
+            if isinstance(content[c],dict) and content[c].get('type')=='output_text' and not content[c].get('text'):
+                content[c]={**content[c],'text':value}
+            item['content']=content
+        final=[merged[k] for k in sorted(merged)]
+        return {**result,'output':final}
     def handle():
         event=json.loads(b'\n'.join(parts))
         typ=event.get('type')
+        # Whitelisted, content-free counters only; no prompts, paths or credentials.
+        label=typ if typ in ('response.created','response.in_progress','response.output_item.added','response.output_item.done','response.output_text.delta','response.output_text.done','response.completed','response.failed','response.incomplete','error') else 'other'
+        counts[label]=counts.get(label,0)+1
         if typ in ('response.failed','response.incomplete','error'):
             error=(event.get('response') or {}).get('error') or event.get('error') or event
             code=error.get('code','unknown_error') if isinstance(error,dict) else 'unknown_error'
             raise PlanError(429 if code=='subscription_sharing_usage_limit_exceeded' else 400,code)
+        k=index(event,'output_index');c=index(event,'content_index')
+        if typ=='response.output_item.done' and k is not None and isinstance(event.get('item'),dict):
+            done[k]=event['item']
+        elif typ in ('response.output_text.delta','response.output_text.done') and k is not None and c is not None and c<100:
+            value=event.get('delta' if typ.endswith('.delta') else 'text')
+            if isinstance(value,str):
+                if typ.endswith('.delta'):deltas.setdefault((k,c),[]).append(value)
+                else:texts[(k,c)]=value
         if typ=='response.completed':
             result=event.get('response')
-            if not isinstance(result,dict) or result.get('status')!='completed' or not isinstance(result.get('output'),list):
+            if not isinstance(result,dict) or result.get('status')!='completed':
                 raise ValueError('Unvollständige Modellantwort.')
+            result=merge(result)
+            if not result['output']:
+                save_response_diagnostic(counts,[])
             return result
     while True:
         line=response.readline(MAX+1)
@@ -228,6 +281,14 @@ def parse_stream(response):
         result=handle()
         if result is not None:return result
     raise RuntimeError('ChatGPT-Antwort vor Abschluss unterbrochen; keine automatische Wiederholung.')
+
+def save_response_diagnostic(counts,output):
+    """Overwrite a small local diagnostic. Never persist raw response data."""
+    allowed={'message','reasoning','function_call','web_search_call','custom_tool_call','compaction'}
+    try:
+        p=APP_DIR/'response-diagnostic.json'
+        atomic_write(p,json.dumps({'event_counts':counts,'output_types':[o.get('type') if o.get('type') in allowed else 'other' for o in output[:100]],'output_count':len(output)},indent=2).encode())
+    except OSError:pass
 
 class Session:
     def __init__(self,path=None):

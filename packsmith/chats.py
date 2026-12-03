@@ -42,7 +42,9 @@ class Chats:
         pairs=[]; pending=None
         for m in self.messages():
             if m['role']=='user': pending=m
-            elif m['role']=='assistant' and pending: pairs.extend((pending,m)); pending=None
+            elif m['role']=='assistant' and pending:
+                if m.get('content')!='(Keine Textantwort.)':pairs.extend((pending,m))
+                pending=None
         return pairs[-12:]
     def choices(self):
         return [(s['id'],s['created'].replace('T',' ')+' · '+next((m['content'].replace('\n',' ')[:65] for m in s['messages'] if m['role']=='user'),'Neuer Chat')) for s in reversed(self.data['sessions'])]
