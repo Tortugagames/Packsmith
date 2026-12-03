@@ -34,3 +34,6 @@ Stand: 2026-12-03, stabile Version 1.8.1. Gilt für das gesamte Repository. Bei 
 - Jede App-eigene UI einschließlich Dialoge und Karten in jedem Theme prüfen. Alle sieben Themes erhalten; Betriebssystem-eigene Dialoge/Titelleisten ggf. gesondert kennzeichnen.
 - KI-Antworten und Bedienung kurz, klar, verständlich auf Niveau 10. Klasse. Bilder aus verifizierten öffentlichen Katalogquellen nach Möglichkeit direkt im Chat, Tabellen und verständliche grafische Abläufe/Zahlenvergleiche; Quellen und Kopieren erhalten. Keine ungeprüften Bild-URLs aus privaten Netzen, keine zusätzlichen KI-Kosten.
 - Modpack-Erstellung mit mehrstufigem Konzeptchat; bestätigten Entwurf samt Plan als ersten Chat der neuen Instanz speichern, vorhandene Chats schützen. Fortschrittsbalken unten neben Ladeicon, separates Statussymbol am Assistenten während KI-Arbeit.
+
+## Neue verbindliche Sprachvorgabe (2026-12-03)
+- Der Agent soll Questbooks einschließlich Questtitel, Beschreibungen, Kapitel und Hinweise grundsätzlich auf Englisch erstellen. UI und normale Erklärungen bleiben deutsch bzw. in der Sprache des Nutzers. Vorhandene Questbooks nicht eigenmächtig übersetzen; Änderungen weiterhin nur nach Freigabe. Umsetzung im Agenten für nächste freigegebene Softwareversion offen.
