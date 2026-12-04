@@ -19,7 +19,7 @@ def make_record(plan,missing):
         token=row['token'];parsed=prism.parse_projects(token)
         if len(parsed)!=1 or row.get('ok') is not False:raise ValueError('Ungültiger offener Mod.')
         title=str(row.get('name') or token)[:200]
-        wanted.append({'token':token,'name':title})
+        wanted.append({'token':token,'name':title,**({'kind':'dependency'} if row.get('kind')=='dependency' else {})})
     if not wanted or len(wanted)>prism.MAX_PLAN_FILES or len({x['token'] for x in wanted})!=len(wanted):raise ValueError('Ungültige Downloadwarteschlange.')
     known=[]
     for f in plan.files:
@@ -99,6 +99,10 @@ def review(connection,instance):
     evidence=index_evidence(mods,current,infos);rows=[];used=set()
     for wanted in obj['wanted']:
         token=wanted['token'];pid=token.removeprefix('cf:')
+        if wanted.get('kind')=='dependency':
+            present=pid in ids
+            rows.append({**wanted,'status':'Pflichtabhängigkeit als JAR vorhanden; Versionsprüfung unten' if present else 'Pflichtabhängigkeit fehlt','ok':present})
+            continue
         matches=[e for e in evidence if (e['pid']==pid if token.startswith('cf:') else norm(pid) in (norm(e['slug']),norm(e['name'])))]
         distinct={(e['pid'],e['file_id'],e['filename']) for e in matches}
         if len(distinct)==1 and matches[0]['filename'] not in used:

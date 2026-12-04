@@ -146,22 +146,61 @@ def scan(folder,loader,mc):
 
 def resolver(instances,progress=lambda s:None):
     from . import sources,prism
-    def resolve(mid,plan):
+    from .services import Catalog,CatalogHTTPError
+    indexes={}
+    def resolve(mid,plan,rules):
         progress('Pflichtabhängigkeit suchen: '+mid)
+        target=(plan.minecraft,plan.loader)
+        if target not in indexes:indexes[target]=sources.local_index(instances,*target)
+        index=indexes[target]
+        def compatible(version):
+            checks=[accepts(version,rule,kind) for rule,kind in rules]
+            return False if False in checks else None if None in checks else True
+        for row in index:
+            if mid not in row[1]['ids']:continue
+            try:
+                meta=metadata(row[0],plan.loader,plan.minecraft)
+                if True not in [compatible(v) for v in meta.versions.get(mid,())]:continue
+                selected=sources.local_files([row]+[x for x in index if mid not in x[1]['ids']],'Modrinth',mid)
+                if selected:return selected[1]
+            except (OSError,ValueError):continue
+        catalog=Catalog(*target)
         try:
-            result=sources.unified_plan('Abhängigkeit',[('Modrinth',mid)],plan.minecraft,plan.loader,plan.loader_version,instances=instances,progress=progress)
-            return result.files
-        except prism.PlanCheckError as e:
-            if getattr(e,'network_stopped',False):raise
-            return ()
+            project=sources.exact_project(catalog,mid)
+            if not project:return ()
+            candidates=catalog.versions(project['id'],'Modrinth')
+            candidates=[v for v in candidates if isinstance(v.get('id'),str) and isinstance(v.get('version_number'),str) and compatible(v['version_number']) is not False]
+            candidates.sort(key=lambda v:(compatible(v['version_number']) is True,v.get('version_type')=='release'),reverse=True)
+            for version in candidates[:12]:
+                try:return catalog.plan(project['id'],'Modrinth',version_id=version['id'])
+                except CatalogHTTPError as e:
+                    if e.status!=404:raise
+                except ValueError:continue
+            fallback=sources.github_file(project,*target)
+            return (fallback,) if fallback else ()
+        except CatalogHTTPError as e:
+            if e.status in (401,403,429):raise
+            if e.status==404:return ()
+            raise
     return resolve
+
+def log_requirements(text):
+    """Recognize explicit missing-mod reports, not arbitrary class names."""
+    result=[]
+    for m in re.finditer(r"Mod ID:\s*['\"]([A-Za-z0-9_.-]+)['\"]\s*,\s*Requested by:\s*['\"]([A-Za-z0-9_.-]+)['\"]\s*,\s*Expected range:\s*['\"]([^'\"\r\n]{1,160})['\"]\s*,\s*Actual version:\s*['\"]?\[?MISSING\]?",text,re.I):
+        result.append((m[2],m[1],m[3],'maven'))
+    for m in re.finditer(r"Mod\s+([A-Za-z0-9_.-]+)\s+requires\s+([A-Za-z0-9_.-]+)\s+([A-Za-z0-9_.+-]+)\s+or above[^\r\n]*\r?\n[^\r\n]*Currently,\s+\2\s+is not installed",text,re.I):
+        result.append((m[1],m[2],'['+m[3]+',)','maven'))
+    return list(dict.fromkeys(result))
 
 def snapshot(mods):
     from . import prism
-    result={}
+    result={};total=0
     for p in mods.iterdir():
         if p.suffix.lower()!='.jar':continue
         if prism.linked(p) or not p.is_file() or p.stat().st_size>160*1024*1024:raise ValueError('Unsichere Moddatei: '+p.name)
+        total+=p.stat().st_size
+        if len(result)>=1024 or total>1024*1024*1024:raise ValueError('Modbestand überschreitet die Reparatur-Sicherheitsgrenze.')
         result[p.name]=filehash(p)
     return result
 
@@ -172,12 +211,20 @@ def repair_plan(instance,instances,progress=lambda s:None):
     before=snapshot(mods)
     current=scan(mods,instance.loader,instance.minecraft)
     plan=prism.Plan(instance.name,instance.minecraft,instance.loader,instance.loader_version,(),())
-    log=[]
+    log=[];newest=True
     for n in sorted(prism.log_snapshot(game),key=lambda n:(game/n).stat().st_mtime_ns,reverse=True)[:3]:
         p=game/n
         if any(prism.linked(a) for a in (p,*p.parents)):continue
         with p.open('rb') as f:
-            f.seek(max(0,p.stat().st_size-512*1024));log.append(log_report(f.read(512*1024).decode('utf-8','replace')))
+            f.seek(max(0,p.stat().st_size-512*1024));raw=f.read(512*1024).decode('utf-8','replace');log.append(log_report(raw))
+        if newest:
+            newest=False
+            installed={mid for m in current.values() for mid in m.versions}
+            for owner,mid,rule,kind in log_requirements(raw):
+                if mid in installed or mid in BUILTINS:continue
+                for filename,meta in current.items():
+                    if owner in meta.versions and (mods/filename).stat().st_mtime_ns<=p.stat().st_mtime_ns and not any(x[0]==mid for x in meta.requires):
+                        meta.requires.append((mid,rule,kind,filename+' (Startlog)'))
     w=Workspace(game)
     with tempfile.TemporaryDirectory(prefix='packsmith-repair-') as d:
         folder=Path(d)

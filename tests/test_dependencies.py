@@ -26,7 +26,7 @@ class DependencyTests(unittest.TestCase):
         with patch.object(prism,'request',side_effect=request):
             with self.assertRaisesRegex(ValueError,'guideme'):prism.create(self.conn,plan)
             self.assertEqual(list((self.root/'instances').iterdir()),[])
-            i=prism.create(self.conn,plan,resolve=lambda mid,p:[entry(mid,blobs[mid])])
+            i=prism.create(self.conn,plan,resolve=lambda mid,p,rules:[entry(mid,blobs[mid])])
         self.assertEqual(i.mods,5)
     def test_version_conflict(self):
         a=self.root/'ae2.jar';a.write_bytes(jar('ae2',requires=[('guideme','[21.1.1,)')]))
@@ -40,9 +40,38 @@ class DependencyTests(unittest.TestCase):
         a=mods/'ae2.jar';a.write_bytes(jar('ae2',requires=[('guideme','[21.1.1,)')]))
         blob=jar('guideme','21.1.22')
         i=prism.Instance('existing','Existing',game,game,'1.21.1','neoforge','21.1.100',1)
-        with patch.object(dependencies,'resolver',return_value=lambda mid,p:[entry(mid,blob)]),patch.object(prism,'request',return_value=blob),patch('packsmith.core.APP_DIR',self.root/'data'):
+        with patch.object(dependencies,'resolver',return_value=lambda mid,p,rules:[entry(mid,blob)]),patch.object(prism,'request',return_value=blob),patch('packsmith.core.APP_DIR',self.root/'data'):
             w,before,_,_=dependencies.repair_plan(i,[])
             self.assertFalse((mods/'guideme.jar').exists())
             name=dependencies.apply_repair(w,before)
         self.assertEqual((mods/'guideme.jar').read_bytes(),blob)
         w.restore(name);self.assertFalse((mods/'guideme.jar').exists());self.assertTrue(a.exists())
+
+    def test_explicit_target_is_preserved(self):
+        import json
+        from unittest.mock import Mock
+        session=Mock();session.ready=True
+        session.response.return_value={'output':[{'type':'message','content':[{'type':'output_text','text':json.dumps({'name':'Pack','concept':'Tech','mods':['ae2'],'minecraft':'1.20.1','loader':'forge'})}]}]}
+        result=prism.concept(session,'model','Technik für Minecraft 1.21.1 NeoForge')
+        self.assertEqual((result['minecraft'],result['loader']),('1.21.1','neoforge'))
+        result=prism.concept(session,'model','Weitere Mods',history=[{'role':'user','content':'Tech'}],target=('1.21.1','neoforge'))
+        self.assertEqual((result['minecraft'],result['loader']),('1.21.1','neoforge'))
+    def test_log_parse_and_bridge_missing(self):
+        from packsmith import bridge
+        report="Mod ID: 'guideme', Requested by: 'ae2', Expected range: '[21.1.1,)', Actual version: '[MISSING]'"
+        self.assertEqual(dependencies.log_requirements(report),[('ae2','guideme','[21.1.1,)','maven')])
+        blob=jar('ae2',requires=[('guideme','*')])
+        plan=prism.Plan('Pack','1.21.1','neoforge','21.1.100',(),(entry('ae2',blob),))
+        with patch.object(prism,'request',return_value=blob):
+            i=prism.create(self.conn,plan,allow_dependency_bridge=True,resolve=lambda mid,p,rules:())
+        self.assertTrue(prism.bridge_pending(i))
+        self.assertFalse(bridge.review(self.conn,i)[1][0]['ok'])
+        (i.game/'mods'/'guide.jar').write_bytes(jar('guideme','21.1.22'))
+        self.assertTrue(bridge.review(self.conn,i)[1][0]['ok'])
+        bridge.finish(self.conn,i)
+    def test_resolver_rejects_wrong_mod(self):
+        blob=jar('ae2',requires=[('guideme','*')]);wrong=jar('other')
+        plan=prism.Plan('Pack','1.21.1','neoforge','21.1.100',(),(entry('ae2',blob),))
+        with patch.object(prism,'request',side_effect=[blob,wrong]):
+            with self.assertRaisesRegex(ValueError,'Mod-ID'):prism.create(self.conn,plan,allow_dependency_bridge=True,resolve=lambda mid,p,rules:[entry('other',wrong)])
+        self.assertEqual(list((self.root/'instances').iterdir()),[])

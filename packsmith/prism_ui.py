@@ -487,11 +487,11 @@ class PrismStudio:
             if plan is None or self.prism_approved_inputs!=self.prism_inputs():raise ValueError('Installationsplan erneut prüfen.')
             prism.checked_root(c)
             if self.proc and self.proc.poll() is None:raise ValueError('Prism zuerst vollständig schließen.')
-            if not messagebox.askyesno('Neue Instanz anlegen',prism.describe(plan)+'\n\nZiel: '+c.instances+'\nPrism vollständig schließen. Bestätigst du Download und Installation ausschließlich in einer neuen Instanz?',parent=self):return
+            if not messagebox.askyesno('Neue Instanz anlegen',prism.describe(plan)+'\n\nZiel: '+c.instances+'\nPrism vollständig schließen. Bestätigst du Download, automatische Nachbeschaffung von Pflichtabhängigkeiten und Installation ausschließlich in einer neuen Instanz? Nicht beschaffbare Pflichtabhängigkeiten bleiben in der Bridge offen.',parent=self):return
             history=copy.deepcopy(self.prism_messages);roots=tuple(self.prism_rows+self.cf_rows);self.prism_invalidate()
             def work():
                 progress=lambda s:self.events.put(('progress',None,s))
-                instance=prism.create(c,plan,progress,resolve=dependencies.resolver(roots,progress))
+                instance=prism.create(c,plan,progress,resolve=dependencies.resolver(roots,progress),allow_dependency_bridge=True)
                 error=None
                 try:
                     if history:Chats(instance.game).seed_concept(history,prism.describe(plan))
@@ -499,11 +499,13 @@ class PrismStudio:
                 return instance,error
             def done(result):
                 instance,error=result;self.prism_show_overview();self.prism_rows=[instance,*self.prism_rows];self.prism_page=0;self.prism_render();self.prism_canvas.yview_moveto(0)
-                self.status.set('Neue Instanz erstellt: '+instance.name+' · Bearbeiten oder Starten auswählen.')
+                pending=prism.bridge_pending(instance)
+                self.status.set('Zielinstanz erstellt · Pflichtabhängigkeiten offen.' if pending else 'Neue Instanz erstellt: '+instance.name+' · Bearbeiten oder Starten auswählen.')
                 if error:messagebox.showwarning('Modpack erstellt','Konzept konnte nicht gespeichert werden. Entwurf bleibt erhalten. '+self.clean(error),parent=self)
                 else:
                     self.prism_clear_draft()
-                    if not (self.ws and self.ws.pending):self.prism_edit(instance)
+                    if pending:self.prism_bridge_review(instance,open_launcher=True)
+                    elif not (self.ws and self.ws.pending):self.prism_edit(instance)
             self.task('Neue Instanz wird vorbereitet…',work,done)
         self.safe(f)
     def prism_bridge_create(self):

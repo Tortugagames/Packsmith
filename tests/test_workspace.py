@@ -74,6 +74,8 @@ class WorkspaceTests(unittest.TestCase):
                 app.nb.select(app.chat_tab);app.update();self.assertEqual(app.nb.select(),str(app.prism_tab))
                 app.prism_show_form();app.update()
                 self.assertEqual(app.nb.select(),str(app.create_tab));self.assertEqual(app.prism_chat_shell.radius,26);self.assertEqual(app.prism_composer_shell.radius,26)
+                self.assertFalse(hasattr(app,'prism_advanced'));self.assertFalse(hasattr(app,'prism_mc_combo'))
+                self.assertIn('Launcher',[app.sub.tab(tab,'text') for tab in app.sub.tabs()])
                 self.assertGreaterEqual(app.prism_send_button.winfo_reqheight(),35)
                 self.assertFalse(hasattr(app,'steps_text'))
                 self.assertEqual(app.nav_buttons[str(app.create_tab)].cget('style'),'Selected.Create.Nav.TButton')

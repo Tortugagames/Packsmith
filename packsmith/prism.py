@@ -214,6 +214,12 @@ def concept(session,model,prompt,history=(),cancel=None,*,target=None):
         if not isinstance(token,str) or not (PROJECT.fullmatch(token) or re.fullmatch(r'cf:[0-9]{1,101}',token)):continue
         mods.append(token)
     mc=obj.get('minecraft','');loader=obj.get('loader','')
+    # Honor an unambiguous explicit version/loader in the initial user prompt.
+    if not history:
+        versions=set(re.findall(r'(?<![\w.])(?:1\.\d{1,2}(?:\.\d{1,2})?|\d{2}\.\d{1,2}(?:\.\d{1,2})?)(?![\w.])',prompt))
+        loaders=set(x.lower() for x in re.findall(r'\b(neoforge|forge|fabric|quilt|vanilla)\b',prompt,re.I))
+        if len(versions)==1:mc=next(iter(versions))
+        if len(loaders)==1:loader=next(iter(loaders))
     if target and all(target):mc,loader=target
     if not isinstance(mc,str) or not re.fullmatch(r'\d+\.\d+(?:\.\d+)?',mc) or loader not in {*UIDS,'vanilla'}:mc='';loader=''
     return {'name':redact(obj['name'])[:80],'concept':redact(obj['concept'])[:8000],'mods':list(dict.fromkeys(mods)),'minecraft':mc,'loader':loader}
@@ -367,7 +373,7 @@ def describe(plan):
         '', 'Versions-/Abhängigkeitsmetadaten geprüft; keine Laufzeitgarantie. JARs enthalten ausführbaren Code. Prism lädt Minecraft/Java/Loader beim Start selbst.'])
 def materialize(mods,plan,progress=lambda s:None,resolve=None,*,existing=None):
     from . import dependencies
-    metas=dict(existing or {});ids={i for m in metas.values() for i in m.versions};names={'mods/'+n.casefold() for n in metas};total=0;completed=[];attempted=set();queue=list(plan.files)
+    metas=dict(existing or {});ids={i for m in metas.values() for i in m.versions};names={'mods/'+n.casefold() for n in metas};total=0;completed=[];attempted=set();queue=list(plan.files);expected=set()
     while True:
         for n,f in enumerate(queue,len(completed)+1):
             rel=f['path']
@@ -378,7 +384,7 @@ def materialize(mods,plan,progress=lambda s:None,resolve=None,*,existing=None):
             names.add(rel.casefold())
             hashes={k:v for k,v in f['hashes'].items() if k in ('sha512','sha256','sha1','md5')}
             if not hashes:raise ValueError('Datei ohne Prüfsumme.')
-            progress(f'Mod {n}/{len(plan.files)}: {filename}')
+            progress(f'Moddatei {n}: {filename}')
             if f.get('local_path'):
                 source=Path(f['local_path'])
                 if f['provider'] not in ('Lokal','Modrinth') or not source.is_absolute() or source.parent.name!='mods' or any(linked(a) for a in (source,*source.parents)) or not source.is_file():raise ValueError('Lokale Quelldatei nicht mehr sicher verfügbar.')
@@ -402,15 +408,20 @@ def materialize(mods,plan,progress=lambda s:None,resolve=None,*,existing=None):
             if f.get('expected_ids') and not set(f['expected_ids']).issubset(current):raise ValueError('Mod-Identität hat sich geändert: '+filename)
             metas[filename]=dependencies.metadata(p,plan.loader,plan.minecraft)
             completed.append(f)
+        provided={mid for m in metas.values() for mid in m.versions}
+        if expected-provided:raise ValueError('Beschaffte Datei enthält nicht die benötigte Mod-ID: '+', '.join(sorted(expected-provided)))
         missing,conflicts,warnings=dependencies.assess(metas.values(),plan.minecraft,plan.loader,plan.loader_version)
         if conflicts:raise ValueError('Versionskonflikt: '+'; '.join(conflicts))
         if not missing or resolve is None:return tuple(completed),missing,warnings
-        queue=[];queued={}
+        queue=[];queued={};expected=set()
         for mid in sorted(missing):
             if mid in attempted:continue
             attempted.add(mid)
             if len(attempted)>128:raise ValueError('Zu viele automatisch nachzuladende Pflichtabhängigkeiten.')
-            for f in resolve(mid,plan):
+            rules=[(rule,kind) for m in metas.values() for dep,rule,kind,owner in m.requires if dep==mid]
+            found=tuple(resolve(mid,plan,rules))
+            if found:expected.add(mid)
+            for f in found:
                 key=f['path'].casefold()
                 if key in names:continue
                 if key in queued:
@@ -421,7 +432,7 @@ def materialize(mods,plan,progress=lambda s:None,resolve=None,*,existing=None):
         if not queue:return tuple(completed),missing,warnings
         if len(queue)+len(metas)>MAX_PLAN_FILES:raise ValueError('Installationsplan zu groß.')
 
-def create(connection,plan,progress=lambda s:None,*,bridge_missing=(),resolve=None):
+def create(connection,plan,progress=lambda s:None,*,bridge_missing=(),resolve=None,allow_dependency_bridge=False):
     """Only writes a brand-new instance; instance.cfg is published last."""
     root=checked_root(connection);data=safe_dir(connection.data)
     if not valid_name(plan.name) or not valid_token(plan.minecraft) or plan.loader not in {*UIDS,'vanilla'} or (plan.loader!='vanilla' and not valid_token(plan.loader_version)):raise ValueError('Ungültiger Instanzplan.')
@@ -433,9 +444,9 @@ def create(connection,plan,progress=lambda s:None,*,bridge_missing=(),resolve=No
         installed,missing,warnings=materialize(mods,plan,progress,resolve)
         plan=replace(plan,files=installed)
         if missing:
-            if not bridge_missing:raise ValueError('Pflichtabhängigkeiten fehlen: '+', '.join(sorted(missing))+'. Keine Instanz erstellt.')
+            if not bridge_missing and not allow_dependency_bridge:raise ValueError('Pflichtabhängigkeiten fehlen: '+', '.join(sorted(missing))+'. Keine Instanz erstellt.')
             existing_tokens={x['token'] for x in bridge_missing}
-            bridge_missing=tuple(bridge_missing)+tuple(dict(token=mid,name=mid,ok=False) for mid in sorted(missing) if mid not in existing_tokens)
+            bridge_missing=tuple(bridge_missing)+tuple(dict(token=mid,name=mid,ok=False,kind='dependency') for mid in sorted(missing) if mid not in existing_tokens)
         if warnings:progress('Hinweise zu nicht vollständig prüfbaren Versionsregeln: '+str(len(warnings)))
         components=[{'uid':'net.minecraft','version':plan.minecraft,'important':True}]
         if plan.loader!='vanilla':components.append({'uid':UIDS[plan.loader],'version':plan.loader_version})
