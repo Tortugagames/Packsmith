@@ -76,7 +76,7 @@ class StudioTests(unittest.TestCase):
             try:
                 app.update()
                 self.assertEqual(app.scale.get(),'13')
-                self.assertEqual([app.sub.tab(x,'text') for x in app.sub.tabs()],['KI & Quellen','Darstellung'])
+                self.assertEqual([app.sub.tab(x,'text') for x in app.sub.tabs()],['KI & Quellen','Darstellung','Launcher'])
                 self.assertTrue(callable(app.selected_index))
                 app.ws=core.Workspace(self.root,self.root/'backups');app.got_mods(core.inventory(self.root))
                 app.mark_mod(a.name);app.mark_mod(b.name);app.toggle()
