@@ -113,3 +113,23 @@ class DependencyTests(unittest.TestCase):
         missing,_,_=dependencies.assess([meta],'1.21.1','neoforge','21.1.100')
         self.assertIn('guideme',missing)
         print('LIVE AE2: SHA-512 verified, missing GuideME detected in real JAR',flush=True)
+
+    def test_identical_jar_different_names_and_conflict(self):
+        blob=jar('guideme','21.1.22');a=entry('guideme',blob);b={**a,'path':'mods/other-guide.jar','provider':'GitHub','project':'other'}
+        plan=prism.Plan('Pack','1.21.1','neoforge','21.1.100',(),(a,b))
+        with patch.object(prism,'request',return_value=blob):
+            i=prism.create(self.conn,plan)
+        self.assertEqual(i.mods,1)
+        wrong=jar('guideme','21.1.23');b={**entry('guideme',wrong),'path':'mods/other-guide.jar','provider':'GitHub'}
+        with patch.object(prism,'request',side_effect=[blob,wrong]):
+            with self.assertRaisesRegex(ValueError,r'(?s)guideme.*guideme\.jar.*other-guide\.jar'):
+                prism.create(self.conn,prism.replace(plan,files=(a,b)))
+        self.assertEqual(len(list((self.root/'instances').iterdir())),1)
+    def test_recursive_duplicate_alias(self):
+        guide=jar('guideme','21.1.22');owner=jar('ae2',requires=[('guideme','*'),('lib','*')]);lib=jar('lib',requires=[('guideme','*')])
+        a=entry('ae2',owner);b=entry('guideme',guide);c=entry('lib',lib)
+        alias={**b,'path':'mods/guide-alias.jar','provider':'GitHub','project':'upstream'}
+        plan=prism.Plan('Pack','1.21.1','neoforge','21.1.100',(),(a,b))
+        with patch.object(prism,'request',side_effect=[owner,guide,guide,lib]):
+            i=prism.create(self.conn,plan,resolve=lambda mid,p,rules:[alias,c])
+        self.assertEqual(i.mods,3)

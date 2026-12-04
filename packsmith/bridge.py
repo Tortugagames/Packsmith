@@ -79,7 +79,7 @@ def index_evidence(mods,current,infos,*,wanted_ids=None):
     return result
 
 def review(connection,instance):
-    current,obj,raw=read_record(connection,instance);mods=prism.safe_dir(current.game/'mods');infos={};issues=[];ids=set()
+    current,obj,raw=read_record(connection,instance);mods=prism.safe_dir(current.game/'mods');infos={};issues=[];ids=set();owners={}
     paths=sorted(mods.iterdir());total=0
     if len(paths)>prism.MAX_PLAN_FILES*4:raise ValueError('Zu viele Dateien für Bridge-Prüfung.')
     for p in paths:
@@ -92,7 +92,9 @@ def review(connection,instance):
             info=target_mod_info(jar_info(p),current.loader,current.minecraft)
             if info['issue'] or not loader_matches(info,current.loader,current.minecraft):
                 issues.append(p.name+': Loader oder Metadaten fehlerhaft');continue
-            if ids&set(info['ids']):issues.append(p.name+': doppelte Mod-ID')
+            for mid in info['ids']:
+                if mid in owners:issues.append('Doppelte Mod-ID '+mid+': '+owners[mid]+' / '+p.name)
+                owners[mid]=p.name
             ids.update(info['ids']);infos[p.name]=info
         except (OSError,ValueError):issues.append(p.name+': nicht lesbar')
     for f in obj['known']:

@@ -403,17 +403,16 @@ def describe(plan):
         '',*[f'{title} ({provider})' for provider,pid,title in plan.projects],
         '',*[f"{f['path']} · {f['display_version']} · {'Lokal (Modrinth verifiziert)' if f.get('local_path') and f['provider']=='Modrinth' else f['provider']}" for f in plan.files],
         '', 'Versions-/Abhängigkeitsmetadaten geprüft; keine Laufzeitgarantie. JARs enthalten ausführbaren Code. Prism lädt Minecraft/Java/Loader beim Start selbst.'])
-def materialize(mods,plan,progress=lambda s:None,resolve=None,*,existing=None):
+def materialize(mods,plan,progress=lambda s:None,resolve=None,*,existing=None,existing_hashes=None):
     from . import dependencies
-    metas=dict(existing or {});ids={i for m in metas.values() for i in m.versions};names={'mods/'+n.casefold() for n in metas};total=0;completed=[];attempted=set();queue=list(plan.files);expected=set()
+    metas=dict(existing or {});owners={mid:name for name,m in metas.items() for mid in m.versions};digests=dict(existing_hashes or {});origins={name:'Vorhanden' for name in metas};names={'mods/'+n.casefold() for n in metas};total=0;completed=[];attempted=set();queue=list(plan.files);expected=set()
     while True:
         for n,f in enumerate(queue,len(completed)+1):
             rel=f['path']
-            if not isinstance(rel,str) or not rel.startswith('mods/') or rel.count('/')!=1 or rel.casefold() in names:raise ValueError('Unsicherer oder doppelter Dateiname.')
+            if not isinstance(rel,str) or not rel.startswith('mods/') or rel.count('/')!=1 :raise ValueError('Unsicherer Dateiname.')
             filename=rel.split('/',1)[1]
             if not filename or len(filename)>240 or filename.startswith('.') or not filename.lower().endswith('.jar') or re.search(r'[\\:<>"|?*\x00-\x1f]',filename):raise ValueError('Unsicherer Dateiname.')
             if filename.split('.')[0].lower() in RESERVED:raise ValueError('Reservierter Dateiname.')
-            names.add(rel.casefold())
             hashes={k:v for k,v in f['hashes'].items() if k in ('sha512','sha256','sha1','md5')}
             if not hashes:raise ValueError('Datei ohne Prüfsumme.')
             progress(f'Moddatei {n}: {filename}')
@@ -428,18 +427,40 @@ def materialize(mods,plan,progress=lambda s:None,resolve=None,*,existing=None):
             total+=len(blob)
             if total>1024*1024*1024:raise ValueError('Gesamtplan überschreitet 1 GiB.')
             if any(hashlib.new(k,blob).hexdigest().lower()!=str(v).lower() for k,v in hashes.items()):raise ValueError('Falsche Prüfsumme: '+filename)
-            p=mods/filename
-            with p.open('xb') as out:out.write(blob)
-            if not zipfile.is_zipfile(p):raise ValueError('Ungültiges JAR: '+filename)
-            info=target_mod_info(jar_info(p),plan.loader,plan.minecraft);current={x for x in info['ids'] if x}
-            if info['issue']:raise ValueError('Mod-Metadaten nicht lesbar: '+filename)
-            if not loader_matches(info,plan.loader,plan.minecraft):raise ValueError('JAR-Loader stimmt nicht mit dem Plan überein: '+filename+' · erwartet '+plan.loader+' · erkannt '+(', '.join(info['loaders']) or info['loader']))
-            if ids&current:raise ValueError('Doppelte Mod-ID im Plan.')
-            ids|=current
-            if f['provider']=='GitHub' and not current:raise ValueError('Entwicklerdatei ohne Mod-ID: '+filename)
-            if f.get('expected_ids') and not set(f['expected_ids']).issubset(current):raise ValueError('Mod-Identität hat sich geändert: '+filename)
-            metas[filename]=dependencies.metadata(p,plan.loader,plan.minecraft)
-            completed.append(f)
+            digest=hashlib.sha256(blob).hexdigest()
+            with tempfile.TemporaryDirectory(prefix='.packsmith-candidate-',dir=mods.parent) as tmp:
+                p=Path(tmp)/filename
+                with p.open('xb') as out:out.write(blob)
+                if not zipfile.is_zipfile(p):raise ValueError('Ungültiges JAR: '+filename)
+                info=target_mod_info(jar_info(p),plan.loader,plan.minecraft);current={x for x in info['ids'] if x}
+                if info['issue']:raise ValueError('Mod-Metadaten nicht lesbar: '+filename)
+                if not loader_matches(info,plan.loader,plan.minecraft):raise ValueError('JAR-Loader stimmt nicht mit dem Plan überein: '+filename+' · erwartet '+plan.loader+' · erkannt '+(', '.join(info['loaders']) or info['loader']))
+                if f['provider']=='GitHub' and not current:raise ValueError('Entwicklerdatei ohne Mod-ID: '+filename)
+                if f.get('expected_ids') and not set(f['expected_ids']).issubset(current):raise ValueError('Mod-Identität hat sich geändert: '+filename)
+                meta=dependencies.metadata(p,plan.loader,plan.minecraft)
+                overlap=current & owners.keys()
+                previous={owners[mid] for mid in overlap}
+                same_name=next((name for name in metas if name.casefold()==filename.casefold()),None)
+                if same_name:previous.add(same_name)
+                identical=next((name for name in previous if digests.get(name)==digest and metas[name].versions==meta.versions),None)
+                if identical and previous=={identical}:
+                    progress('Identische Moddatei zusammengeführt: '+filename+' → '+identical)
+                    continue
+                if previous:
+                    details=[]
+                    for name in sorted(previous):
+                        relevant=sorted(mid for mid in overlap if owners[mid]==name)
+                        old=', '.join(mid+'='+('/'.join(sorted(metas[name].versions.get(mid,()))) or '?') for mid in relevant)
+                        new=', '.join(mid+'='+('/'.join(sorted(meta.versions.get(mid,()))) or '?') for mid in relevant)
+                        details.append(name+' ('+origins[name]+', '+old+') / '+filename+' ('+f['provider']+', '+new+')')
+                    raise ValueError(('Doppelte Mod-ID: '+', '.join(sorted(overlap)) if overlap else 'Doppelter Dateiname: '+filename)+'\n'+'\n'.join(details)+'\nUnterschiedliche Dateien; keine sichere automatische Versionswahl. Entwurf bleibt erhalten.')
+                dest=mods/filename
+                if dest.exists() or linked(dest):raise ValueError('Dateiziel existiert bereits: '+filename)
+                os.rename(p,dest)
+                for mid in current:owners[mid]=filename
+                digests[filename]=digest;origins[filename]=f['provider'];names.add(rel.casefold())
+                metas[filename]=meta
+                completed.append({**f,'hashes':{**hashes,'sha256':digest}})
         provided={mid for m in metas.values() for mid in m.versions}
         if expected-provided:raise ValueError('Beschaffte Datei enthält nicht die benötigte Mod-ID: '+', '.join(sorted(expected-provided)))
         missing,conflicts,warnings=dependencies.assess(metas.values(),plan.minecraft,plan.loader,plan.loader_version)
@@ -455,14 +476,12 @@ def materialize(mods,plan,progress=lambda s:None,resolve=None,*,existing=None):
             if found:expected.add(mid)
             for f in found:
                 key=f['path'].casefold()
-                if key in names:continue
-                if key in queued:
-                    from .sources import merge_identical
-                    queued[key]=merge_identical(queued[key],f)
-                else:queued[key]=f
+                # A repeated name is not proof of identical content. Validate candidates rather than silently skipping.
+                signature=(key,f['provider'],str(f['project']),str(f['version']),tuple(sorted(f['hashes'].items())))
+                if signature not in queued:queued[signature]=f
         queue=list(queued.values())
         if not queue:return tuple(completed),missing,warnings
-        if len(queue)+len(metas)>MAX_PLAN_FILES:raise ValueError('Installationsplan zu groß.')
+        if len(queue)+len(metas)>MAX_PLAN_FILES*2:raise ValueError('Installationsplan zu groß.')
 
 def create(connection,plan,progress=lambda s:None,*,bridge_missing=(),resolve=None,allow_dependency_bridge=False):
     """Only writes a brand-new instance; instance.cfg is published last."""

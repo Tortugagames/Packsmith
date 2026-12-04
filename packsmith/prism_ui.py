@@ -3,7 +3,7 @@ import copy,subprocess,json,base64,webbrowser,threading,queue
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk,filedialog,messagebox
-from . import prism,design,chat_format,curseforge,sources,launcher_art,bridge,dependencies
+from . import prism,design,chat_format,curseforge,sources,launcher_art,bridge,dependencies,prism_automation
 from .chats import Chats
 from .chatgpt import CancelToken
 import time
@@ -506,7 +506,7 @@ class PrismStudio:
                 if error:messagebox.showwarning('Modpack erstellt','Konzept konnte nicht gespeichert werden. Entwurf bleibt erhalten. '+self.clean(error),parent=self)
                 else:
                     self.prism_clear_draft()
-                    if pending:self.prism_bridge_review(instance,open_launcher=True)
+                    if pending:self.prism_bridge_review(instance,open_launcher=True,auto=True)
                     elif not (self.ws and self.ws.pending):self.prism_edit(instance)
             self.task('Neue Instanz wird vorbereitet…',work,done)
         self.safe(f)
@@ -519,7 +519,7 @@ class PrismStudio:
             if not missing:raise ValueError('Keine offenen Mods.')
             if self.proc and self.proc.poll() is None:raise ValueError('Prism zuerst schließen.')
             summary=prism.describe(plan)+'\n\nOffen (noch nicht auf CurseForge bestätigt):\n'+'\n'.join(x['name'] for x in missing)
-            if not messagebox.askyesno('Prism Download Bridge',summary+'\n\nEine neue Zielinstanz anlegen? Prism dort für die Suche und Versionsprüfung öffnen. Noch keine automatische CurseForge-Installation.',parent=self):return
+            if not messagebox.askyesno('Prism Download Bridge',summary+'\n\nNeue Zielinstanz anlegen und eindeutige CurseForge-Projekte über die offizielle Prism-Oberfläche beschaffen? Bei unklaren Dialogen bleibt die Bridge offen.',parent=self):return
             history=copy.deepcopy(self.prism_messages);roots=tuple(self.prism_rows+self.cf_rows);self.prism_invalidate()
             def work():
                 progress=lambda s:self.events.put(('progress',None,s))
@@ -534,18 +534,18 @@ class PrismStudio:
                 if not problem:self.prism_clear_draft()
                 else:messagebox.showwarning('Bridge','Entwurf bleibt erhalten: '+self.clean(problem),parent=self)
                 self.status.set('Zielinstanz erstellt · Download Bridge offen.')
-                self.prism_bridge_review(instance,open_launcher=True)
+                self.prism_bridge_review(instance,open_launcher=True,auto=True)
             self.task('Prism-Zielinstanz vorbereiten…',work,done)
         self.safe(f)
-    def prism_bridge_review(self,instance,open_launcher=False):
+    def prism_bridge_review(self,instance,open_launcher=False,auto=False,automation_note=''):
         if self.busy:return
         def f():
             c=self.prism_require_connection()
             def done(result):
                 current,rows,issues,warnings,_=result
                 d=tk.Toplevel(self,bg=self.bg);d.title('Prism Download Bridge');d.geometry('760x580');d.transient(self)
-                self.section(d,current.name,'In Prism: Mods → Mods herunterladen → CurseForge. Projekt und passende Version prüfen, erst dann zum Download auswählen. Keine automatische Client-Steuerung.')
-                text='\n'.join(issues+warnings)
+                self.section(d,current.name,'Windows-Automatik versucht eindeutige CurseForge-Projekte in der Zielinstanz zu beschaffen. Unklare Dialoge: in Prism unter Mods → Mods herunterladen → CurseForge manuell fortsetzen.')
+                text='\n'.join(([automation_note] if automation_note else [])+issues+warnings)
                 if text:ttk.Label(d,text=self.clean(text[:1800]),style='Muted.TLabel',wraplength=700).pack(anchor='w',padx=8)
                 _,cards=self.card_area(d)
                 cards.set_rows([design.CardRow(x['token'],prism.project_display_name(x['token'],{x['token']:x['name']}),(x['status'],),[design.CardAction('Suchbegriff kopieren',lambda v=prism.project_search_term(x['token'],x['name']):self.copy(v))],fallback='✓' if x['ok'] else '○') for x in rows],'Keine offenen Mods.')
@@ -561,11 +561,31 @@ class PrismStudio:
                     def finished(value):
                         final,_,_=value;self.prism_rows=[final if x.id==final.id else x for x in self.prism_rows];self.prism_render();self.status.set('Download Bridge abgeschlossen · Teststart möglich.')
                     self.task('Zielinstanz abschließend prüfen…',lambda:bridge.finish(c,current),finished)
+                def run_auto(already_open=False):
+                    if self.busy:return
+                    if not already_open and not messagebox.askyesno('Prism-Automatik','Eindeutige offene CurseForge-Projekte in dieser Zielinstanz über Prism suchen und bei verifizierter Auswahl herunterladen?',parent=d):return
+                    if not already_open:prism.show_instance(c,current)
+                    cancel=threading.Event()
+                    auto_button.state(['disabled'])
+                    stop=self.btn(footer,'Automatik stoppen',cancel.set,lock=False);stop.pack(side='left')
+                    d.protocol('WM_DELETE_WINDOW',cancel.set)
+                    def work():
+                        try:return prism_automation.automate(c,current,rows,cancel,lambda msg:self.events.put(('progress',None,msg)))
+                        except (OSError,ValueError,RuntimeError) as exc:return 'Automatik angehalten: '+str(exc)
+                    def finished(note):
+                        if d.winfo_exists():d.destroy()
+                        self.prism_bridge_review(current,automation_note=note)
+                    self.task('Offizielle Prism-Downloads prüfen…',work,finished)
                 self.btn(footer,'Prism öffnen',open_target,True,lock=False).pack(side='left')
+                auto_button=self.btn(footer,'Automatisch beschaffen',lambda:self.safe(run_auto),True,lock=False);auto_button.pack(side='left',padx=4)
+                can_auto=prism_automation.available() and not issues and any(not x['ok'] and x['token'].startswith('cf:') for x in rows)
+                if not can_auto:auto_button.state(['disabled'])
                 self.btn(footer,'Erneut prüfen',recheck,lock=False).pack(side='left',padx=4)
                 button=self.btn(footer,'Abschließen',finish,True,lock=False);button.pack(side='right')
                 if issues or not all(x['ok'] for x in rows):button.state(['disabled'])
-                if open_launcher:open_target()
+                if open_launcher:
+                    open_target()
+                    if auto and can_auto:run_auto(already_open=True)
             self.task('Bridge-Dateien und Herkunft prüfen…',lambda:bridge.review(c,instance),done)
         self.safe(f)
     def prism_external_profiles(self):

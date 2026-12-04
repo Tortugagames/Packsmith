@@ -234,7 +234,7 @@ def repair_plan(instance,instances,progress=lambda s:None):
     w=Workspace(game)
     with tempfile.TemporaryDirectory(prefix='packsmith-repair-') as d:
         folder=Path(d)
-        files,missing,warnings=prism.materialize(folder,plan,progress,resolver(instances,progress),existing=current)
+        files,missing,warnings=prism.materialize(folder,plan,progress,resolver(instances,progress),existing=current,existing_hashes=before)
         if missing:raise ValueError('Noch zu beschaffen: '+', '.join(missing)+'. Keine Dateien geändert.')
         for f in files:
             p=folder/Path(f['path']).name
