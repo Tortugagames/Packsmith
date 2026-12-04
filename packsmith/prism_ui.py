@@ -450,7 +450,7 @@ class PrismStudio:
                     plan=None;error=str(e);target=getattr(e,'target',None);partial=getattr(e,'partial_plan',None)
                     if isinstance(e,prism.PlanCheckError):rows=[dict(row) for row in e.rows]
                     network_stopped=getattr(e,'network_stopped',False) or any(x in str(e) for x in ('HTTP 401','HTTP 403','HTTP 429'))
-                stamp=sources.source_stamp(cfg) if error and not network_stopped and (target or mc and loader in prism.UIDS) and any(row.get('ok') is False for row in rows) else None
+                stamp=None  # Local libraries cannot resolve an unverified online version.
                 return plan,rows,error,stamp,target,partial
             self.task('Kompatible Versionen und Pflichtabhängigkeiten werden geprüft…',work,done)
         self.safe(f)

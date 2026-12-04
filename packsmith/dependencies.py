@@ -157,19 +157,12 @@ def resolver(instances,progress=lambda s:None):
     def resolve(mid,plan,rules):
         progress('Pflichtabhängigkeit suchen: '+mid)
         target=(plan.minecraft,plan.loader)
-        if target not in indexes:indexes[target]=sources.local_index(instances,*target)
-        index=indexes[target]
+        if target not in indexes:indexes[target]=sources.LocalReuse(instances,*target)
+        reuse=indexes[target]
         def compatible(version):
             checks=[accepts(version,rule,kind) for rule,kind in rules]
             return False if False in checks else None if None in checks else True
-        for row in index:
-            if mid not in row[1]['ids']:continue
-            try:
-                meta=metadata(row[0],plan.loader,plan.minecraft)
-                if True not in [compatible(v) for v in meta.versions.get(mid,())]:continue
-                selected=sources.local_files([row]+[x for x in index if mid not in x[1]['ids']],'Modrinth',mid)
-                if selected:return selected[1]
-            except (OSError,ValueError):continue
+        pins={f['project']:f['version'] for f in plan.files if f['provider']=='Modrinth'}
         catalog=Catalog(*target)
         try:
             project=sources.exact_project(catalog,mid)
@@ -178,12 +171,12 @@ def resolver(instances,progress=lambda s:None):
             candidates=[v for v in candidates if isinstance(v.get('id'),str) and isinstance(v.get('version_number'),str) and compatible(v['version_number']) is not False]
             candidates.sort(key=lambda v:(compatible(v['version_number']) is True,v.get('version_type')=='release'),reverse=True)
             for version in candidates[:12]:
-                try:return catalog.plan(project['id'],'Modrinth',version_id=version['id'])
+                try:return reuse.attach(catalog.plan(project['id'],'Modrinth',version_id=version['id'],pins=pins))
                 except CatalogHTTPError as e:
                     if e.status!=404:raise
                 except ValueError:continue
             fallback=sources.github_file(project,*target)
-            return (fallback,) if fallback else ()
+            return reuse.attach((fallback,)) if fallback else ()
         except CatalogHTTPError as e:
             if e.status in (401,403,429):raise
             if e.status==404:return ()

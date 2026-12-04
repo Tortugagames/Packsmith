@@ -401,7 +401,7 @@ def describe(plan):
     return '\n'.join([plan.name,f'Minecraft {plan.minecraft} · {plan.loader} {plan.loader_version}',
         f'{len(plan.projects)} gewünschte Projekte · {len(plan.files)} Installationsdateien (inkl. Pflichtabhängigkeiten)',
         '',*[f'{title} ({provider})' for provider,pid,title in plan.projects],
-        '',*[f"{f['path']} · {f['display_version']} · {'Lokal (Modrinth verifiziert)' if f.get('local_path') and f['provider']=='Modrinth' else f['provider']}" for f in plan.files],
+        '',*[f"{f['path']} · {f['display_version']} · {('Lokale Kopie · '+f['provider']+' verifiziert') if f.get('local_path') and f['provider'] in ('Modrinth','GitHub') else f['provider']}" for f in plan.files],
         '', 'Versions-/Abhängigkeitsmetadaten geprüft; keine Laufzeitgarantie. JARs enthalten ausführbaren Code. Prism lädt Minecraft/Java/Loader beim Start selbst.'])
 def materialize(mods,plan,progress=lambda s:None,resolve=None,*,existing=None,existing_hashes=None):
     from . import dependencies
@@ -416,12 +416,19 @@ def materialize(mods,plan,progress=lambda s:None,resolve=None,*,existing=None,ex
             hashes={k:v for k,v in f['hashes'].items() if k in ('sha512','sha256','sha1','md5')}
             if not hashes:raise ValueError('Datei ohne Prüfsumme.')
             progress(f'Moddatei {n}: {filename}')
+            blob=None
             if f.get('local_path'):
                 source=Path(f['local_path'])
-                if f['provider'] not in ('Lokal','Modrinth') or not source.is_absolute() or source.parent.name!='mods' or any(linked(a) for a in (source,*source.parents)) or not source.is_file():raise ValueError('Lokale Quelldatei nicht mehr sicher verfügbar.')
-                with source.open('rb') as stream:blob=stream.read(160*1024*1024+1)
-                if len(blob)>160*1024*1024:raise ValueError('Lokale Datei zu groß.')
-            else:
+                try:
+                    if f['provider'] not in ('Lokal','Modrinth','GitHub') or not source.is_absolute() or source.parent.name!='mods' or any(linked(a) for a in (source,*source.parents)) or not source.is_file():raise ValueError('Lokale Quelldatei nicht mehr sicher verfügbar.')
+                    with source.open('rb') as stream:candidate=stream.read(160*1024*1024+1)
+                    if len(candidate)>160*1024*1024:raise ValueError('Lokale Datei zu groß.')
+                    if any(hashlib.new(k,candidate).hexdigest().lower()!=str(v).lower() for k,v in hashes.items()):raise ValueError('Falsche Prüfsumme: '+filename)
+                    blob=candidate
+                except (OSError,ValueError):
+                    if f['provider'] not in ('Modrinth','GitHub') or not f.get('url','').startswith('https://'):raise
+                    progress('Lokale Kopie nicht mehr passend; lade exakt geplante Datei: '+filename)
+            if blob is None:
                 if not f.get('url','').startswith('https://'):raise ValueError('Download ohne sichere URL.')
                 blob=request(f['url'],limit=160*1024*1024,timeout=120)
             total+=len(blob)
@@ -472,7 +479,7 @@ def materialize(mods,plan,progress=lambda s:None,resolve=None,*,existing=None,ex
             attempted.add(mid)
             if len(attempted)>128:raise ValueError('Zu viele automatisch nachzuladende Pflichtabhängigkeiten.')
             rules=[(rule,kind) for m in metas.values() for dep,rule,kind,owner in m.requires if dep==mid]
-            found=tuple(resolve(mid,plan,rules))
+            found=tuple(resolve(mid,replace(plan,files=tuple(plan.files)+tuple(completed)+tuple(queued.values())),rules))
             if found:expected.add(mid)
             for f in found:
                 key=f['path'].casefold()

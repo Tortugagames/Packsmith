@@ -133,3 +133,16 @@ class DependencyTests(unittest.TestCase):
         with patch.object(prism,'request',side_effect=[owner,guide,guide,lib]):
             i=prism.create(self.conn,plan,resolve=lambda mid,p,rules:[alias,c])
         self.assertEqual(i.mods,3)
+
+    def test_resolver_catalog_first_with_exact_pins(self):
+        from packsmith import sources
+        game=self.root/'old';folder=game/'mods';folder.mkdir(parents=True)
+        (folder/'guideme.jar').write_bytes(jar('guideme','21.1.1'))
+        inst=prism.Instance('old','Old',game,game,'1.21.1','neoforge','21.1.100',1)
+        owner=entry('ae2',jar('ae2'));guide=entry('guideme',jar('guideme','21.1.22'))
+        plan=prism.Plan('Pack','1.21.1','neoforge','21.1.100',(),(owner,))
+        with patch.object(sources,'exact_project',return_value={'id':'guideme'}),patch.object(sources.Catalog,'versions',return_value=[{'id':'v','version_number':'21.1.22','version_type':'release'}]),patch.object(sources.Catalog,'plan',return_value=[guide]) as online:
+            resolve=dependencies.resolver([inst])
+            found=resolve('guideme',plan,[('[21.1.1,)','maven')])
+            online.assert_called_once_with('guideme','Modrinth',version_id='v',pins={'ae2':'v'})
+        self.assertEqual(found,(guide,))

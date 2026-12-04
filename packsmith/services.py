@@ -134,15 +134,20 @@ class Catalog:
         params={'gameVersion':self.version,'pageSize':50}
         if kind=='mod': params['modLoaderType']=self.cf_loader
         return self.cf(f'mods/{int(project)}/files',params=params)
-    def plan(self,project,provider='Modrinth',kind='mod',version_id=None):
-        files=[]; seen={}; visiting=set()
+    def plan(self,project,provider='Modrinth',kind='mod',version_id=None,*,pins=None):
+        files=[]; seen={}; visiting={}; pins=pins or {}
         def visit(pid,vid=None,k='mod'):
             if len(seen)+len(visiting)>=50: raise ValueError('Abhängigkeitsbaum zu groß.')
-            if pid in visiting: return
+            pin=pins.get(pid)
+            if pin and vid and str(pin)!=str(vid):raise ValueError('Widersprüchliche Abhängigkeitsversionen.')
+            vid=vid or pin
+            if pid in visiting:
+                if vid and str(visiting[pid])!=str(vid):raise ValueError('Widersprüchliche Abhängigkeitsversionen.')
+                return
             if pid in seen:
                 if vid and str(seen[pid])!=str(vid): raise ValueError('Widersprüchliche Abhängigkeitsversionen.')
                 return
-            visiting.add(pid); deps=[]
+            visiting[pid]=None; deps=[]
             if provider=='Modrinth':
                 if vid: v=self.mr('version/'+urllib.parse.quote(str(vid),safe=''))
                 else:
@@ -150,6 +155,7 @@ class Catalog:
                     if not versions: raise ValueError(f'Keine passende Version: {pid}')
                     v=next((x for x in versions if x.get('version_type')=='release'),versions[0])
                 if v['project_id']!=pid or self.version not in v['game_versions'] or (k=='mod' and self.loader not in v['loaders']): raise ValueError('Inkompatible Version: '+pid)
+                visiting[pid]=v['id']
                 for d in v.get('dependencies',[]):
                     if d.get('dependency_type')!='required': continue
                     dp=d.get('project_id'); dv=d.get('version_id')
@@ -164,6 +170,7 @@ class Catalog:
                     if not versions: raise ValueError(f'Keine passende Version: {pid}')
                     v=next((x for x in versions if x.get('releaseType')==1),versions[0])
                 if str(v.get('modId'))!=str(pid) or self.version not in v.get('gameVersions',[]): raise ValueError('Inkompatible CurseForge-Datei.')
+                visiting[pid]=v['id']
                 for d in v.get('dependencies',[]):
                     if d.get('relationType')==3: visit(str(d['modId']));deps.append(str(d['modId']))
                 name=v['fileName']; url=v.get('downloadUrl'); ver=v['id']; display_version=v.get('displayName') or name; hashes={ {1:'sha1',2:'md5'}.get(h['algo'],'unknown'):h['value'] for h in v.get('hashes',[])}
@@ -171,7 +178,8 @@ class Catalog:
                 if not url: raise ValueError(f'Download vom Autor nicht freigegeben: {name}')
             folder={'mod':'mods','shader':'shaderpacks','resourcepack':'resourcepacks'}[k]
             if '/' in name or '\\' in name or not name.lower().endswith('.jar' if k=='mod' else '.zip'): raise ValueError('Unerwartetes Dateiformat.')
-            files.append({'path':folder+'/'+name,'url':url,'hashes':hashes,'project':pid,'version':str(ver),'display_version':display_version,'provider':provider,'depends':deps}); seen[pid]=ver; visiting.remove(pid)
+            files.append({'path':folder+'/'+name,'url':url,'hashes':hashes,'project':pid,'version':str(ver),'display_version':display_version,'provider':provider,'depends':deps}); seen[pid]=ver; visiting.pop(pid)
+            if provider=='Modrinth' and type(f.get('size')) is int and f['size']>0:files[-1]['size']=f['size']
         visit(str(project),version_id,kind)
         paths={f['project']:f['path'] for f in files}
         for f in files:f['required_paths']=[paths[d] for d in f['depends'] if d in paths]

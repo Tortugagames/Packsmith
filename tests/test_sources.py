@@ -3,9 +3,9 @@ from pathlib import Path
 from unittest.mock import patch
 from packsmith import sources,prism,curseforge
 
-def jar(path,mid,requires=()):
+def jar(path,mid,requires=(),version='1'):
     with zipfile.ZipFile(path,'w') as z:
-        z.writestr('fabric.mod.json',json.dumps({'id':mid,'name':mid,'version':'1','depends':{x:'*' for x in requires}}))
+        z.writestr('fabric.mod.json',json.dumps({'id':mid,'name':mid,'version':version,'depends':{x:'*' for x in requires}}))
 
 def fetch(uid):
     return {'net.minecraft':[{'version':'1.20.1','type':'release'}],'net.fabricmc.intermediary':[{'version':'1.20.1'}],'net.fabricmc.fabric-loader':[{'version':'0.16.0','type':'release'}]}[uid]
@@ -16,21 +16,59 @@ class SourceTests(unittest.TestCase):
         self.root=Path(t.name).resolve();self.game=self.root/'Pack';self.game.mkdir();(self.game/'mods').mkdir()
         self.inst=prism.Instance('Pack','Pack',self.game,self.game,'1.20.1','fabric','0.16.0',2)
         jar(self.game/'mods'/'demo.jar','demo',['dep']);jar(self.game/'mods'/'dep.jar','dep')
-    def test_local_first_and_creation(self):
-        rows=[]
-        with patch.object(sources.Catalog,'mr',side_effect=AssertionError('No network needed')):
+    def online_entry(self, blob, name='demo.jar', project='abc', version='v2'):
+        return dict(path='mods/'+name,url='https://cdn.modrinth.com/'+name,hashes={'sha512':hashlib.sha512(blob).hexdigest()},project=project,version=version,display_version='15.4.12',provider='Modrinth',depends=[],required_paths=[],size=len(blob))
+    def plan_online(self, entry, rows=None):
+        project={'id':'abc','slug':'demo','title':'Demo','project_type':'mod'}
+        with patch.object(sources,'exact_project',return_value=project),patch.object(sources.Catalog,'plan',return_value=[entry]) as catalog,patch.object(sources.Catalog,'mr',return_value={'dependencies':[]}):
             plan=sources.unified_plan('New',[('Modrinth','demo')],'1.20.1','fabric',instances=[self.inst],report=rows,fetch=fetch)
-        self.assertEqual(len(plan.files),2);self.assertEqual(rows[0]['provider'],'Lokal')
+            catalog.assert_called_once()
+            return plan
+    def test_exact_local_reuse_and_creation(self):
+        source=self.game/'mods'/'demo.jar'
+        jar(source,'demo',version='15.4.12')
+        blob=source.read_bytes();entry=self.online_entry(blob)
+        rows=[];plan=self.plan_online(entry,rows)
+        self.assertEqual(len(plan.files),1)
+        self.assertEqual(rows[0]['provider'],'Modrinth')
+        self.assertEqual(plan.files[0]['local_path'],str(source))
+        self.assertEqual(plan.files[0]['version'],'v2')
         data=self.root/'prism';data.mkdir();root=data/'instances';root.mkdir()
         (data/'prismlauncher.cfg').write_text('InstanceDir=instances\n')
         conn=prism.Connection('',str(data),str(root))
         with patch.object(prism,'request',side_effect=AssertionError('No download')):
             out=prism.create(conn,plan)
-        self.assertEqual(out.mods,2);self.assertEqual(len(list((self.game/'mods').iterdir())),2)
-        self.assertEqual(len(list(root.iterdir())),1)
-        jar(self.game/'mods'/'demo.jar','different')
-        with self.assertRaisesRegex(ValueError,'Prüfsumme'):prism.create(conn,plan)
-        self.assertEqual(len(list(root.iterdir())),1)
+        self.assertEqual(out.mods,1)
+        self.assertEqual(len(list((self.game/'mods').iterdir())),2)
+        jar(source,'different')
+        with patch.object(prism,'request',return_value=blob) as download:
+            new=prism.create(conn,prism.replace(plan,name='Second'))
+            download.assert_called_once_with(entry['url'],limit=160*1024*1024,timeout=120)
+        self.assertEqual((new.game/'mods'/'demo.jar').read_bytes(),blob)
+        with patch.object(prism,'request',return_value=b'wrong'):
+            with self.assertRaisesRegex(ValueError,'Prüfsumme'):prism.create(conn,plan)
+        self.assertEqual(len(list(root.iterdir())),2)
+    def test_old_local_version_and_same_version_wrong_hash(self):
+        source=self.game/'mods'/'demo.jar'
+        remote=self.root/'online.jar';jar(remote,'demo',version='15.4.12')
+        entry=self.online_entry(remote.read_bytes())
+        for version in ('15.3.2-beta','15.4.12'):
+            jar(source,'demo',['unrelated'],version=version)
+            plan=self.plan_online(entry)
+            self.assertNotIn('local_path',plan.files[0]);self.assertEqual(len(plan.files),1)
+            self.assertEqual(plan.files[0]['hashes'],entry['hashes'])
+    def test_identical_renamed_and_wrong_target(self):
+        source=self.game/'mods'/'demo.jar';blob=source.read_bytes()
+        entry=self.online_entry(blob,name='official.jar')
+        self.assertEqual(sources.LocalReuse([self.inst],'1.20.1','fabric').attach([entry])[0]['local_path'],str(source))
+        self.assertNotIn('local_path',sources.LocalReuse([self.inst],'1.21.1','fabric').attach([entry])[0])
+        self.assertNotIn('local_path',sources.LocalReuse([self.inst],'1.20.1','forge').attach([entry])[0])
+        self.assertNotIn('local_path',sources.LocalReuse([self.inst],'1.20.1','fabric').attach([{**entry,'hashes':{'sha1':hashlib.sha1(blob).hexdigest()}}])[0])
+    def test_unavailable_catalog_does_not_import_local_tree(self):
+        with patch.object(sources,'exact_project',return_value=None):
+            with self.assertRaises(prism.PlanCheckError) as err:
+                sources.unified_plan('New',[('Modrinth','demo')],'1.20.1','fabric',instances=[self.inst],fetch=fetch)
+        self.assertEqual(err.exception.partial_plan.files,())
     def test_missing_preserved(self):
         rows=[]
         with patch.object(sources,'exact_project',return_value=None):
@@ -53,9 +91,10 @@ class SourceTests(unittest.TestCase):
         path=self.game/'mods'/'demo.jar';idx=self.game/'mods'/'.index';idx.mkdir()
         (idx/'demo.pw.toml').write_text('name = "demo"\nfilename = "demo.jar"\nx-prismlauncher-mc-versions = ["1.20.1"]\nx-prismlauncher-loaders = ["fabric"]\n[download]\nhash-format = "sha256"\nhash = "'+hashlib.sha256(path.read_bytes()).hexdigest()+'"\n[update.curseforge]\nproject-id = 123\nfile-id = 456\n')
         rows=[]
-        with patch.object(sources.Catalog,'cf',side_effect=AssertionError('No CurseForge API')),patch.object(sources.Catalog,'mr',side_effect=AssertionError('Local source sufficient')):
-            plan=sources.unified_plan('New',[('CurseForge','123')],'1.20.1','fabric',instances=[self.inst],report=rows,fetch=fetch)
-        self.assertEqual(len(plan.files),2);self.assertEqual(rows[0]['provider'],'Lokal');self.assertEqual(rows[0]['name'],'demo')
+        with patch.object(sources.Catalog,'cf',side_effect=AssertionError('No CurseForge API')),patch.object(sources,'cf_modrinth_candidate',return_value=None):
+            with self.assertRaises(prism.PlanCheckError) as err:
+                sources.unified_plan('New',[('CurseForge','123')],'1.20.1','fabric',instances=[self.inst],report=rows,fetch=fetch)
+        self.assertEqual(err.exception.partial_plan.files,());self.assertFalse(rows[0]['ok']);self.assertEqual(rows[0]['name'],'demo')
     def test_metadata_fallback(self):
         (self.game/'minecraftinstance.json').write_text('{broken')
         out=curseforge.inspect_instance(self.game)
@@ -98,7 +137,7 @@ class SourceTests(unittest.TestCase):
             with self.assertRaises(prism.PlanCheckError) as err:
                 sources.unified_plan('New',[('Modrinth','demo'),('CurseForge','123')],instances=[self.inst],report=rows,fetch=fetch)
         self.assertEqual(err.exception.target,('1.20.1','fabric','0.16.0'))
-        self.assertTrue(rows[0]['ok']);self.assertFalse(rows[1]['ok'])
+        self.assertFalse(rows[0]['ok']);self.assertFalse(rows[1]['ok'])
     def test_prism_manifest_handoff(self):
         data=self.root/'prism';data.mkdir();root=data/'instances';root.mkdir()
         (data/'prismlauncher.cfg').write_text('InstanceDir=instances\n')
