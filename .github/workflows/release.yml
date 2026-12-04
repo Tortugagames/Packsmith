@@ -7,9 +7,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: packsmith-release
-  # Supersede an obsolete candidate only on an explicit corrective push.
-  cancel-in-progress: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[supersede candidate]') }}
+  # A delayed event for an older commit must never cancel a newer candidate.
+  group: packsmith-release-${{ github.sha }}
+  cancel-in-progress: false
 jobs:
   test:
     strategy:
@@ -47,7 +47,8 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/main'
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
     permissions:
       contents: write
     steps:
@@ -62,15 +63,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          set -euo pipefail
-          current_head=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)
-          if [[ "$current_head" != "$GITHUB_SHA" ]]; then
-            echo 'Candidate superseded by a newer main commit; refusing to publish.'
-            exit 1
-          fi
-          version=$(python -c 'from packsmith import __version__; print(__version__)')
-          if gh release view "v$version" >/dev/null 2>&1; then
-            echo 'Release already exists; not overwriting.'
-            exit 0
-          fi
-          gh release create "v$version" "dist/Packsmith-$version.zip" "dist/Packsmith-$version.zip.sha256" "dist/Packsmith-Recovery.pyw" "dist/Packsmith-Recovery.pyw.sha256" --target "$GITHUB_SHA" --title "Packsmith $version" --generate-notes
+          bash -n tests/ci/publish.sh
+          bash tests/ci/publish.sh
