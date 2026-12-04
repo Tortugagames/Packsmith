@@ -86,7 +86,12 @@ class BridgeTests(unittest.TestCase):
         from packsmith.chatgpt import Session
         plan=self.plan('neoforge');wanted=[dict(token='cf:123',name='Missing',ok=False)]
         err=prism.PlanCheckError('Noch offen',wanted);err.target=(plan.minecraft,plan.loader,plan.loader_version);err.partial_plan=plan
-        with patch.object(ui,'settings',return_value={}),patch.object(ui,'save_settings'),patch.object(ui,'known_instances',return_value=[]),patch.object(ui.App,'setup_desktop'),patch.object(ui,'Session',side_effect=lambda:Session(self.root/'session.bin')):
+        def unresolved(*args,report,**kwargs):
+            report.extend(dict(x) for x in wanted)
+            raise err
+        def unexpected_dialog(title,message,**kwargs):
+            raise AssertionError(f'Unexpected dialog {title}: {message}')
+        with patch.object(ui,'settings',return_value={}),patch.object(ui,'save_settings'),patch.object(ui,'known_instances',return_value=[]),patch.object(ui.App,'setup_desktop'),patch.object(ui,'Session',side_effect=lambda:Session(self.root/'session.bin')),patch.object(ui.messagebox,'showerror',side_effect=unexpected_dialog),patch.object(ui.messagebox,'showwarning',side_effect=unexpected_dialog),patch.object(ui.messagebox,'showinfo',side_effect=unexpected_dialog),patch.object(ui.messagebox,'askyesno',side_effect=unexpected_dialog):
             try:app=ui.App();app.prism_loaded=True
             except tk.TclError as e:
                 if 'display' in str(e).lower():self.skipTest('GUI requires display')
@@ -94,11 +99,12 @@ class BridgeTests(unittest.TestCase):
             try:
                 app.update();app.prism_loaded=True;app.prism_connection=self.conn;app.prism_show_form()
                 app.prism_projects.set('cf:123');app.prism_name.set(plan.name);app.prism_mc.set(plan.minecraft);app.prism_loader.set(plan.loader)
-                with patch.object(app,'task',side_effect=lambda title,work,done:done(work())),patch.object(sources,'unified_plan',side_effect=err),patch.object(sources,'source_stamp',return_value=()),patch.object(app,'details_window'):
+                with patch.object(app,'task',side_effect=lambda title,work,done:done(work())),patch.object(sources,'unified_plan',side_effect=unresolved),patch.object(sources,'source_stamp',return_value=()),patch.object(app,'details_window'):
                     app.prism_prepare()
                 self.assertTrue(app.prism_bridge_button.instate(['!disabled']));self.assertTrue(app.prism_create_button.instate(['disabled']))
-                with patch.object(prism.Connection,'command',return_value=['prism']),patch.object(ui.messagebox,'askyesno',return_value=False),patch.object(prism,'create') as create:
-                    app.prism_bridge_create();create.assert_not_called()
+                self.assertEqual([x['token'] for x in app.prism_report],['cf:123'])
+                with patch.object(prism.Connection,'command',return_value=['prism']),patch.object(ui.messagebox,'askyesno',return_value=False) as confirm,patch.object(prism,'create') as create:
+                    app.prism_bridge_create();confirm.assert_called_once();create.assert_not_called()
                 app.prism_projects.set('other');self.assertIsNone(app.prism_partial)
                 i=prism.create(self.conn,plan,bridge_missing=wanted)
                 app.prism_rows=[i];app.prism_show_overview()

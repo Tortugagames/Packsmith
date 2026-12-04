@@ -26,20 +26,28 @@ jobs:
           python-version: '3.12'
       - name: Install Tk on Linux
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y python3-tk xvfb xauth
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          if /usr/bin/python3 -c 'import tkinter' && command -v xvfb-run && command -v xauth; then
+            echo 'Tk and Xvfb already available'
+          else
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 update
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 install -y python3-tk xvfb xauth
+          fi
       - name: Windows tests
         if: runner.os == 'Windows'
         env:
           GH_TOKEN: ${{ github.token }}
           PACKSMITH_RECOVERY_REAL_TEST: '1'
-        run: python -m unittest discover -s tests -v
+        run: python -u -X faulthandler -m unittest discover -s tests -v
       - name: Linux tests
         if: runner.os == 'Linux'
         env:
           GH_TOKEN: ${{ github.token }}
           PACKSMITH_RECOVERY_REAL_TEST: '1'
           PACKSMITH_LIVE_CATALOG_TEST: '1'
-        run: xvfb-run -a /usr/bin/python3 -m unittest discover -s tests -v
+        run: xvfb-run -a /usr/bin/python3 -u -X faulthandler -m unittest discover -s tests -v
   publish:
     if: github.ref == 'refs/heads/main'
     needs: test
