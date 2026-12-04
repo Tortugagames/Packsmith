@@ -420,7 +420,7 @@ class PrismStudio:
                     if not self.prism_mc.get().strip():self.prism_mc.set(g)
                     if self.prism_loader.get()=='Automatisch':self.prism_loader.set(l)
                     if not self.prism_lv.get().strip():self.prism_lv.set(v)
-                self.prism_report=rows;self.prism_update_summary()
+                self.prism_report=[dict(row) for row in rows];self.prism_update_summary()
                 if error:
                     self.prism_state.set('Mods noch offen · Ausgewählte Mods / Beschaffen öffnen.');self.settext(self.prism_preview,self.clean(error))
                     if partial is not None:
@@ -597,6 +597,8 @@ class PrismStudio:
         if self.busy:return
         def f():
             name,projects,mc,loader,lv=self.prism_inputs()
+            approved=(self.prism_plan is not None and self.prism_approved_inputs==self.prism_inputs()) or (self.prism_partial is not None and self.prism_partial_inputs==self.prism_inputs())
+            if not approved:raise ValueError('Zuerst Kompatibilität für die festgelegte Zielversion prüfen.')
             connection=self.prism_require_connection() if import_prism else None
             if connection:connection.command()
             requested={int(pid) for s,pid in prism.parse_projects(projects) if s=='CurseForge'}
@@ -623,7 +625,7 @@ class PrismStudio:
             if not prompt:return
             if len(prompt)>4000 or self.clean(prompt)!=prompt:raise ValueError('Text zu lang oder enthält mögliche Zugangsdaten.')
             model=self.model.get().strip();history=copy.deepcopy(self.prism_messages)
-            target=(self.prism_mc.get(),self.prism_loader.get()) if self.prism_mc.get() and self.prism_loader.get()!='Automatisch' else None
+            target=(self.prism_mc.get(),self.prism_loader.get() if self.prism_loader.get()!='Automatisch' else '')
             self.prism_save_draft()
             self.prism_cancel=CancelToken();cancel=self.prism_cancel;self.work_started=time.monotonic()
             self.prism_stop_button.state(['!disabled']);self.prism_pending_prompt=prompt;self.prism_render_conversation()
@@ -631,8 +633,8 @@ class PrismStudio:
                 follow=self.prism_conversation.yview()[1]>=.998
                 self.prism_messages.extend([{'role':'user','content':prompt},{'role':'assistant','content':self.clean(result['concept'])}])
                 self.prism_prompt.configure(state='normal');self.prism_prompt.delete('1.0','end')
-                if not target and result.get('minecraft') and result.get('loader'):
-                    self.prism_mc.set(result['minecraft']);self.prism_loader.set(result['loader'])
+                if not target[0] and result.get('minecraft'):self.prism_mc.set(result['minecraft'])
+                if not target[1] and result.get('loader'):self.prism_loader.set(result['loader'])
                 self.prism_name.set(result['name'] or 'Mein Modpack')
                 self.prism_projects.set(' '.join(result['mods']))
                 self.prism_state.set('Mods auswählen, dann Kompatibilität prüfen.')

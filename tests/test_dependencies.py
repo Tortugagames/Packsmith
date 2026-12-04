@@ -75,3 +75,24 @@ class DependencyTests(unittest.TestCase):
         with patch.object(prism,'request',side_effect=[blob,wrong]):
             with self.assertRaisesRegex(ValueError,'Mod-ID'):prism.create(self.conn,plan,allow_dependency_bridge=True,resolve=lambda mid,p,rules:[entry('other',wrong)])
         self.assertEqual(list((self.root/'instances').iterdir()),[])
+
+    def test_game_version_constraint(self):
+        path=self.root/'wrong.jar';path.write_bytes(jar('demo',requires=[('minecraft','[1.20.1,1.21)')]))
+        _,conflicts,_=dependencies.assess([dependencies.metadata(path,'neoforge','1.21.1')],'1.21.1','neoforge','21.1.100')
+        self.assertEqual(len(conflicts),1)
+    @unittest.skipUnless(__import__('os').environ.get('PACKSMITH_LIVE_CATALOG_TEST')=='1','Public AE2 regression only in designated CI')
+    def test_live_ae2_dependencies(self):
+        from packsmith.services import Catalog,request
+        catalog=Catalog('1.21.1','neoforge')
+        v=catalog.mr('version/T1yX86cQ')
+        f=next(x for x in v['files'] if x.get('primary')) if any(x.get('primary') for x in v['files']) else v['files'][0]
+        self.assertIn('1.21.1',v['game_versions']);self.assertIn('neoforge',v['loaders'])
+        blob=request(f['url'],limit=40*1024*1024,timeout=30)
+        self.assertEqual(hashlib.sha512(blob).hexdigest(),f['hashes']['sha512'])
+        path=self.root/f['filename'];path.write_bytes(blob)
+        meta=dependencies.metadata(path,'neoforge','1.21.1')
+        self.assertIn('ae2',meta.versions)
+        self.assertIn('guideme',{mid for mid,_,_,_ in meta.requires})
+        missing,_,_=dependencies.assess([meta],'1.21.1','neoforge','21.1.100')
+        self.assertIn('guideme',missing)
+        print('LIVE AE2: SHA-512 verified, missing GuideME detected in real JAR',flush=True)

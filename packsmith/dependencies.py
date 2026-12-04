@@ -123,6 +123,12 @@ def assess(metas,mc,loader,lv):
         warnings.extend(m.warnings)
     for m in metas:
         for mid,rule,kind,owner in m.requires:
+            if mid=='minecraft':
+                check=accepts(mc,rule,kind)
+                line=owner+' benötigt Minecraft '+str(rule)+'; Ziel '+mc
+                if check is False:conflicts.append(line)
+                elif check is None:warnings.append(line+' (nicht vollständig prüfbar)')
+                continue
             if mid in BUILTINS:continue
             if mid not in versions:
                 missing.setdefault(mid,[]).append(owner+' benötigt '+str(rule));continue
