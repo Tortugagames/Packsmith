@@ -78,6 +78,32 @@ def index_evidence(mods,current,infos,*,wanted_ids=None):
         except (OSError,ValueError,TypeError,AttributeError):continue
     return result
 
+class StableChanges:
+    """Two equal observations before checking changed files; no repeated full scans."""
+    def __init__(self,baseline):
+        self.baseline=baseline;self.candidate=None
+    def observe(self,stamp):
+        if stamp is None or stamp==self.baseline:
+            self.candidate=None;return False
+        if self.candidate==stamp:return True
+        self.candidate=stamp;return False
+    def accept(self,stamp):
+        self.baseline=stamp;self.candidate=None
+
+def download_stamp(connection,instance):
+    """Read only stat metadata of the exact pending target, including Prism index."""
+    current,_,_=read_record(connection,instance)
+    mods=prism.safe_dir(current.game/'mods')
+    out=[]
+    for folder,suffix in ((mods,'.jar'),(mods/'.index','.pw.toml')):
+        if prism.linked(folder):raise ValueError('Unsicherer Bridge-Pfad.')
+        if not folder.is_dir():continue
+        for p in folder.iterdir():
+            if len(out)>=prism.MAX_PLAN_FILES*4:raise ValueError('Zu viele Bridge-Dateien.')
+            if not p.name.lower().endswith(suffix):continue
+            st=p.lstat();out.append((folder.name,p.name,st.st_size,st.st_mtime_ns,st.st_ctime_ns,prism.linked(p)))
+    return tuple(sorted(out))
+
 def review(connection,instance):
     current,obj,raw=read_record(connection,instance);mods=prism.safe_dir(current.game/'mods');infos={};issues=[];ids=set();owners={}
     paths=sorted(mods.iterdir());total=0

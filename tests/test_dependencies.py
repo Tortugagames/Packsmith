@@ -146,3 +146,15 @@ class DependencyTests(unittest.TestCase):
             found=resolve('guideme',plan,[('[21.1.1,)','maven')])
             online.assert_called_once_with('guideme','Modrinth',version_id='v',pins={'ae2':'v'})
         self.assertEqual(found,(guide,))
+
+    def test_forge_reported_version_ranges(self):
+        for version,rule in [('11.13.3+forge','[11.13.1,)'),('2001.2.3-build.10','[2001.2.2-build.1,)'),('1.5.42.2509','[1.5.39.+,)'),('1.2.3-build.10','[1.2.3-build.2,)')]:
+            with self.subTest(version=version,rule=rule):
+                self.assertIs(dependencies.accepts(version,rule,'maven'),True)
+        for version,rule in [('11.13.0+forge','[11.13.1,)'),('2001.2.1-build.10','[2001.2.2-build.1,)'),('2.1','[1.5.39,2.0)'),('1.5.42','[1.5.39]'),('1.2.3-build.1','[1.2.3-build.2,)')]:
+            with self.subTest(version=version,rule=rule):
+                self.assertIs(dependencies.accepts(version,rule,'maven'),False)
+        self.assertIsNone(dependencies.accepts('1.5.39','[1.5.39.+,)','maven'))
+        self.assertIsNone(dependencies.accepts('1.2+forge','[1.2,)','maven'))
+        self.assertIs(dependencies.accepts('1.2-rc','[1.2,)','maven'),False)
+        self.assertIsNone(dependencies.accepts('1.2','(1.2)','maven'))

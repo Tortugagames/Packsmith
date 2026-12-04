@@ -87,6 +87,37 @@ def compare(a,b):
     n=max(len(x[0]),len(y[0]));p=x[0]+(0,)*(n-len(x[0]));q=y[0]+(0,)*(n-len(y[0]))
     return (p>q)-(p<q)
 
+def maven_compare(a,b):
+    """Common Forge/Maven forms; return None for unsupported mixed syntax."""
+    if a==b:return 0 if a else None
+    def parse(v):
+        m=re.fullmatch(r'(\d+(?:\.\d+)*)(?:(-|\+|\.)([A-Za-z][A-Za-z0-9]*(?:[.-][A-Za-z0-9]+)*|\+))?',v)
+        if not m or len(v)>200:return None
+        nums=tuple(map(int,m[1].split('.')))
+        return nums,m[2] or '',(m[3] or '').lower()
+    x,y=parse(a),parse(b)
+    if not x or not y:
+        # Preserve the existing comparison for numeric Minecraft-prefixed builds.
+        return compare(a,b)
+    n=max(len(x[0]),len(y[0]));p=x[0]+(0,)*(n-len(x[0]));q=y[0]+(0,)*(n-len(y[0]))
+    if p!=q:return (p>q)-(p<q)
+    # Maven does not use SemVer build-metadata semantics. Only compare common
+    # suffixes where ordering is clear; '+' and arbitrary mixed suffixes stay open.
+    if '+' in (x[1],y[1]) or '+' in (x[2],y[2]):return None
+    aliases={'a':'alpha','b':'beta','m':'milestone','cr':'rc','ga':'','final':'','release':''}
+    order=['alpha','beta','milestone','rc','snapshot','','sp']
+    def qual(v):
+        m=re.fullmatch(r'([a-z]+)(?:[.-]?(\d+))?',v)
+        if not v:return '',0
+        if not m:return None
+        name=aliases.get(m[1],m[1]);return name,int(m[2] or 0)
+    u,w=qual(x[2]),qual(y[2])
+    if not u or not w:return None
+    if u[0]==w[0] and x[1]==y[1]:return (u[1]>w[1])-(u[1]<w[1])
+    if u[0] in order and w[0] in order and x[1] in ('','-') and y[1] in ('','-') and (u[0]!=w[0] or not u[1] and not w[1]):
+        return (order.index(u[0])>order.index(w[0]))-(order.index(u[0])<order.index(w[0]))
+    return None
+
 def accepts(version,rule,kind):
     if isinstance(rule,list):
         results=[accepts(version,r,kind) for r in rule]
@@ -97,12 +128,14 @@ def accepts(version,rule,kind):
     if kind=='maven':
         if rule.startswith(('[','(')) and rule.endswith((']',')')):
             body=rule[1:-1]
-            if ',' not in body:return compare(version,body)==0 if compare(version,body) is not None else None
+            if ',' not in body:
+                c=maven_compare(version,body) if rule[0]=='[' and rule[-1]==']' else None
+                return c==0 if c is not None else None
             if body.count(',')!=1:return None
             lo,hi=map(str.strip,body.split(','));checks=[]
             for bound,lower,inclusive in [(lo,True,rule[0]=='['),(hi,False,rule[-1]==']')]:
                 if not bound:continue
-                c=compare(version,bound)
+                c=maven_compare(version,bound)
                 checks.append(None if c is None else c>=0 if lower and inclusive else c>0 if lower else c<=0 if inclusive else c<0)
             return False if False in checks else None if None in checks else True
         return None

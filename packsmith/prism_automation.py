@@ -20,20 +20,21 @@ $root=[System.Windows.Automation.AutomationElement]::RootElement
 $desc=[System.Windows.Automation.TreeScope]::Descendants
 $children=[System.Windows.Automation.TreeScope]::Children
 $cond=[System.Windows.Automation.Condition]::TrueCondition
-$deadline=[DateTime]::UtcNow.AddSeconds(75)
+$deadline=[DateTime]::UtcNow.AddSeconds(100)
+$step='Prism-Verbindung'
 function Wait-Control($fn) {
- $end=[DateTime]::UtcNow.AddSeconds(12)
+ $end=[DateTime]::UtcNow.AddSeconds(20)
  while([DateTime]::UtcNow -lt $end -and [DateTime]::UtcNow -lt $deadline) {
   $r=& $fn
   if($null -ne $r){return $r}
   Start-Sleep -Milliseconds 250
  }
- throw 'Prism control or response not found.'
+ throw 'Bedienelement oder Antwort nicht gefunden.'
 }
 function Find-One($parent,$id,$names,$type) {
  $matches=@($parent.FindAll($desc,$cond) | Where-Object {
   $c=$_.Current
-  (-not $c.IsOffscreen) -and $c.ControlType.ProgrammaticName -eq "ControlType.$type" -and
+  (-not $c.IsOffscreen) -and (@($type) -contains $c.ControlType.ProgrammaticName.Replace('ControlType.','')) -and
   (($id -ne '' -and ($c.AutomationId -eq $id -or $c.AutomationId.EndsWith('.'+$id))) -or ($names -ccontains $c.Name))
  })
  if($matches.Count -eq 1){return $matches[0]}
@@ -69,39 +70,48 @@ function Assert-Clean($owner) {
 }
 function Items($el,$kind) {
  if($null -eq $el){throw 'List inaccessible.'}
- return @($el.FindAll($children,$cond) | Where-Object {$_.Current.ControlType.ProgrammaticName -eq "ControlType.$kind"})
+ return @($el.FindAll($children,$cond) | Where-Object {(@($kind) -contains $_.Current.ControlType.ProgrammaticName.Replace('ControlType.',''))})
 }
 function Combo($el) {
  $p=$null
  if($null -eq $el){throw 'Version control unavailable.'}
- if($el.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$p)){return $p.Current.Value}
+ if($el.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$p) -and -not [string]::IsNullOrWhiteSpace($p.Current.Value)){return $p.Current.Value}
+ $p=$null
  if($el.TryGetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern,[ref]$p)){
   $s=@($p.Current.GetSelection());if($s.Count -eq 1){return $s[0].Current.Name}
  }
  throw 'Selected version inaccessible.'
 }
 try {
- $processes=@(Get-Process | Where-Object {try {$_.Path -and [IO.Path]::GetFullPath($_.Path).Equals([IO.Path]::GetFullPath($cfg.executable),[StringComparison]::OrdinalIgnoreCase)}catch{$false}})
- if($processes.Count -ne 1){throw 'Expected one connected Prism process.'}
- $prismPid=$processes[0].Id
+ $process=Wait-Control {$processes=@(Get-Process | Where-Object {try {$_.Path -and [IO.Path]::GetFullPath($_.Path).Equals([IO.Path]::GetFullPath($cfg.executable),[StringComparison]::OrdinalIgnoreCase)}catch{$false}});if($processes.Count -gt 1){throw 'Mehrere verbundene Prism-Prozesse.'};if($processes.Count -eq 1){$processes[0]}}
+ $prismPid=$process.Id
+ $step='Zielinstanz finden'
  $target=Wait-Control {$w=@(Windows | Where-Object {$cfg.titles -ccontains $_.Current.Name});if($w.Count -eq 1){$w[0]}}
  Assert-Clean $target
- $mods=Find-One $target '' @('Mods') 'ListItem'
+ $step='Mods-Seite öffnen'
+ $mods=Find-One $target '' @('Mods') @('ListItem','TreeItem','TabItem')
  if($null -ne $mods){Select-Control $mods}
+ $step='Download-Button finden'
  $download=Wait-Control {Find-One $target 'actionDownloadItem' @('Download Mods','Mods herunterladen') 'Button'}
  Assert-Clean $target
  Invoke-Control $download
- $dialog=Wait-Control {Owned-Window $target @('Download mods','Mods herunterladen')}
- $provider=Wait-Control {Find-One $dialog '' @('CurseForge') 'ListItem'}
+ $step='Download-Dialog öffnen'
+ $dialog=Wait-Control {Owned-Window $target @('Download mods','Download Mods','Mods herunterladen')}
+ $step='CurseForge auswählen'
+ $provider=Wait-Control {Find-One $dialog '' @('CurseForge') @('ListItem','TreeItem','TabItem')}
  Select-Control $provider
+ $step='CurseForge-Suchfeld finden'
  $search=Wait-Control {Find-One $dialog 'searchEdit' @() 'Edit'}
- $list=Wait-Control {Find-One $dialog 'packView' @() 'List'}
+ $step='Suchergebnisliste finden'
+ $list=Wait-Control {Find-One $dialog 'packView' @() @('List','Tree','DataGrid')}
+ $step='Bestätigungsbutton finden'
  $review=Wait-Control {Find-One $dialog '' @('Review and confirm','Überprüfen und bestätigen','Prüfen und bestätigen') 'Button'}
  if($review.Current.IsEnabled){throw 'Existing selection in dialog.'}
  $selected=@()
  foreach($want in $cfg.wanted){
+  $step='Projekt suchen (CurseForge-ID '+$want.id+')'
   Assert-Clean $dialog
-  $before=@(Items $list 'ListItem' | ForEach-Object {$_.Current.Name})
+  $before=@(Items $list @('ListItem','TreeItem','DataItem') | ForEach-Object {$_.Current.Name})
   if($before.Count -eq 1 -and $before[0] -ceq $want.name){throw 'Cannot distinguish new and stale result.'}
   $value=Pat $search ([System.Windows.Automation.ValuePattern]::Pattern)
   if($value.Current.IsReadOnly){throw 'Read-only search.'}
@@ -117,10 +127,11 @@ try {
     if($options.Count -gt 0){Select-Control $options[0]}else{$exp.Collapse()}
    }
   }
-  $row=Wait-Control {$items=@(Items $list 'ListItem');if($items.Count -eq 1 -and $items[0].Current.Name -ceq $want.name -and $value.Current.Value -ceq ('#'+$want.id)){$items[0]}}
+  $row=Wait-Control {$items=@(Items $list @('ListItem','TreeItem','DataItem'));if($items.Count -eq 1 -and $items[0].Current.Name -ceq $want.name -and $value.Current.Value -ceq ('#'+$want.id)){$items[0]}}
+  $step='Passende Projektversion prüfen (CurseForge-ID '+$want.id+')'
   Select-Control $row
   $choose=Wait-Control {$x=Find-One $dialog 'resourceSelectionButton' @() 'Button';if($null -ne $x -and $x.Current.IsEnabled -and @('Select mod for download','Mod zum Download auswählen','Mod zum Herunterladen auswählen') -ccontains $x.Current.Name){$x}}
-  $version=Combo (Find-One $dialog 'versionSelectionBox' @() 'ComboBox')
+  $version=Wait-Control {$v=Find-One $dialog 'versionSelectionBox' @() 'ComboBox';if($null -ne $v){$t=Combo $v;if(-not [string]::IsNullOrWhiteSpace($t) -and $t -notmatch '(?i)invalid|no version|no valid|keine|loading|installed|installiert'){$t}}}
   if([string]::IsNullOrWhiteSpace($version) -or $version -match '(?i)invalid|no version|no valid|keine|loading|installed|installiert'){throw 'No valid version exposed.'}
   Assert-Clean $dialog
   if($value.Current.Value -cne ('#'+$want.id)){throw 'Search changed.'}
@@ -129,12 +140,14 @@ try {
   $selected+=$want.name
  }
  if($selected.Count -eq 0){throw 'No verified selection.'}
+ $step='Download-Auswahl überprüfen'
  Assert-Clean $dialog
  Invoke-Control $review
- $confirm=Wait-Control {Owned-Window $dialog @('Confirm mods selection','Modauswahl bestätigen','Mod-Auswahl bestätigen')}
+ $confirm=Wait-Control {Owned-Window $dialog @('Confirm mods selection','Confirm mods to download','Modauswahl bestätigen','Mod-Auswahl bestätigen')}
  # The review must contain exactly the chosen projects and no additional
  # dependency tree or existing filenames. Anything else stays visible in Prism.
- $tree=Find-One $confirm 'modTreeWidget' @() 'Tree'
+ $step='Dateinamen und Herkunft im Review prüfen'
+ $tree=Wait-Control {Find-One $confirm 'modTreeWidget' @() 'Tree'}
  $roots=@(Items $tree 'TreeItem');if($roots.Count -ne 1){throw 'Review tree inaccessible.'}
  $items=@(Items $roots[0] 'TreeItem');if($items.Count -ne $selected.Count){throw 'Additional dependencies or unexpected selection; review manually.'}
  $names=@();$files=@()
@@ -153,10 +166,11 @@ try {
   if(-not ($detail -contains 'Provider: CurseForge' -or $detail -contains 'Anbieter: CurseForge')){throw 'Unexpected provider.'}
  }
  Assert-Clean $confirm
+ $step='Geprüfte Auswahl in Prism bestätigen'
  Invoke-Control (Find-One $confirm '' @('OK') 'Button')
  @{state='submitted';message='Prism download approved; local verification pending.'} | ConvertTo-Json -Compress
 }catch{
- @{state='manual';message=$_.Exception.Message} | ConvertTo-Json -Compress
+ @{state='manual';message=($step+': '+$_.Exception.Message)} | ConvertTo-Json -Compress
 }
 '''
 
@@ -190,7 +204,7 @@ def automate(connection,instance,rows,cancel,progress=lambda s:None):
     if not powershell.is_file():return 'Windows-Bedienungsschnittstelle nicht verfügbar.'
     env=os.environ.copy();env['PACKSMITH_PRISM_JOB']=json.dumps(payload,ensure_ascii=True)
     proc=subprocess.Popen([str(powershell),'-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',encoded()],stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),shell=False)
-    deadline=time.monotonic()+90
+    deadline=time.monotonic()+115
     try:
         while True:
             if cancel.is_set() or time.monotonic()>=deadline:
@@ -205,9 +219,13 @@ def automate(connection,instance,rows,cancel,progress=lambda s:None):
     if not isinstance(result,dict) or result.get('state')!='submitted':return 'Automatik angehalten: '+str(result.get('message','Unbekannter Dialog') if isinstance(result,dict) else 'Unbekannter Dialog')[:300]
     progress('Prism lädt; Dateien und Metadaten werden geprüft…')
     end=time.monotonic()+45
+    gate=bridge.StableChanges(None);tokens={'cf:'+x['id'] for x in payload['wanted']}
     while not cancel.is_set() and time.monotonic()<end:
-        _,checked,issues,_,_=bridge.review(connection,current)
-        tokens={'cf:'+x['id'] for x in payload['wanted']}
-        if tokens.issubset({x['token'] for x in checked if x['ok']}) and not issues:return 'Automatische Downloads anhand lokaler Prism-Metadaten verifiziert.'
-        cancel.wait(1)
+        stamp=bridge.download_stamp(connection,current)
+        if gate.observe(stamp):
+            _,checked,issues,_,_=bridge.review(connection,current)
+            if bridge.download_stamp(connection,current)==stamp:
+                gate.accept(stamp)
+                if tokens.issubset({x['token'] for x in checked if x['ok']}) and not issues:return 'Automatische Downloads anhand lokaler Prism-Metadaten verifiziert.'
+        cancel.wait(2)
     return 'Prism-Download ausgelöst; noch nicht vollständig lokal verifiziert. Erneut prüfen.'

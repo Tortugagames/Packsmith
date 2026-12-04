@@ -114,6 +114,22 @@ class BridgeTests(unittest.TestCase):
                     self.assertIn('Bridge offen',row.lines[0]);self.assertFalse(row.actions[1].enabled)
                 with patch.object(app,'task',side_effect=lambda title,work,done:done(work())),patch.object(prism,'show_instance') as show:
                     app.prism_bridge_review(i,open_launcher=True);show.assert_called_once()
+                # Simulate Prism completing an official download while the existing dialog stays open.
+                import time
+                from tkinter import ttk
+                d=next(w for w in app.winfo_children() if isinstance(w,tk.Toplevel) and w.title()=='Prism Download Bridge')
+                def descendants(w):
+                    for child in w.winfo_children():
+                        yield child;yield from descendants(child)
+                finish=next(w for w in descendants(d) if isinstance(w,ttk.Button) and w.cget('text')=='Abschließen')
+                self.assertTrue(finish.instate(['disabled']))
+                mods=i.game/'mods';download=jar('neoforge',mid='missing');(mods/'missing.jar').write_bytes(download)
+                (mods/'.index').mkdir();(mods/'.index'/'missing.pw.toml').write_text('name="Missing"\nfilename="missing.jar"\nx-prismlauncher-loaders=["neoforge"]\nx-prismlauncher-mc-versions=["1.21.1"]\n[download]\nhash-format="sha1"\nhash="'+hashlib.sha1(download).hexdigest()+'"\n[update.curseforge]\nproject-id=123\nfile-id=456\n')
+                end=time.monotonic()+9
+                while finish.instate(['disabled']) and time.monotonic()<end:
+                    app.update();time.sleep(.03)
+                self.assertTrue(finish.instate(['!disabled']))
+                self.assertTrue(prism.bridge_pending(i));d.destroy()
             finally:app.destroy()
     @unittest.skipUnless(__import__('os').environ.get('PACKSMITH_LIVE_CATALOG_TEST')=='1','Public Rhino regression only in designated CI')
     def test_live_rhino_artifact(self):
@@ -129,3 +145,17 @@ class BridgeTests(unittest.TestCase):
             self.assertFalse(core.target_mod_info(info,loader,'1.21.1')['issue'])
         with patch.object(prism,'request',return_value=blob):
             self.assertEqual(prism.create(self.conn,self.plan('neoforge',[entry(blob)])).mods,1)
+
+    def test_download_stamp_and_stable_changes(self):
+        wanted=[dict(token='cf:123',name='Missing',ok=False)]
+        i=prism.create(self.conn,self.plan('neoforge'),bridge_missing=wanted)
+        before=bridge.download_stamp(self.conn,i);gate=bridge.StableChanges(before)
+        self.assertFalse(gate.observe(before))
+        mods=i.game/'mods';(mods/'new.jar').write_bytes(jar('neoforge'))
+        first=bridge.download_stamp(self.conn,i);self.assertFalse(gate.observe(first))
+        (mods/'.index').mkdir();(mods/'.index'/'new.pw.toml').write_text('name="test"')
+        final=bridge.download_stamp(self.conn,i)
+        self.assertNotEqual(first,final);self.assertFalse(gate.observe(final))
+        self.assertTrue(gate.observe(final));gate.accept(final)
+        self.assertFalse(gate.observe(final))
+        self.assertFalse(bridge.review(self.conn,i)[1][0]['ok'])

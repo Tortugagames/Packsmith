@@ -541,14 +541,31 @@ class PrismStudio:
         if self.busy:return
         def f():
             c=self.prism_require_connection()
-            def done(result):
+            def initial():
+                try:stamp=bridge.download_stamp(c,instance)
+                except (OSError,ValueError,RuntimeError):stamp=None
+                return bridge.review(c,instance),stamp
+            def done(value):
+                result,baseline=value
                 current,rows,issues,warnings,_=result
                 d=tk.Toplevel(self,bg=self.bg);d.title('Prism Download Bridge');d.geometry('760x580');d.transient(self)
                 self.section(d,current.name,'Windows-Automatik versucht eindeutige CurseForge-Projekte in der Zielinstanz zu beschaffen. Unklare Dialoge: in Prism unter Mods → Mods herunterladen → CurseForge manuell fortsetzen.')
-                text='\n'.join(([automation_note] if automation_note else [])+issues+warnings)
-                if text:ttk.Label(d,text=self.clean(text[:1800]),style='Muted.TLabel',wraplength=700).pack(anchor='w',padx=8)
+                dark=design.THEMES[design.normalize(self.theme.get())][-1]
+                status=tk.StringVar(master=d,value=automation_note or 'Dateien werden bei Änderungen automatisch geprüft.')
+                ttk.Label(d,textvariable=status,style='Muted.TLabel',wraplength=700).pack(anchor='w',padx=8)
+                summary=ttk.Frame(d);summary.pack(fill='x',padx=8,pady=4)
+                def render_summary():
+                    for child in summary.winfo_children():child.destroy()
+                    for title,lines,color in [('Blockierende Fehler',issues,'#ffb3b3' if dark else '#982e2e'),('Warnungen – nicht vollständig prüfbar',warnings,'#ffdb91' if dark else '#805500')]:
+                        if not lines:continue
+                        ttk.Label(summary,text=title+' ('+str(len(lines))+')',foreground=color,style='Section.TLabel').pack(anchor='w')
+                        ttk.Label(summary,text=self.clean('\n'.join(lines[:4]))+('\nWeitere: '+str(len(lines)-4) if len(lines)>4 else ''),foreground=color,wraplength=700).pack(anchor='w')
+                        if len(lines)>4:self.btn(summary,'Alle anzeigen',lambda t=title,v=tuple(lines):self.details_window(t,'\n'.join(v)),lock=False).pack(anchor='w')
+                render_summary()
                 _,cards=self.card_area(d)
-                cards.set_rows([design.CardRow(x['token'],prism.project_display_name(x['token'],{x['token']:x['name']}),(x['status'],),[design.CardAction('Suchbegriff kopieren',lambda v=prism.project_search_term(x['token'],x['name']):self.copy(v))],fallback='✓' if x['ok'] else '○') for x in rows],'Keine offenen Mods.')
+                def render_cards():
+                    cards.set_rows([design.CardRow(x['token'],prism.project_display_name(x['token'],{x['token']:x['name']}),(x['status'],),[design.CardAction('Suchbegriff kopieren',lambda v=prism.project_search_term(x['token'],x['name']):self.copy(v))],fallback='✓' if x['ok'] else '○') for x in rows],'Keine offenen Mods.')
+                render_cards()
                 footer=self.row(d)
                 def open_target():
                     self.safe(lambda:prism.show_instance(c,current))
@@ -583,10 +600,54 @@ class PrismStudio:
                 self.btn(footer,'Erneut prüfen',recheck,lock=False).pack(side='left',padx=4)
                 button=self.btn(footer,'Abschließen',finish,True,lock=False);button.pack(side='right')
                 if issues or not all(x['ok'] for x in rows):button.state(['disabled'])
+                gate=bridge.StableChanges(baseline);pending=None;timer=None
+                def close_watch(event=None):
+                    nonlocal timer
+                    if event is not None and event.widget is not d:return
+                    if timer is not None:
+                        d.after_cancel(timer);timer=None
+                d.bind('<Destroy>',close_watch,add='+')
+                def tick():
+                    nonlocal pending,timer,rows,issues,warnings
+                    timer=None
+                    if not d.winfo_exists():return
+                    if self.busy:
+                        timer=d.after(2000,tick);return
+                    if pending is None:
+                        q=queue.Queue(maxsize=1);pending=q
+                        def sample():
+                            try:
+                                stamp=bridge.download_stamp(c,current)
+                                checked=None
+                                if gate.observe(stamp):
+                                    checked=bridge.review(c,current)
+                                    if bridge.download_stamp(c,current)!=stamp:checked=None
+                                q.put((stamp,checked,None))
+                            except Exception as e:
+                                gate.observe(None);q.put((None,None,type(e).__name__))
+                        threading.Thread(target=sample,daemon=True).start()
+                    else:
+                        try:stamp,checked,error=pending.get_nowait()
+                        except queue.Empty:pass
+                        else:
+                            pending=None
+                            if error:
+                                status.set('Dateien noch nicht prüfbar. Automatische Prüfung bleibt aktiv.')
+                                auto_button.state(['disabled']);button.state(['disabled'])
+                                gate.accept(None)
+                            elif checked is not None:
+                                gate.accept(stamp)
+                                _,rows,issues,warnings,_=checked
+                                render_summary();render_cards()
+                                auto_button.state(['!disabled'] if prism_automation.available() and not issues and any(not x['ok'] and x['token'].startswith('cf:') for x in rows) else ['disabled'])
+                                button.state(['disabled'] if issues or not all(x['ok'] for x in rows) else ['!disabled'])
+                                status.set('Dateiänderungen automatisch geprüft.')
+                    timer=d.after(500 if pending is not None else 2000,tick)
+                timer=d.after(2000,tick)
                 if open_launcher:
                     open_target()
                     if auto and can_auto:run_auto(already_open=True)
-            self.task('Bridge-Dateien und Herkunft prüfen…',lambda:bridge.review(c,instance),done)
+            self.task('Bridge-Dateien und Herkunft prüfen…',initial,done)
         self.safe(f)
     def prism_external_profiles(self):
         if self.busy:return
