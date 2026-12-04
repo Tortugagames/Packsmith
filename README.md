@@ -4,7 +4,7 @@ Eine lokale, deutschsprachige Desktop-Anwendung zur Verwaltung und KI-gestützte
 
 ## Aktueller Projektstand und Entwicklung
 
-**Stabile Version: [1.9.5](https://github.com/Tortugagames/Packsmith/releases/tag/v1.9.5) (Stand 2026-12-04).** Die folgenden Dokumente sind der aktuelle Einstieg; ältere README-Abschnitte enthalten historische UI- und Update-Beschreibungen, die durch spätere Versionen ersetzt wurden.
+**Stabile Version: [1.9.6](https://github.com/Tortugagames/Packsmith/releases/tag/v1.9.6) (Stand 2026-12-04).** Die folgenden Dokumente sind der aktuelle Einstieg; ältere README-Abschnitte enthalten historische UI- und Update-Beschreibungen, die durch spätere Versionen ersetzt wurden.
 
 - [AGENTS.md](AGENTS.md) – Entwicklungsvorgaben und verbindliches Release-Gate
 - [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) – Architektur, Bedienung und Datengrenzen
@@ -312,7 +312,9 @@ Stabil veröffentlicht am 04.12.2026 um 03:01:12 MEZ. Exakt getesteter und getag
 Stabil veröffentlicht, exakt getesteter Tag-Commit `1bd472cf9347d9c897b1a57d70506b4f1d24dce8`. [Release](https://github.com/Tortugagames/Packsmith/releases/tag/v1.9.5) · [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47252304397). Windows: 159 bestanden, 4 übersprungen (163 Tests, 30.366 s); Linux: 159 bestanden, 4 übersprungen (163 Tests, 11.094 s). Identische JARs deduplizieren und unterschiedliche Inhalte mit gleicher ID blockieren samt Rollback erfolgreich getestet; PowerShell-Syntax auf Windows, echte AE2-/Rhino-JAR-Tests auf Linux erfolgreich. Publish erfolgreich, ZIP und Recovery SHA-256 im Publish-Log OK, Tag-SHA und alle vier hochgeladenen Assets per API bestätigt. Automatische Auflösung unterschiedlicher Modversionen bleibt offen. Prism-UIA-Adapter experimentell: keine reale Prism-Desktop-/Download-Abnahme, manuelle Fortsetzung bei unklaren Dialogen oder Abhängigkeiten. Nutzer-PC-Abnahme offen. Dokumentationscommit ohne Softwareänderung.
 
 
-## 1.9.6 – Planbasierte exakte Dateiauswahl (Release-Kandidat)
+## 1.9.6 – Planbasierte exakte Dateiauswahl (veröffentlicht)
 - Katalogprojekt, konkrete Versions-ID, Ziel und Pflichtabhängigkeiten werden vor lokaler Wiederverwendung ausgewählt; bekannte Modrinth-Pins werden auch bei rekursiver Nachbeschaffung respektiert. Widersprüche blockieren die Freigabe, kein vollständiger Constraint-Solver. Lokale CF-Indexdaten sind lediglich Namenshinweise; ohne bestätigte Online-Datei bleibt die offizielle Prism-Bridge offen. Kein zusätzlicher API-Key.
 - Lokale Kopie nur bei SHA-256/SHA-512-Nachweis gegen die ausgewählte Originaldatei (alle unterstützten Plan-Hashes müssen stimmen). Stat-/Namens-/Größenvorfilter, maximal 12 Kandidaten pro Datei, 256 Hashversuche/1 GiB pro Suchindex; keine lokalen Abhängigkeitsbäume. Geänderte oder fehlende lokale Kopie führt zum Download derselben geplanten URL und erneuter Hash-/JAR-Prüfung. Keine automatische Planwiederholung aufgrund fremder lokaler Dateiänderungen. Bestehende Instanzen unverändert.
-- Regressionen für exakte Wiederverwendung, abweichende Version/Hashes, umbenannte Dateien, Zielbindung, unverifizierte CF-Dateien und katalogbasierte Nachbeschaffung ergänzt. Windows-/Linux-CI und Veröffentlichung noch nicht bestätigt; echte Prism-Desktop-Abnahme offen.
+- Regressionen für exakte Wiederverwendung, abweichende Version/Hashes, umbenannte Dateien, Zielbindung, unverifizierte CF-Dateien und katalogbasierte Nachbeschaffung ergänzt. Windows-/Linux-CI und Veröffentlichung bestätigt; echte Prism-Desktop-Abnahme offen.
+
+Release-Gate 1.9.6 erfolgreich: beide Plattformen je 163/167 Tests bestanden, vier übersprungen; Publish und alle vier Assets bestätigt. Details: [CHANGELOG.md](CHANGELOG.md), [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47254427379). Praxisabnahme offen.
