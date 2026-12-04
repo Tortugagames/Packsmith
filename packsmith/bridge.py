@@ -59,7 +59,7 @@ def file_hashes(path,expected):
         return (before.st_size,before.st_mtime_ns)==(after.st_size,after.st_mtime_ns) and all(h.hexdigest().lower()==expected[k].lower() for k,h in hs.items())
     except OSError:return False
 
-def index_evidence(mods,current,infos):
+def index_evidence(mods,current,infos,*,wanted_ids=None):
     index=mods/'.index';result=[]
     if not index.is_dir() or prism.linked(index):return result
     for i,p in enumerate(sorted(index.glob('*.pw.toml'))):
@@ -70,6 +70,7 @@ def index_evidence(mods,current,infos):
             if not safe_filename(name) or name not in infos or not infos[name]['ids']:continue
             cf=data.get('update',{}).get('curseforge',{})
             if type(cf.get('project-id')) is not int or cf['project-id']<=0 or type(cf.get('file-id')) is not int or cf['file-id']<=0:continue
+            if wanted_ids is not None and str(cf['project-id']) not in wanted_ids:continue
             if current.minecraft not in data.get('x-prismlauncher-mc-versions',[]) or current.loader not in [str(x).lower() for x in data.get('x-prismlauncher-loaders',[])]:continue
             download=data.get('download',{});algo=download.get('hash-format');digest=download.get('hash')
             if not isinstance(algo,str) or not file_hashes(mods/name,{algo:digest}):continue

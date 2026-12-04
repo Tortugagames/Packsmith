@@ -195,6 +195,33 @@ def parse_projects(text):
         if not PROJECT.fullmatch(pid) or provider=='CurseForge' and not pid.isdigit():raise ValueError('Modrinth-ID/Slug oder cf:Zahl verwenden, keine URLs.')
         if (provider,pid) not in seen:seen.add((provider,pid));result.append((provider,pid))
     return result
+# Verified public names of the four legacy project IDs reported in v1.9.3.
+# Identity migration only: no version, availability or API cache.
+LEGACY_CF_NAMES={'226410':'ProjectE','289412':'FTB Quests','404465':'FTB Library','404468':'FTB Teams'}
+LEGACY_CF_SLUGS={'226410':'projecte','289412':'ftb-quests-forge','404465':'ftb-library-forge','404468':'ftb-teams-forge'}
+UNKNOWN_CF='Unbekanntes CurseForge-Projekt'
+
+def clean_project_names(names,tokens):
+    if not isinstance(names,dict):return {}
+    result={}
+    for token in list(dict.fromkeys(tokens))[:MAX_PLAN_FILES]:
+        name=names.get(token)
+        if not isinstance(name,str):continue
+        name=name.strip()
+        if not name or len(name)>160 or any(ord(c)<32 for c in name) or name.isdigit() or name==token or name.startswith('Unbekanntes ') or '://' in name or redact(name)!=name:continue
+        result[token]=name
+    return result
+
+def project_display_name(token,names=None):
+    if token.startswith('cf:'):
+        return LEGACY_CF_NAMES.get(token[3:]) or clean_project_names(names,[token]).get(token) or UNKNOWN_CF
+    value=token.removeprefix('mr:')
+    return clean_project_names(names,[token]).get(token) or (value.replace('-',' ').replace('_',' ') if not value.isdigit() and not re.fullmatch(r'(?=.*[A-Z])(?=.*[a-z])[A-Za-z0-9]{8}',value) else 'Unbekanntes Modrinth-Projekt')
+
+def project_search_term(token,name=None):
+    title=project_display_name(token,{token:name})
+    return token.removeprefix('cf:').removeprefix('mr:') if title.startswith('Unbekanntes ') else title
+
 def concept(session,model,prompt,history=(),cancel=None,*,target=None):
     if not session.ready or not model:raise ValueError('ChatGPT-Anmeldung, Credit-Sperre und Modell erforderlich.')
     if not prompt.strip() or len(prompt)>4000 or redact(prompt)!=prompt:raise ValueError('Konzepttext fehlt, ist zu lang oder enthält mögliche Geheimnisse.')
@@ -203,7 +230,7 @@ def concept(session,model,prompt,history=(),cancel=None,*,target=None):
     items=[{'role':m['role'],'content':redact(str(m['content']))[:8000]} for m in list(history)[-12:] if m.get('role') in ('user','assistant')]
     items.append({'role':'user','content':prompt})
     answer=session.response(model,items,
-        'Entwirf oder überarbeite gemeinsam mit dem Nutzer ein Minecraft-Modpack-Konzept. Berücksichtige bisherige Chat-Entscheidungen; erkläre kurz und einfach auf Niveau der 10. Klasse. Wähle für den ersten Entwurf eine konkrete veröffentlichte Minecraft-Version und einen Loader (forge, neoforge, fabric, quilt oder vanilla); beachte explizite Nutzervorgaben. Gib zusätzlich minecraft und loader als JSON-Felder zurück. Zeige keine technischen Projekt-IDs im Konzepttext. Gib ausschließlich JSON mit name (kurzer Name), concept (deutscher Entwurf mit Progression, Markdown-Überschriften und Tabellen wenn sinnvoll; für Diagramme Codeblöcke chart, pie oder line mit Beschriftung | Zahl, für Abläufe flow mit einem Schritt pro Zeile; Questbook-Texte immer Englisch), mods (Liste gewünschter Modrinth-Slugs; für sicher bekannte CurseForge-IDs cf:Zahl, ansonsten verständlicher vermuteter Slug; keine künstliche Mengenbegrenzung, nur notwendige Mods, keine erfundenen IDs) zurück. Keine URLs, lokalen Pfade, Befehle oder behauptete Kompatibilität. Packsmith prüft Vorschläge separat. Keine Werkzeuge.'+(' Festes Ziel dieses Entwurfs: Minecraft '+target[0]+' / '+target[1]+'. Dieses Ziel niemals ändern.' if target and any(target) else ''),[],**({'cancel':cancel} if cancel is not None else {}))
+        'Entwirf oder überarbeite gemeinsam mit dem Nutzer ein Minecraft-Modpack-Konzept. Berücksichtige bisherige Chat-Entscheidungen; erkläre kurz und einfach auf Niveau der 10. Klasse. Wähle für den ersten Entwurf eine konkrete veröffentlichte Minecraft-Version und einen Loader (forge, neoforge, fabric, quilt oder vanilla); beachte explizite Nutzervorgaben. Gib zusätzlich minecraft und loader als JSON-Felder zurück. Zeige keine technischen Projekt-IDs im Konzepttext. Gib ausschließlich JSON mit name (kurzer Name), concept (deutscher Entwurf mit Progression, Markdown-Überschriften und Tabellen wenn sinnvoll; für Diagramme Codeblöcke chart, pie oder line mit Beschriftung | Zahl, für Abläufe flow mit einem Schritt pro Zeile; Questbook-Texte immer Englisch), mods (Liste gewünschter verständlicher Modnamen als Slugs unabhängig vom Anbieter; cf:Zahl nur bei sicher bekannter CurseForge-ID für einen sonst nicht eindeutig identifizierbaren Mod), mod_names (JSON-Objekt: jeder Eintrag aus mods als Schlüssel, vollständiger menschenlesbarer Modname als Wert; niemals Zahlen als Namen; keine erfundenen IDs, keine künstliche Mengenbegrenzung, nur notwendige Mods) zurück. Keine URLs, lokalen Pfade, Befehle oder behauptete Kompatibilität. Packsmith prüft Vorschläge separat. Keine Werkzeuge.'+(' Festes Ziel dieses Entwurfs: Minecraft '+target[0]+' / '+target[1]+'. Dieses Ziel niemals ändern.' if target and any(target) else ''),[],**({'cancel':cancel} if cancel is not None else {}))
     check_cancel(cancel)
     raw='\n'.join(c.get('text','') for o in answer.get('output',[]) if o.get('type')=='message' for c in o.get('content',[]) if c.get('type')=='output_text').strip()
     if raw.startswith(chr(96)*3):raw=re.sub(r'^'+re.escape(chr(96)*3)+r'(?:json)?\s*|\s*'+re.escape(chr(96)*3)+r'$', '',raw)
@@ -223,7 +250,7 @@ def concept(session,model,prompt,history=(),cancel=None,*,target=None):
     if target:mc,loader=target[0] or mc,target[1] or loader
     if not isinstance(mc,str) or not re.fullmatch(r'\d+\.\d+(?:\.\d+)?',mc):mc=''
     if not isinstance(loader,str) or loader not in {*UIDS,'vanilla'}:loader=''
-    return {'name':redact(obj['name'])[:80],'concept':redact(obj['concept'])[:8000],'mods':list(dict.fromkeys(mods)),'minecraft':mc,'loader':loader}
+    return {'name':redact(obj['name'])[:80],'concept':redact(obj['concept'])[:8000],'mods':list(dict.fromkeys(mods)),'mod_names':clean_project_names(obj.get('mod_names'),mods),'minecraft':mc,'loader':loader}
 def catalog_search(query,mc='',loader='',cf_key=''):
     """Public search across configured sources; results require explicit selection."""
     c=Catalog(mc or 'unknown',loader if loader in UIDS else 'forge',cf_key)
@@ -247,26 +274,29 @@ def catalog_search(query,mc='',loader='',cf_key=''):
                 if pid.isdigit():
                     rows.append(dict(token='cf:'+pid,name=x.get('name') or pid,description=x.get('summary',''),icon_url=(x.get('logo') or {}).get('thumbnailUrl'),provider='CurseForge',status='Noch nicht geprüft',ok=None))
         except (CatalogHTTPError,ValueError,OSError) as e:warnings.append('CurseForge: '+str(e))
-    else:warnings.append('CurseForge nicht durchsucht: optionaler API-Key fehlt (Einstellungen).')
+    else:warnings.append('CurseForge-Projekte können im offiziellen Prism-Downloadfenster gesucht werden.')
     return rows,warnings
 
-def catalog_card(token,cf_key=''):
+def catalog_card(token,cf_key='',*,names=None):
     """Resolve metadata only. Never change selection or approve a plan."""
     parsed=parse_projects(token)
     if len(parsed)!=1:raise ValueError('Ungültige Projektkennung.')
     provider,pid=parsed[0]
     c=Catalog('unknown','forge',cf_key)
-    row=dict(token=token,name=pid,provider=provider,icon_url=None,status='Noch nicht geprüft',ok=None)
+    row=dict(token=token,name=project_display_name(token,names),provider=provider,icon_url=None,status='Noch nicht geprüft',ok=None)
+    if provider=='CurseForge' and not cf_key:
+        row.update(status='Über Prism beschaffbar prüfen · noch nicht verifiziert',ok=None)
+        return row
     try:
         if provider=='Modrinth':
             data=c.mr('project/'+pid)
             if data.get('project_type')!='mod':raise ValueError('Kein Mod-Projekt.')
-            row.update(name=data.get('title') or pid,icon_url=data.get('icon_url'))
+            row.update(name=data.get('title') or row['name'],icon_url=data.get('icon_url'))
         else:
             data=c.cf('mods/'+str(int(pid)))
-            row.update(name=data.get('name') or pid,icon_url=(data.get('logo') or {}).get('thumbnailUrl'))
+            row.update(name=data.get('name') or row['name'],icon_url=(data.get('logo') or {}).get('thumbnailUrl'))
     except (CatalogHTTPError,ValueError,OSError) as e:
-        row.update(status=str(e)+(' · Auch auf CurseForge suchen.' if provider=='Modrinth' and isinstance(e,CatalogHTTPError) and e.status==404 else ''),ok=False)
+        row.update(status='Metadaten noch nicht bestätigt'+(' · über Prism suchen' if provider=='Modrinth' and isinstance(e,CatalogHTTPError) and e.status==404 else ' · '+str(e)),ok=None)
     return row
 
 def version_key(v):
@@ -286,7 +316,7 @@ def recommend(projects,mc='',loader='',cf_key='',fetch=None,report=None):
     rows_report=report if report is not None else []
     errors=[]
     for provider,pid in projects:
-        original=pid;title=pid;icon=None
+        original=pid;title=project_display_name(('cf:' if provider=='CurseForge' else '')+pid);icon=None
         try:
             if provider=='Modrinth':
                 info=base.mr('project/'+pid)
@@ -297,6 +327,7 @@ def recommend(projects,mc='',loader='',cf_key='',fetch=None,report=None):
                 if not combos:raise ValueError('Keine passende stabile Version. Version oder Loader ändern.')
                 common=combos if common is None else common&combos
             else:
+                if not cf_key:raise ValueError('Externe Beschaffung über Prism noch nicht geprüft.')
                 c=Catalog(mc,loader,cf_key);info=c.cf('mods/'+str(int(pid)))
                 title=str(info.get('name') or pid);icon=(info.get('logo') or {}).get('thumbnailUrl')
                 if not c.versions(pid,provider):raise ValueError('Keine passende CurseForge-Version.')
@@ -304,7 +335,7 @@ def recommend(projects,mc='',loader='',cf_key='',fetch=None,report=None):
             rows_report.append({'token':('cf:' if provider=='CurseForge' else '')+original,'name':title,'icon_url':icon,'status':'Projekt gefunden','ok':True})
         except (CatalogHTTPError,ValueError) as e:
             msg=str(e)
-            if isinstance(e,CatalogHTTPError) and e.status==404:msg=f'{provider}: Projekt oder Version nicht gefunden. '+('Auch auf CurseForge suchen; '+('API-Key in Einstellungen hinterlegen, falls nötig. ' if not cf_key else '') if provider=='Modrinth' else '')+'Mod ersetzen oder entfernen.'
+            if isinstance(e,CatalogHTTPError) and e.status==404:msg=f'{provider}: Projekt oder Version nicht gefunden. '+('Auch im offiziellen Prism-Client suchen; ' if provider=='Modrinth' else '')+'Mod ersetzen oder entfernen.'
             rows_report.append({'token':('cf:' if provider=='CurseForge' else '')+original,'name':title,'icon_url':icon,'status':msg,'ok':False})
             errors.append(title+': '+msg)
             if isinstance(e,CatalogHTTPError) and e.status==429:break

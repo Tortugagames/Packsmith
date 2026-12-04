@@ -38,12 +38,26 @@ class WorkspaceTests(unittest.TestCase):
             self.assertEqual([x['token'] for x in rows],['abc','cf:289412']);self.assertFalse(warnings)
             self.assertEqual(cf.call_args.kwargs['params']['modLoaderType'],1)
             rows,warnings=prism.catalog_search('quests')
-            self.assertEqual(len(rows),1);self.assertIn('API-Key',warnings[0])
+            self.assertEqual(len(rows),1);self.assertIn('Prism',warnings[0]);self.assertNotIn('API-Key',warnings[0])
             self.assertEqual(cf.call_count,1)
         with patch.object(prism.Catalog,'mr',return_value={'project_type':'mod','title':'Create','icon_url':'https://cdn.modrinth.com/test.png'}):
             row=prism.catalog_card('create')
             self.assertEqual(row['name'],'Create');self.assertIsNone(row['ok'])
             self.assertIn('cdn.modrinth.com',row['icon_url'])
+    def test_keyless_legacy_cards_and_names(self):
+        with patch.object(prism.Catalog,'cf',side_effect=AssertionError('No CurseForge API')) as cf,patch.object(prism.Catalog,'mr',side_effect=AssertionError('No network needed')):
+            for pid,name in prism.LEGACY_CF_NAMES.items():
+                row=prism.catalog_card('cf:'+pid)
+                self.assertEqual(row['name'],name);self.assertIsNone(row['ok']);self.assertIn('Prism',row['status'])
+            row=prism.catalog_card('cf:987654',names={'cf:987654':'Example Mod'})
+            self.assertEqual(row['name'],'Example Mod');self.assertIsNone(row['ok'])
+            self.assertEqual(prism.catalog_card('cf:987654')['name'],prism.UNKNOWN_CF)
+            cf.assert_not_called()
+        self.assertEqual(prism.clean_project_names({'cf:123':'123','cf:456':'Example','absent':'Other'},['cf:123','cf:456']),{'cf:456':'Example'})
+        session=Mock();session.ready=True;session.response.return_value={'output':[{'type':'message','content':[{'type':'output_text','text':json.dumps({'name':'Pack','concept':'Tech','mods':['cf:123','create'],'mod_names':{'cf:123':'Example Mod','create':'Create'}})}]}]}
+        result=prism.concept(session,'model','Tech')
+        self.assertEqual(result['mod_names'],{'cf:123':'Example Mod','create':'Create'})
+        session.response.assert_called_once()
     def test_numeric_graphics_and_limits(self):
         rows=[('A',1.,'1'),('B',2.,'2'),('C',3.,'3')]
         for theme in design.THEMES.values():
@@ -85,23 +99,29 @@ class WorkspaceTests(unittest.TestCase):
                 with patch.object(app,'session',fake),patch.object(app,'task') as task,patch.object(ui.messagebox,'askyesno') as ask,patch.object(ui.messagebox,'showerror') as error:
                     app.prism_concept();error.assert_not_called();task.assert_called_once();ask.assert_not_called()
                 app.prism_cancel=None;app.prism_concept_finished();app.prism_prompt.delete('1.0','end')
-                app.prism_name.set('Expert Pack');app.prism_projects.set('create');app.prism_mc.set('1.20.1');app.prism_loader.set('forge');app.prism_lv.set('47.3.0')
+                app.prism_name.set('Expert Pack');app.prism_projects.set('create');app.prism_names={'create':'Create'};app.prism_mc.set('1.20.1');app.prism_loader.set('forge');app.prism_lv.set('47.3.0')
                 app.prism_messages=[{'role':'user','content':'Technik'},{'role':'assistant','content':'Create und Quests'}]
                 app.prism_prompt.insert('1.0','Noch mehr Quests');app.prism_schedule_draft()
                 signal=tk.BooleanVar(master=app);app.after(500,lambda:signal.set(True));app.wait_variable(signal)
                 saved=core.settings()['prism_draft'];self.assertEqual(saved['name'],'Expert Pack');self.assertEqual(saved['messages'][-1]['content'],'Create und Quests')
-                self.assertNotIn('plan',saved)
+                self.assertNotIn('plan',saved);self.assertEqual(saved['mod_names'],{'create':'Create'})
+                def descendants(widget):
+                    for child in widget.winfo_children():
+                        yield child;yield from descendants(child)
+                labels=[str(x.cget('text')) for x in descendants(app.prism_form) if 'text' in x.keys()]
+                self.assertNotIn('Manifest aus Export…',labels);self.assertNotIn('Manifest in Prism…',labels)
+                self.assertTrue(callable(app.prism_manifest))
             finally:app.destroy()
             app=ui.App()
             try:
                 app.prism_loaded=True;app.update();app.prism_show_form();app.update()
-                self.assertEqual(app.prism_inputs(),('Expert Pack','create','1.20.1','forge','47.3.0'))
+                self.assertEqual(app.prism_inputs(),('Expert Pack','create','1.20.1','forge','47.3.0'));self.assertEqual(app.prism_names,{'create':'Create'})
                 self.assertEqual(app.prism_prompt.get('1.0','end-1c'),'Noch mehr Quests');self.assertEqual(len(app.prism_messages),2)
                 self.assertIsNone(app.prism_plan);self.assertTrue(app.prism_create_button.instate(['disabled']))
                 with patch.object(ui.messagebox,'askyesno',return_value=False):app.prism_reset_concept()
                 self.assertEqual(app.prism_name.get(),'Expert Pack')
                 with patch.object(ui.messagebox,'askyesno',return_value=True):app.prism_reset_concept()
-                self.assertEqual(app.prism_inputs(),('Mein Modpack','','','Automatisch',''));self.assertEqual(app.prism_messages,[])
+                self.assertEqual(app.prism_inputs(),('Mein Modpack','','','Automatisch',''));self.assertEqual(app.prism_messages,[]);self.assertEqual(app.prism_names,{})
                 self.assertEqual(app.prism_prompt.get('1.0','end-1c'),'');self.assertEqual(core.settings()['prism_draft']['projects'],'')
                 with patch.object(app,'task',side_effect=lambda title,work,done:done(work())),patch.object(ui,'Chats',side_effect=lambda root:Chats(root,data)):
                     app.open_root(game)

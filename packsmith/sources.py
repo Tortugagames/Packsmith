@@ -11,7 +11,7 @@ MAX_SCAN=12000
 def norm(value):
     return re.sub(r'[^a-z0-9]','',str(value).lower())
 
-def local_index(instances,mc,loader):
+def local_index(instances,mc,loader,*,cf_ids=()):
     """Only registered, matching launcher profiles; never follows links."""
     result=[];seen=set();count=0
     for instance in instances:
@@ -29,6 +29,7 @@ def local_index(instances,mc,loader):
             pid=addon.get('addonID') or addon.get('addonId')
             fn=file.get('fileName')
             if isinstance(fn,str) and str(pid).isdigit():cf_names[fn]=str(pid)
+        start=len(result)
         for path in sorted(folder.iterdir(),key=lambda x:x.name.casefold()):
             if count>=MAX_SCAN:return result
             if path.suffix.lower()!='.jar' or prism.linked(path) or not path.is_file():continue
@@ -40,6 +41,14 @@ def local_index(instances,mc,loader):
                 aliases={norm(info['name']),*(norm(x) for x in info['ids'])}
                 result.append((path,info,aliases,cf_names.get(path.name),root))
             except (OSError,ValueError,TypeError):continue
+        if cf_ids:
+            from . import bridge
+            items={row[0].name:row[1] for row in result[start:]}
+            evidence=bridge.index_evidence(folder,instance,items,wanted_ids=set(cf_ids))
+            for i in range(start,len(result)):
+                row=result[i];matches={e['pid'] for e in evidence if e['filename']==row[0].name}
+                if row[3]:matches.add(row[3])
+                if matches:result[i]=(*row[:3],next(iter(matches)) if len(matches)==1 else None,row[4])
     return result
 
 def local_files(index,provider,pid):
@@ -74,6 +83,13 @@ def local_files(index,provider,pid):
         except (OSError,ValueError):continue
     return None
 
+def local_cf_names(index,ids):
+    result={}
+    for pid in ids:
+        titles={row[1]['name'] for row in index if row[3]==pid}
+        if len(titles)==1:result['cf:'+pid]=next(iter(titles))
+    return result
+
 def exact_project(c,pid):
     """Never use an unrelated search result as a substitute."""
     try:obj=c.mr('project/'+pid)
@@ -86,6 +102,30 @@ def exact_project(c,pid):
         obj=c.mr('project/'+next(iter(ids)))
     if obj.get('project_type')!='mod' or not prism.PROJECT.fullmatch(str(obj.get('id',''))):return None
     return obj
+
+def cf_link_confirmed(info,pid):
+    """Match only a concrete public project link, not a similarly named port."""
+    links=[info.get('source_url'),info.get('issues_url'),info.get('wiki_url')]
+    link_urls=info.get('link_urls')
+    if isinstance(link_urls,dict):links.extend(x.get('url') if isinstance(x,dict) else x for x in link_urls.values())
+    body=info.get('body')
+    if isinstance(body,str):links.extend(re.findall(r'https://(?:www\.)?curseforge\.com/[^\s<>"\')\]]+',body[:120000]))
+    slug=prism.LEGACY_CF_SLUGS.get(pid)
+    for link in links:
+        if not isinstance(link,str):continue
+        url=urllib.parse.urlsplit(link)
+        if url.scheme!='https' or url.netloc not in ('curseforge.com','www.curseforge.com'):continue
+        path=url.path.rstrip('/')
+        if path=='/projects/'+pid or (slug and path=='/minecraft/mc-mods/'+slug):return True
+    return False
+
+def cf_modrinth_candidate(catalog,pid,title):
+    if not title or title==prism.UNKNOWN_CF:return None
+    slug=re.sub(r'[^a-zA-Z0-9]+','-',title).strip('-').lower()
+    if not prism.PROJECT.fullmatch(slug):return None
+    info=exact_project(catalog,slug)
+    if not info or norm(title) not in (norm(info.get('title')),norm(info.get('slug'))):return None
+    return info
 
 def github_file(info,mc,loader):
     """Only an upstream linked from the exact project's catalog record."""
@@ -164,9 +204,11 @@ def infer_target(projects,mc,loader,instances,known,fetch,progress):
         except (CatalogHTTPError,ValueError):pass
     return None
 
-def unified_plan(name,projects,mc='',loader='',lv='',*,instances=(),report=None,fetch=None,progress=lambda s:None):
+def unified_plan(name,projects,mc='',loader='',lv='',*,instances=(),report=None,fetch=None,progress=lambda s:None,names=None):
     """Resolve automatically, never silently remove unresolved projects."""
     rows=report if report is not None else []
+    names=names or {}
+    cf_ids={pid for provider,pid in projects if provider=='CurseForge'}
     if not projects:return prism.make_plan(name,projects,mc,loader,lv,fetch=fetch,report=rows)
     if len(projects)>prism.MAX_PLAN_FILES:raise ValueError('Zu viele Projekte.')
     fetch=fetch or prism.metadata
@@ -174,8 +216,10 @@ def unified_plan(name,projects,mc='',loader='',lv='',*,instances=(),report=None,
     # Automatic target choice is still the catalog's common-version solver.
     if not mc or not loader:
         try:
-            baseline=prism.make_plan(name,projects,mc,loader,lv,fetch=fetch,report=rows)
-            if not instances:return baseline
+            public=[(provider,pid) for provider,pid in projects if provider=='Modrinth']
+            if not public:raise ValueError('Ziel aus lokalen Profilen ermitteln')
+            baseline=prism.make_plan(name,public,mc,loader,lv,fetch=fetch,report=rows)
+            if not instances and not cf_ids:return baseline
             mc,loader,lv=baseline.minecraft,baseline.loader,baseline.loader_version;rows.clear()
         except (ValueError,CatalogHTTPError) as e:
             known=[(provider,pid) for provider,pid in projects if provider=='Modrinth' and any(x.get('token')==pid and x.get('ok') is True for x in rows)]
@@ -183,7 +227,7 @@ def unified_plan(name,projects,mc='',loader='',lv='',*,instances=(),report=None,
             target=None if any(x in str(e) for x in ('HTTP 429','HTTP 403','HTTP 401')) else infer_target(projects,mc,loader,instances,known,fetch,progress)
             if target:mc,loader=target
             else:
-                rows.extend(dict(token=('cf:' if s=='CurseForge' else '')+pid,name=pid,provider='Offen',status='Minecraft-Version und Loader für weitere Quellen festlegen',ok=False) for s,pid in projects)
+                rows.extend(dict(token=('cf:' if s=='CurseForge' else '')+pid,name=prism.project_display_name(('cf:' if s=='CurseForge' else '')+pid,names),provider='Offen',status='Minecraft-Version und Loader für weitere Quellen festlegen',ok=False) for s,pid in projects)
                 raise prism.PlanCheckError('Bitte Ziel-Minecraft-Version und Loader festlegen, damit lokale und externe Dateien eindeutig geprüft werden können. '+str(e),rows)
     if loader not in prism.UIDS or not prism.valid_token(mc):raise ValueError('Gültige Zielversion und Modloader erforderlich.')
     releases={x['version'] for x in fetch('net.minecraft') if x.get('type')=='release'}
@@ -192,7 +236,8 @@ def unified_plan(name,projects,mc='',loader='',lv='',*,instances=(),report=None,
     if not versions or lv and lv not in versions:raise ValueError('Loader-Version nicht bestätigt.')
     lv=lv or versions[0]
     progress('Lokale Modbibliothek prüfen')
-    index=local_index(instances,mc,loader)
+    index=local_index(instances,mc,loader,cf_ids=cf_ids)
+    local_names=local_cf_names(index,cf_ids)
     catalog=Catalog(mc,loader)
     files={};canonical=[];missing=[];stop_network=False
     def merge(new):
@@ -207,17 +252,21 @@ def unified_plan(name,projects,mc='',loader='',lv='',*,instances=(),report=None,
         files.update(staged)
     for provider,pid in projects:
         token=('cf:' if provider=='CurseForge' else '')+pid
-        row=dict(token=token,name=pid,provider='Extern',status='Externe Installation ausstehend',ok=False)
-        progress('Mod prüfen: '+pid)
+        title=local_names.get(token) or prism.project_display_name(token,names)
+        row=dict(token=token,name=title,provider='CurseForge / Prism' if provider=='CurseForge' else 'Extern',status='Externe Beschaffung über Prism noch nicht verifiziert',ok=False)
+        progress('Mod prüfen: '+title)
         try:
             local=local_files(index,provider,pid)
             if local:
                 title,found=local;merge(found);canonical.append(('Lokal',pid,title));row.update(name=title,provider='Lokal',status='Dateien und lokale Pflichtabhängigkeiten gefunden',ok=True)
-            elif provider=='Modrinth' and not stop_network:
-                info=exact_project(catalog,pid)
+            elif not stop_network:
+                info=exact_project(catalog,pid) if provider=='Modrinth' else cf_modrinth_candidate(catalog,pid,title)
+                if info and provider=='CurseForge' and not cf_link_confirmed(info,pid):
+                    row.update(status='Namensgleicher Modrinth-Treffer · Identität nicht bestätigt; über Ersetzen prüfen',candidate=info['id'])
+                    info=None
                 if info:
                     title=info.get('title') or pid;row.update(name=title,icon_url=info.get('icon_url'))
-                    local=local_files(index,'Modrinth',info.get('slug') or title) or local_files(index,'Modrinth',title)
+                    local=(local_files(index,'Modrinth',info.get('slug') or title) or local_files(index,'Modrinth',title)) if provider=='Modrinth' else None
                     if local:
                         _,found=local;merge(found);canonical.append(('Lokal',pid,title));row.update(provider='Lokal',status='Dateien und lokale Pflichtabhängigkeiten gefunden',ok=True)
                         rows.append(row);continue

@@ -37,6 +37,25 @@ class SourceTests(unittest.TestCase):
             with self.assertRaises(prism.PlanCheckError):
                 sources.unified_plan('New',[('Modrinth','notfound'),('CurseForge','123')],'1.20.1','fabric',instances=[self.inst],report=rows,fetch=fetch)
         self.assertEqual([x['token'] for x in rows],['notfound','cf:123']);self.assertTrue(all(not x['ok'] for x in rows))
+    def test_keyless_cf_identity_and_modrinth_candidate(self):
+        rows=[];project={'id':'abc','slug':'example-mod','title':'Example Mod','project_type':'mod'}
+        with patch.object(sources.Catalog,'cf',side_effect=AssertionError('No CurseForge API')),patch.object(sources,'exact_project',return_value=project) as find,patch.object(sources.Catalog,'plan') as download:
+            with self.assertRaises(prism.PlanCheckError) as err:
+                sources.unified_plan('New',[('CurseForge','123')],'1.20.1','fabric',instances=[self.inst],report=rows,fetch=fetch,names={'cf:123':'Example Mod'})
+            find.assert_called_once();download.assert_not_called()
+            self.assertEqual(rows[0]['name'],'Example Mod');self.assertFalse(rows[0]['ok']);self.assertEqual(rows[0]['candidate'],'abc')
+            self.assertEqual(err.exception.partial_plan.files,())
+        self.assertFalse(sources.cf_link_confirmed(project,'123'))
+        self.assertTrue(sources.cf_link_confirmed({**project,'link_urls':{'curseforge':{'url':'https://www.curseforge.com/projects/123'}}},'123'))
+        self.assertFalse(sources.cf_link_confirmed({**project,'source_url':'https://evil.example/projects/123'},'123'))
+        self.assertTrue(sources.cf_link_confirmed({'body':'[CurseForge](https://www.curseforge.com/minecraft/mc-mods/projecte)'},'226410'))
+    def test_keyless_cf_local_prism_index(self):
+        path=self.game/'mods'/'demo.jar';idx=self.game/'mods'/'.index';idx.mkdir()
+        (idx/'demo.pw.toml').write_text('name = "demo"\nfilename = "demo.jar"\nx-prismlauncher-mc-versions = ["1.20.1"]\nx-prismlauncher-loaders = ["fabric"]\n[download]\nhash-format = "sha256"\nhash = "'+hashlib.sha256(path.read_bytes()).hexdigest()+'"\n[update.curseforge]\nproject-id = 123\nfile-id = 456\n')
+        rows=[]
+        with patch.object(sources.Catalog,'cf',side_effect=AssertionError('No CurseForge API')),patch.object(sources.Catalog,'mr',side_effect=AssertionError('Local source sufficient')):
+            plan=sources.unified_plan('New',[('CurseForge','123')],'1.20.1','fabric',instances=[self.inst],report=rows,fetch=fetch)
+        self.assertEqual(len(plan.files),2);self.assertEqual(rows[0]['provider'],'Lokal');self.assertEqual(rows[0]['name'],'demo')
     def test_metadata_fallback(self):
         (self.game/'minecraftinstance.json').write_text('{broken')
         out=curseforge.inspect_instance(self.game)
