@@ -94,9 +94,23 @@ class PrismTests(unittest.TestCase):
         self.assertEqual(list(self.root.iterdir()),[old])
     def test_duplicate_mod_id_rollback(self):
         blob=jar()
+        other=io.BytesIO(blob)
+        with zipfile.ZipFile(other,'a') as z:z.writestr('different-content.txt','different JAR, same runtime ID and version')
+        changed=other.getvalue()
+        self.assertNotEqual(hashlib.sha256(blob).digest(),hashlib.sha256(changed).digest())
+        old=self.existing()
+        with patch.object(prism,'request',side_effect=[blob,changed]):
+            with self.assertRaisesRegex(ValueError,r'(?s)Doppelte Mod-ID: demo.*a\.jar.*b\.jar'):
+                prism.create(self.conn,self.plan([entry(blob,'a.jar','a'),entry(changed,'b.jar','b')]))
+        self.assertEqual(list(self.root.iterdir()),[old])
+        self.assertEqual((old/'.minecraft'/'saves'/'world.txt').read_text(),'keep')
+    def test_identical_mod_id_deduplicates(self):
+        blob=jar()
         with patch.object(prism,'request',return_value=blob):
-            with self.assertRaisesRegex(ValueError,'Doppelte Mod-ID'):prism.create(self.conn,self.plan([entry(blob,'a.jar','a'),entry(blob,'b.jar','b')]))
-        self.assertEqual(list(self.root.iterdir()),[])
+            result=prism.create(self.conn,self.plan([entry(blob,'a.jar','a'),entry(blob,'b.jar','b')]))
+        self.assertEqual(result.mods,1)
+        self.assertEqual(list((result.game/'mods').glob('*.jar')),[result.game/'mods'/'a.jar'])
+        self.assertEqual((result.game/'mods'/'a.jar').read_bytes(),blob)
     def test_link_protection(self):
         old=self.existing()
         try:(self.root/'linked').symlink_to(old,target_is_directory=True)
