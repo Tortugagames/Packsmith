@@ -162,3 +162,8 @@ Release-Gate 1.9.6 erfolgreich: beide Plattformen je 163/167 Tests bestanden, vi
 - Regressionen ergänzt; CI/Release bestätigt.
 
 Release-Gate 1.9.7 erfolgreich: beide Plattformen je 165/169 Tests bestanden, vier übersprungen; Publish und alle vier Assets bestätigt. Details: [CHANGELOG.md](CHANGELOG.md), [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47256693916). Reale Prism-Abnahme offen.
+
+
+## Nutzerbericht 1.9.7 – Prism-Zielinstanz nicht gefunden (offen)
+- Neue schrittbezogene Diagnose auf Nutzer-PC: `Automatik angehalten: Zielinstanz finden: Bedienelement oder Antwort nicht gefunden.` Die Prozesssuche ist bereits erfolgreich; die nächste UIA-Abfrage wartet bis zu 20 Sekunden auf genau ein sichtbares direktes Root-Kindfenster des erkannten Prism-Prozesses, dessen Name exakt `Console window for <Instanzname>` oder `Konsolenfenster für <Instanzname>` entspricht. Das ist der bestätigte Abbruchpunkt, nicht ein Katalog-/Downloadfehler. Tatsächlicher Fenstertitel, Prism-Version, Sprache und UIA-Fensterstruktur unbekannt. Offizieller develop-Quellcode (https://github.com/PrismLauncher/PrismLauncher/blob/develop/launcher/ui/InstanceWindow.cpp) bestätigt übersetzbaren Titel `Console window for ` + Instanzname, nicht die tatsächliche installierte Übersetzung oder UIA-Sichtbarkeit.
+- Diagnose: Prism öffnen, Zielinstanz-Bearbeitungsfenster sichtbar lassen, vollständigen Fenstertitel und Prism-Version prüfen; manueller Download in derselben Zielinstanz bleibt möglich. Verbesserungsvorschlag: begrenzte lokale Fensterdiagnose, sprachrobuste sichere Identifikation unter Beibehaltung von Prozess-/Instanzbindung und Mehrdeutigkeitsabbruch. Keine beliebigen Fenster automatisch bedienen. Noch keine Softwareänderung freigegeben oder durchgeführt.
