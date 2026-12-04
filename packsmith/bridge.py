@@ -104,12 +104,14 @@ def review(connection,instance):
         if len(distinct)==1 and matches[0]['filename'] not in used:
             e=matches[0];used.add(e['filename']);rows.append({**wanted,'status':'Datei und Prism-CurseForge-Metadaten geprüft','ok':True,'filename':e['filename']})
         else:rows.append({**wanted,'status':'Mehrdeutiger Treffer' if matches else 'Noch nicht verifiziert · in Prism suchen / passende Version wählen','ok':False})
-    # Dependency IDs are advisory for external JARs (nested/provided IDs may be absent).
-    warnings=[]
-    builtins={'minecraft','java','forge','neoforge','fabricloader','fabric-loader','quilt_loader','quilt-loader'}
-    for name,info in infos.items():
-        missing=set(info['requires'])-ids-builtins
-        if missing:warnings.append(name+': Abhängigkeiten prüfen: '+', '.join(sorted(missing)))
+    from . import dependencies
+    actual=[]
+    for name in infos:
+        try:actual.append(dependencies.metadata(mods/name,current.loader,current.minecraft))
+        except ValueError as e:issues.append(str(e))
+    missing,conflicts,warnings=dependencies.assess(actual,current.minecraft,current.loader,current.loader_version)
+    issues.extend(conflicts)
+    issues.extend(mid+': Pflichtabhängigkeit fehlt ('+'; '.join(why)+')' for mid,why in sorted(missing.items()))
     return current,rows,issues,warnings,raw
 
 def finish(connection,instance):

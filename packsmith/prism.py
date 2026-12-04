@@ -1,5 +1,5 @@
 """Prism Studio: isolated instance creation, discovery and test launch."""
-from dataclasses import dataclass
+from dataclasses import dataclass,replace
 from pathlib import Path
 import hashlib,json,os,re,shutil,subprocess,sys,tempfile,uuid,zipfile
 from .core import jar_info,target_mod_info,loader_matches,log_report,redact
@@ -195,7 +195,7 @@ def parse_projects(text):
         if not PROJECT.fullmatch(pid) or provider=='CurseForge' and not pid.isdigit():raise ValueError('Modrinth-ID/Slug oder cf:Zahl verwenden, keine URLs.')
         if (provider,pid) not in seen:seen.add((provider,pid));result.append((provider,pid))
     return result
-def concept(session,model,prompt,history=(),cancel=None):
+def concept(session,model,prompt,history=(),cancel=None,*,target=None):
     if not session.ready or not model:raise ValueError('ChatGPT-Anmeldung, Credit-Sperre und Modell erforderlich.')
     if not prompt.strip() or len(prompt)>4000 or redact(prompt)!=prompt:raise ValueError('Konzepttext fehlt, ist zu lang oder enthält mögliche Geheimnisse.')
     from .chatgpt import check_cancel
@@ -203,7 +203,7 @@ def concept(session,model,prompt,history=(),cancel=None):
     items=[{'role':m['role'],'content':redact(str(m['content']))[:8000]} for m in list(history)[-12:] if m.get('role') in ('user','assistant')]
     items.append({'role':'user','content':prompt})
     answer=session.response(model,items,
-        'Entwirf oder überarbeite gemeinsam mit dem Nutzer ein Minecraft-Modpack-Konzept. Berücksichtige bisherige Chat-Entscheidungen; erkläre kurz und einfach auf Niveau der 10. Klasse. Gib ausschließlich JSON mit name (kurzer Name), concept (deutscher Entwurf mit Progression, Markdown-Überschriften und Tabellen wenn sinnvoll; für Diagramme Codeblöcke chart, pie oder line mit Beschriftung | Zahl, für Abläufe flow mit einem Schritt pro Zeile; Questbook-Texte immer Englisch), mods (Liste gewünschter Modrinth-Slugs; für sicher bekannte CurseForge-IDs cf:Zahl, ansonsten verständlicher vermuteter Slug; keine künstliche Mengenbegrenzung, nur notwendige Mods, keine erfundenen IDs) zurück. Keine URLs, lokalen Pfade, Befehle oder behauptete Kompatibilität. Packsmith prüft Vorschläge separat. Keine Werkzeuge.',[],**({'cancel':cancel} if cancel is not None else {}))
+        'Entwirf oder überarbeite gemeinsam mit dem Nutzer ein Minecraft-Modpack-Konzept. Berücksichtige bisherige Chat-Entscheidungen; erkläre kurz und einfach auf Niveau der 10. Klasse. Wähle für den ersten Entwurf eine konkrete veröffentlichte Minecraft-Version und einen Loader (forge, neoforge, fabric, quilt oder vanilla); beachte explizite Nutzervorgaben. Gib zusätzlich minecraft und loader als JSON-Felder zurück. Zeige keine technischen Projekt-IDs im Konzepttext. Gib ausschließlich JSON mit name (kurzer Name), concept (deutscher Entwurf mit Progression, Markdown-Überschriften und Tabellen wenn sinnvoll; für Diagramme Codeblöcke chart, pie oder line mit Beschriftung | Zahl, für Abläufe flow mit einem Schritt pro Zeile; Questbook-Texte immer Englisch), mods (Liste gewünschter Modrinth-Slugs; für sicher bekannte CurseForge-IDs cf:Zahl, ansonsten verständlicher vermuteter Slug; keine künstliche Mengenbegrenzung, nur notwendige Mods, keine erfundenen IDs) zurück. Keine URLs, lokalen Pfade, Befehle oder behauptete Kompatibilität. Packsmith prüft Vorschläge separat. Keine Werkzeuge.'+(' Festes Ziel dieses Entwurfs: Minecraft '+target[0]+' / '+target[1]+'. Dieses Ziel niemals ändern.' if target and all(target) else ''),[],**({'cancel':cancel} if cancel is not None else {}))
     check_cancel(cancel)
     raw='\n'.join(c.get('text','') for o in answer.get('output',[]) if o.get('type')=='message' for c in o.get('content',[]) if c.get('type')=='output_text').strip()
     if raw.startswith(chr(96)*3):raw=re.sub(r'^'+re.escape(chr(96)*3)+r'(?:json)?\s*|\s*'+re.escape(chr(96)*3)+r'$', '',raw)
@@ -213,7 +213,10 @@ def concept(session,model,prompt,history=(),cancel=None):
     for token in obj['mods']:
         if not isinstance(token,str) or not (PROJECT.fullmatch(token) or re.fullmatch(r'cf:[0-9]{1,101}',token)):continue
         mods.append(token)
-    return {'name':redact(obj['name'])[:80],'concept':redact(obj['concept'])[:8000],'mods':list(dict.fromkeys(mods))}
+    mc=obj.get('minecraft','');loader=obj.get('loader','')
+    if target and all(target):mc,loader=target
+    if not isinstance(mc,str) or not re.fullmatch(r'\d+\.\d+(?:\.\d+)?',mc) or loader not in {*UIDS,'vanilla'}:mc='';loader=''
+    return {'name':redact(obj['name'])[:80],'concept':redact(obj['concept'])[:8000],'mods':list(dict.fromkeys(mods)),'minecraft':mc,'loader':loader}
 def catalog_search(query,mc='',loader='',cf_key=''):
     """Public search across configured sources; results require explicit selection."""
     c=Catalog(mc or 'unknown',loader if loader in UIDS else 'forge',cf_key)
@@ -359,20 +362,14 @@ def make_plan(name,projects,mc='',loader='',loader_version='',cf_key='',fetch=No
 def describe(plan):
     return '\n'.join([plan.name,f'Minecraft {plan.minecraft} · {plan.loader} {plan.loader_version}',
         f'{len(plan.projects)} gewünschte Projekte · {len(plan.files)} Installationsdateien (inkl. Pflichtabhängigkeiten)',
-        '',*[f'{title} ({provider}: {pid})' for provider,pid,title in plan.projects],
+        '',*[f'{title} ({provider})' for provider,pid,title in plan.projects],
         '',*[f"{f['path']} · {f['display_version']} · {'Lokal (Modrinth verifiziert)' if f.get('local_path') and f['provider']=='Modrinth' else f['provider']}" for f in plan.files],
         '', 'Versions-/Abhängigkeitsmetadaten geprüft; keine Laufzeitgarantie. JARs enthalten ausführbaren Code. Prism lädt Minecraft/Java/Loader beim Start selbst.'])
-def create(connection,plan,progress=lambda s:None,*,bridge_missing=()):
-    """Only writes a brand-new instance; instance.cfg is published last."""
-    root=checked_root(connection);data=safe_dir(connection.data)
-    if not valid_name(plan.name) or not valid_token(plan.minecraft) or plan.loader not in {*UIDS,'vanilla'} or (plan.loader!='vanilla' and not valid_token(plan.loader_version)):raise ValueError('Ungültiger Instanzplan.')
-    if len(plan.files)>MAX_PLAN_FILES or (plan.loader=='vanilla' and plan.files):raise ValueError('Ungültiger Installationsplan.')
-    slug=re.sub(r'[^A-Za-z0-9_-]+','-',plan.name).strip('-_')[:48] or 'modpack'
-    target=root/('packsmith-'+slug+'-'+uuid.uuid4().hex[:12])
-    with tempfile.TemporaryDirectory(prefix='.packsmith-',dir=root) as tmp:
-        stage=Path(tmp);game=stage/'minecraft';mods=game/'mods';mods.mkdir(parents=True)
-        ids=set();names=set();total=0;local_requires=set()
-        for n,f in enumerate(plan.files,1):
+def materialize(mods,plan,progress=lambda s:None,resolve=None,*,existing=None):
+    from . import dependencies
+    metas=dict(existing or {});ids={i for m in metas.values() for i in m.versions};names={'mods/'+n.casefold() for n in metas};total=0;completed=[];attempted=set();queue=list(plan.files)
+    while True:
+        for n,f in enumerate(queue,len(completed)+1):
             rel=f['path']
             if not isinstance(rel,str) or not rel.startswith('mods/') or rel.count('/')!=1 or rel.casefold() in names:raise ValueError('Unsicherer oder doppelter Dateiname.')
             filename=rel.split('/',1)[1]
@@ -401,13 +398,45 @@ def create(connection,plan,progress=lambda s:None,*,bridge_missing=()):
             if not loader_matches(info,plan.loader,plan.minecraft):raise ValueError('JAR-Loader stimmt nicht mit dem Plan überein: '+filename+' · erwartet '+plan.loader+' · erkannt '+(', '.join(info['loaders']) or info['loader']))
             if ids&current:raise ValueError('Doppelte Mod-ID im Plan.')
             ids|=current
-            if f.get('local_path') or f['provider']=='GitHub':
-                local_requires.update(info.get('requires',[]))
-                if f['provider']=='GitHub' and not current:raise ValueError('Entwicklerdatei ohne Mod-ID: '+filename)
-                if f.get('expected_ids') and not set(f['expected_ids']).issubset(current):raise ValueError('Mod-Identität hat sich geändert: '+filename)
-        builtins={'minecraft','java','forge','neoforge','fabricloader','fabric-loader','quilt_loader','quilt-loader'}
-        missing=local_requires-ids-builtins
-        if missing:raise ValueError('Pflichtabhängigkeiten lokal/Entwicklerdatei nicht aufgelöst: '+', '.join(sorted(missing)))
+            if f['provider']=='GitHub' and not current:raise ValueError('Entwicklerdatei ohne Mod-ID: '+filename)
+            if f.get('expected_ids') and not set(f['expected_ids']).issubset(current):raise ValueError('Mod-Identität hat sich geändert: '+filename)
+            metas[filename]=dependencies.metadata(p,plan.loader,plan.minecraft)
+            completed.append(f)
+        missing,conflicts,warnings=dependencies.assess(metas.values(),plan.minecraft,plan.loader,plan.loader_version)
+        if conflicts:raise ValueError('Versionskonflikt: '+'; '.join(conflicts))
+        if not missing or resolve is None:return tuple(completed),missing,warnings
+        queue=[];queued={}
+        for mid in sorted(missing):
+            if mid in attempted:continue
+            attempted.add(mid)
+            if len(attempted)>128:raise ValueError('Zu viele automatisch nachzuladende Pflichtabhängigkeiten.')
+            for f in resolve(mid,plan):
+                key=f['path'].casefold()
+                if key in names:continue
+                if key in queued:
+                    from .sources import merge_identical
+                    queued[key]=merge_identical(queued[key],f)
+                else:queued[key]=f
+        queue=list(queued.values())
+        if not queue:return tuple(completed),missing,warnings
+        if len(queue)+len(metas)>MAX_PLAN_FILES:raise ValueError('Installationsplan zu groß.')
+
+def create(connection,plan,progress=lambda s:None,*,bridge_missing=(),resolve=None):
+    """Only writes a brand-new instance; instance.cfg is published last."""
+    root=checked_root(connection);data=safe_dir(connection.data)
+    if not valid_name(plan.name) or not valid_token(plan.minecraft) or plan.loader not in {*UIDS,'vanilla'} or (plan.loader!='vanilla' and not valid_token(plan.loader_version)):raise ValueError('Ungültiger Instanzplan.')
+    if len(plan.files)>MAX_PLAN_FILES or (plan.loader=='vanilla' and plan.files):raise ValueError('Ungültiger Installationsplan.')
+    slug=re.sub(r'[^A-Za-z0-9_-]+','-',plan.name).strip('-_')[:48] or 'modpack'
+    target=root/('packsmith-'+slug+'-'+uuid.uuid4().hex[:12])
+    with tempfile.TemporaryDirectory(prefix='.packsmith-',dir=root) as tmp:
+        stage=Path(tmp);game=stage/'minecraft';mods=game/'mods';mods.mkdir(parents=True)
+        installed,missing,warnings=materialize(mods,plan,progress,resolve)
+        plan=replace(plan,files=installed)
+        if missing:
+            if not bridge_missing:raise ValueError('Pflichtabhängigkeiten fehlen: '+', '.join(sorted(missing))+'. Keine Instanz erstellt.')
+            existing_tokens={x['token'] for x in bridge_missing}
+            bridge_missing=tuple(bridge_missing)+tuple(dict(token=mid,name=mid,ok=False) for mid in sorted(missing) if mid not in existing_tokens)
+        if warnings:progress('Hinweise zu nicht vollständig prüfbaren Versionsregeln: '+str(len(warnings)))
         components=[{'uid':'net.minecraft','version':plan.minecraft,'important':True}]
         if plan.loader!='vanilla':components.append({'uid':UIDS[plan.loader],'version':plan.loader_version})
         (stage/'mmc-pack.json').write_text(json.dumps({'formatVersion':1,'components':components},indent=2),encoding='utf-8')

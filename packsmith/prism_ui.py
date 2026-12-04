@@ -3,7 +3,7 @@ import copy,subprocess,json,base64,webbrowser,threading,queue
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk,filedialog,messagebox
-from . import prism,design,chat_format,curseforge,sources,launcher_art,bridge
+from . import prism,design,chat_format,curseforge,sources,launcher_art,bridge,dependencies
 from .chats import Chats
 from .chatgpt import CancelToken
 import time
@@ -22,7 +22,7 @@ class PrismStudio:
         self.prism_mc=tk.StringVar();self.prism_loader=tk.StringVar(value='Automatisch');self.prism_lv=tk.StringVar();self.prism_projects=tk.StringVar()
         self.prism_header=ttk.Frame(p);self.prism_header.pack(fill='x')
         r=self.row(self.prism_header);self.label(r,'Modpack Studio','Section.TLabel').pack(side='left')
-        self.btn(r,'Aktualisieren',self.prism_scan).pack(side='right');self.btn(r,'Prism verbinden…',self.prism_configure).pack(side='right',padx=4);self.btn(r,'CurseForge verbinden…',self.cf_configure).pack(side='right',padx=4)
+        self.btn(r,'Aktualisieren',self.prism_scan).pack(side='right')
         ttk.Label(self.prism_header,textvariable=self.prism_connection_text,style='Muted.TLabel',wraplength=620).pack(anchor='w',pady=(0,5))
         r=self.row(self.prism_header);self.btn(r,'Prism öffnen',self.prism_open_launcher).pack(side='left');self.btn(r,'Ordner öffnen…',self.pick_root).pack(side='left',padx=5);self.btn(r,'Neues Modpack +',self.prism_show_form,True).pack(side='right')
         self.prism_overview=ttk.Frame(p);self.prism_overview.pack(fill='both',expand=True)
@@ -38,18 +38,9 @@ class PrismStudio:
         self.prism_mod_summary=tk.StringVar(value='Keine Mods ausgewählt')
         ttk.Label(form,textvariable=self.prism_mod_summary,style='Muted.TLabel').grid(row=1,column=1,sticky='w')
         self.btn(form,'Ausgewählte Mods…',self.prism_selected_dialog).grid(row=1,column=0,sticky='w',padx=(0,8),pady=2)
-        self.prism_advanced=ttk.Frame(self.prism_form);self.prism_advanced.columnconfigure(1,weight=1)
-        for i,(label,var) in enumerate([('Minecraft-Version',self.prism_mc),('Loader-Version',self.prism_lv)]):
-            self.label(self.prism_advanced,label).grid(row=i,column=0,sticky='w',padx=(0,8),pady=2)
-            if i==0:
-                self.prism_mc_combo=ttk.Combobox(self.prism_advanced,textvariable=var,values=[''],state='normal');self.prism_mc_combo.grid(row=i,column=1,sticky='ew',pady=2)
-            else:ttk.Entry(self.prism_advanced,textvariable=var).grid(row=i,column=1,sticky='ew',pady=2)
-        self.label(self.prism_advanced,'Modloader').grid(row=2,column=0,sticky='w',pady=2)
-        ttk.Combobox(self.prism_advanced,textvariable=self.prism_loader,values=['Automatisch','forge','neoforge','fabric','quilt','vanilla'],state='readonly').grid(row=2,column=1,sticky='ew',pady=2)
-        self.label(self.prism_advanced,'Leer = passende Version automatisch auswählen.','Muted.TLabel').grid(row=3,column=0,columnspan=2,sticky='w')
-        self.label(self.prism_advanced,'Projekt-IDs (optional)').grid(row=4,column=0,sticky='w',padx=(0,8),pady=2)
-        ttk.Entry(self.prism_advanced,textvariable=self.prism_projects).grid(row=4,column=1,sticky='ew',pady=2)
-        r=self.row(self.prism_form);self.prism_controls=r;self.btn(r,'Mods suchen…',lambda:self.safe(self.prism_search)).pack(side='left');self.btn(r,'Version & Loader',self.prism_toggle_advanced,lock=False).pack(side='left',padx=4);self.btn(r,'Kompatibilität prüfen',self.prism_prepare,True).pack(side='right')
+        self.prism_target_summary=tk.StringVar(value='Zielversion wird im Konzept festgelegt')
+        ttk.Label(form,textvariable=self.prism_target_summary,style='Muted.TLabel').grid(row=2,column=0,columnspan=2,sticky='w',pady=4)
+        r=self.row(self.prism_form);self.prism_controls=r;self.btn(r,'Mods suchen…',lambda:self.safe(self.prism_search)).pack(side='left');self.btn(r,'Kompatibilität prüfen',self.prism_prepare,True).pack(side='right')
         ttk.Label(self.prism_form,textvariable=self.prism_state,style='Muted.TLabel',wraplength=620).pack(anchor='w')
         r=self.row(self.prism_form);self.prism_create_button=self.btn(r,'Bestätigen & erstellen',self.prism_create,True);self.prism_create_button.pack(side='right');self.prism_bridge_button=self.btn(r,'Prism-Bridge…',self.prism_bridge_create,True);self.prism_bridge_button.pack(side='right',padx=4);self.prism_bridge_button.state(['disabled'])
         self.btn(r,'Manifest aus Export…',self.prism_manifest,lock=False).pack(side='left',padx=4);self.btn(r,'Manifest in Prism…',lambda:self.prism_manifest(True),lock=False).pack(side='left',padx=4);self.btn(r,'Prüfergebnis',self.prism_view_plan,lock=False).pack(side='left');self.btn(r,'Entwurf löschen',self.prism_reset_concept).pack(side='left',padx=4)
@@ -107,6 +98,8 @@ class PrismStudio:
         for row in self.prism_report:row['status']='Erneut prüfen';row['ok']=None
         self.prism_invalidate();self.prism_update_summary();self.prism_schedule_draft()
     def prism_update_summary(self):
+        if hasattr(self,'prism_target_summary'):
+            self.prism_target_summary.set('Minecraft '+self.prism_mc.get()+' · '+self.prism_loader.get()+(' '+self.prism_lv.get() if self.prism_lv.get() else '') if self.prism_mc.get() and self.prism_loader.get()!='Automatisch' else 'Zielversion wird im Konzept festgelegt')
         tokens=set(self.prism_projects.get().split())
         count=sum(r.get('ok') is False for r in self.prism_report if r.get('token') in tokens)
         self.prism_mod_summary.set((f'{len(tokens)} Mods ausgewählt'+(f' · {count} prüfen' if count else '')) if tokens else 'Keine Mods ausgewählt')
@@ -123,15 +116,6 @@ class PrismStudio:
         if self.busy or self.prism_partial is None:self.prism_bridge_button.state(['disabled'])
         if self.prism_cancel is None:self.prism_stop_button.state(['disabled'])
         self.prism_prompt.configure(state='disabled' if self.busy else 'normal')
-    def prism_toggle_advanced(self):
-        if self.busy:return
-        if self.prism_advanced.winfo_manager():self.prism_advanced.pack_forget()
-        else:
-            self.prism_advanced.pack(fill='x',before=self.prism_controls)
-            if not self.prism_versions:
-                def work():return ['']+sorted({v['version'] for v in prism.metadata('net.minecraft') if v.get('type')=='release' and prism.valid_token(v.get('version'))},key=prism.version_key,reverse=True)
-                def done(values):self.prism_versions=values;self.prism_mc_combo.configure(values=values)
-                self.task('Minecraft-Versionen werden geladen…',work,done)
     def prism_view_plan(self):
         result=self.prism_preview.get('1.0','end-1c')
         if result:self.details_window('Prüfergebnis / Installationsplan',result)
@@ -146,7 +130,7 @@ class PrismStudio:
             self.prism_messages=[];self.prism_pending_prompt='';self.prism_report=[]
             for v,value in [(self.prism_name,'Mein Modpack'),(self.prism_projects,''),(self.prism_mc,''),(self.prism_loader,'Automatisch'),(self.prism_lv,'')]:v.set(value)
             self.prism_prompt.configure(state='normal');self.prism_prompt.delete('1.0','end');self.settext(self.prism_preview,'')
-            self.prism_advanced.pack_forget();self.prism_invalidate();self.prism_update_summary();self.prism_render_conversation()
+            self.prism_invalidate();self.prism_update_summary();self.prism_render_conversation()
             self.prism_state.set('Neuer Entwurf · Beschreibe dein Modpack.')
         finally:self.prism_restoring=False
         self.prism_save_draft()
@@ -252,6 +236,7 @@ class PrismStudio:
                     design.CardAction('Client öffnen',lambda v=instance:self.cf_open_client(v),True,bool(self.cf_connection.executable)),
                     design.CardAction('Mods finden…',lambda v=instance:self.cf_find_mod(v)),
                     design.CardAction('Test-Logs',lambda v=instance:self.cf_logs(v))]
+            actions.append(design.CardAction('Reparieren…',lambda v=instance,s=source:self.prism_repair(v,s)))
             rows.append(design.CardRow(str(instance.game),instance.name,(f'Minecraft {instance.minecraft} · {instance.loader} {instance.loader_version} · {instance.mods} Mods'+(' · Bridge offen' if source=='Prism' and prism.bridge_pending(instance) else ''),),actions,self.launcher_picture(instance),'◆',source,self.brand_picture(source)))
         self.prism_cards.set_rows(rows,'Keine erkannten Instanzen. Verbinde deinen Launcher oder erstelle ein Modpack.')
     def brand_picture(self,source):
@@ -395,6 +380,31 @@ class PrismStudio:
             if before is None:raise ValueError('Zuerst einen Teststart aus Packsmith durchführen.')
             self.task('Neue Test-Logs werden ausgewertet…',lambda:prism.test_report(prism.verify_instance(c,instance).game,before),lambda report:self.details_window('Prism-Testbericht',report))
         self.safe(f)
+    def prism_repair(self,instance,source='Prism'):
+        if self.busy:return
+        def f():
+            if self.proc and self.proc.poll() is None:raise ValueError('Minecraft und Launcher zuerst schließen.')
+            if self.ws and self.ws.root==instance.game and self.ws.pending:raise ValueError('Zuerst vorhandene Änderungen anwenden oder verwerfen.')
+            c=self.prism_require_connection() if source=='Prism' else self.cf_connection
+            verify=prism.verify_instance if source=='Prism' else curseforge.verify_instance
+            current=verify(c,instance);roots=tuple(self.prism_rows+self.cf_rows)
+            def work():return dependencies.repair_plan(current,roots,lambda msg:self.events.put(('progress',None,msg)))
+            def done(result):
+                w,before,logs,warnings=result
+                if not w.pending:
+                    self.details_window('Reparaturprüfung','Keine sicher fehlende Pflichtabhängigkeit gefunden. Kein Nachweis eines erfolgreichen Spielstarts.\n\n'+self.clean(logs));return
+                preview='\n'.join(w.pending)+'\n\n'+'\n'.join(warnings)+'\n\n'+self.clean(logs)[:1800]
+                if not messagebox.askyesno('Reparaturplan',preview+'\n\nDiese neuen Mods installieren? Minecraft und Launcher müssen geschlossen sein. Bestehende Dateien werden nicht ersetzt; ein Backup wird angelegt.',parent=self):return
+                def apply():
+                    verify(c,current)
+                    return dependencies.apply_repair(w,before)
+                def applied(name):
+                    self.status.set('Reparatur gesichert: '+name+' · Teststart möglich.')
+                    if self.ws and self.ws.root==w.root:self.refresh(True)
+                    else:self.prism_scan()
+                self.task('Reparatur mit Backup anwenden…',apply,applied)
+            self.task('Logs und Pflichtabhängigkeiten prüfen…',work,done)
+        self.safe(f)
     def prism_inputs(self):
         return (self.prism_name.get(),self.prism_projects.get(),self.prism_mc.get().strip(),self.prism_loader.get(),self.prism_lv.get().strip())
     def prism_prepare(self,automatic=False):
@@ -418,7 +428,10 @@ class PrismStudio:
                     if stamp is not None:self.source_watch_start(self.prism_inputs(),cfg,stamp)
                     if not automatic:self.details_window('Planprüfung',self.clean(error))
                     return
-                self.prism_plan=plan;self.prism_approved_inputs=inputs
+                if not self.prism_mc.get():self.prism_mc.set(plan.minecraft)
+                if self.prism_loader.get()=='Automatisch':self.prism_loader.set(plan.loader)
+                if not self.prism_lv.get():self.prism_lv.set(plan.loader_version)
+                self.prism_report=rows;self.prism_update_summary();self.prism_plan=plan;self.prism_approved_inputs=self.prism_inputs()
                 self.settext(self.prism_preview,prism.describe(plan))
                 self.prism_state.set('Plan geprüft · Minecraft '+plan.minecraft+' · '+plan.loader+' · '+str(len(plan.files))+' Dateien')
                 self.prism_create_button.state(['!disabled'])
@@ -475,9 +488,10 @@ class PrismStudio:
             prism.checked_root(c)
             if self.proc and self.proc.poll() is None:raise ValueError('Prism zuerst vollständig schließen.')
             if not messagebox.askyesno('Neue Instanz anlegen',prism.describe(plan)+'\n\nZiel: '+c.instances+'\nPrism vollständig schließen. Bestätigst du Download und Installation ausschließlich in einer neuen Instanz?',parent=self):return
-            history=copy.deepcopy(self.prism_messages);self.prism_invalidate()
+            history=copy.deepcopy(self.prism_messages);roots=tuple(self.prism_rows+self.cf_rows);self.prism_invalidate()
             def work():
-                instance=prism.create(c,plan,lambda s:self.events.put(('progress',None,s)))
+                progress=lambda s:self.events.put(('progress',None,s))
+                instance=prism.create(c,plan,progress,resolve=dependencies.resolver(roots,progress))
                 error=None
                 try:
                     if history:Chats(instance.game).seed_concept(history,prism.describe(plan))
@@ -502,9 +516,10 @@ class PrismStudio:
             if self.proc and self.proc.poll() is None:raise ValueError('Prism zuerst schließen.')
             summary=prism.describe(plan)+'\n\nOffen (noch nicht auf CurseForge bestätigt):\n'+'\n'.join(x['name'] for x in missing)
             if not messagebox.askyesno('Prism Download Bridge',summary+'\n\nEine neue Zielinstanz anlegen? Prism dort für die Suche und Versionsprüfung öffnen. Noch keine automatische CurseForge-Installation.',parent=self):return
-            history=copy.deepcopy(self.prism_messages);self.prism_invalidate()
+            history=copy.deepcopy(self.prism_messages);roots=tuple(self.prism_rows+self.cf_rows);self.prism_invalidate()
             def work():
-                instance=prism.create(c,plan,lambda msg:self.events.put(('progress',None,msg)),bridge_missing=missing)
+                progress=lambda s:self.events.put(('progress',None,s))
+                instance=prism.create(c,plan,progress,bridge_missing=missing,resolve=dependencies.resolver(roots,progress))
                 problem=None
                 try:
                     if history:Chats(instance.game).seed_concept(history,summary)
@@ -583,7 +598,7 @@ class PrismStudio:
             connection=self.prism_require_connection() if import_prism else None
             if connection:connection.command()
             requested={int(pid) for s,pid in prism.parse_projects(projects) if s=='CurseForge'}
-            if not requested or not mc or loader not in prism.UIDS or not lv:raise ValueError('Für Manifest bekannte cf:Projekt-IDs, Minecraft-Version, Loader und Loader-Version eingeben.')
+            if not requested or not mc or loader not in prism.UIDS or not lv:raise ValueError('Zuerst Konzept und Kompatibilitätsprüfung abschließen. Für einen CurseForge-Manifestexport müssen verifizierte Projekt- und Datei-IDs vorliegen.')
             src=filedialog.askopenfilename(parent=self,title='Offiziellen CurseForge-Export wählen',filetypes=[('ZIP','*.zip')])
             if not src:return
             dst=filedialog.asksaveasfilename(parent=self,title='Manifest-ZIP speichern (neue Datei)',defaultextension='.zip',filetypes=[('ZIP','*.zip')])
@@ -606,19 +621,22 @@ class PrismStudio:
             if not prompt:return
             if len(prompt)>4000 or self.clean(prompt)!=prompt:raise ValueError('Text zu lang oder enthält mögliche Zugangsdaten.')
             model=self.model.get().strip();history=copy.deepcopy(self.prism_messages)
+            target=(self.prism_mc.get(),self.prism_loader.get()) if self.prism_mc.get() and self.prism_loader.get()!='Automatisch' else None
             self.prism_save_draft()
             self.prism_cancel=CancelToken();cancel=self.prism_cancel;self.work_started=time.monotonic()
             self.prism_stop_button.state(['!disabled']);self.prism_pending_prompt=prompt;self.prism_render_conversation()
             def done(result):
                 follow=self.prism_conversation.yview()[1]>=.998
-                self.prism_messages.extend([{'role':'user','content':prompt},{'role':'assistant','content':self.clean(result['concept'])+'\n\n**Vorgeschlagene Mods:** '+', '.join(result['mods'])}])
+                self.prism_messages.extend([{'role':'user','content':prompt},{'role':'assistant','content':self.clean(result['concept'])}])
                 self.prism_prompt.configure(state='normal');self.prism_prompt.delete('1.0','end')
+                if not target and result.get('minecraft') and result.get('loader'):
+                    self.prism_mc.set(result['minecraft']);self.prism_loader.set(result['loader'])
                 self.prism_name.set(result['name'] or 'Mein Modpack')
                 self.prism_projects.set(' '.join(result['mods']))
                 self.prism_state.set('Mods auswählen, dann Kompatibilität prüfen.')
                 self.prism_render_conversation();self.prism_save_draft()
                 if follow:self.prism_conversation.see('end')
-            self.task('Modpack-Konzept wird entworfen…',lambda:prism.concept(self.session,model,prompt,history,cancel),done)
+            self.task('Modpack-Konzept wird entworfen…',lambda:prism.concept(self.session,model,prompt,history,cancel,target=target),done)
         self.safe(f)
     def prism_selected_dialog(self):
         if self.busy:return
