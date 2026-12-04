@@ -17,7 +17,7 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,7 +26,7 @@ jobs:
           python-version: '3.12'
       - name: Install Tk on Linux
         if: runner.os == 'Linux'
-        timeout-minutes: 4
+        timeout-minutes: 2
         shell: bash
         run: |
           bash -n tests/ci/setup-linux.sh
@@ -63,6 +63,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          current_head=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)
+          if [[ "$current_head" != "$GITHUB_SHA" ]]; then
+            echo 'Candidate superseded by a newer main commit; refusing to publish.'
+            exit 1
+          fi
           version=$(python -c 'from packsmith import __version__; print(__version__)')
           if gh release view "v$version" >/dev/null 2>&1; then
             echo 'Release already exists; not overwriting.'
