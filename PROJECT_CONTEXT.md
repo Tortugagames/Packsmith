@@ -1,6 +1,6 @@
 # Packsmith – Projektkontext und Architektur
 
-Stand: 2026-12-04. Zuletzt verifizierter veröffentlichter Stand: Packsmith 1.9.6, Recovery 1.0.0. Repository: Tortugagames/Packsmith. Release-Stand bei jedem neuen Auftrag erneut prüfen. Diese Dokumentation ist ein technischer Einstieg, kein Ersatz für den Quellcode.
+Stand: 2026-12-04. Zuletzt verifizierter veröffentlichter Stand: Packsmith 1.9.7, Recovery 1.0.0. Repository: Tortugagames/Packsmith. Release-Stand bei jedem neuen Auftrag erneut prüfen. Diese Dokumentation ist ein technischer Einstieg, kein Ersatz für den Quellcode.
 
 ## Ziel
 Eine lokale deutschsprachige Minecraft-Modpack-Studio-Anwendung für Windows, mit einfacher KI-gestützter Modverwaltung, Fehleranalyse, Rezept-/Config-/Quest-Erstellung, kontrollierten Änderungen und Backups. Das Projekt ist unabhängig von Modbot.gg. Keine zusätzlichen KI-Kosten über das vorhandene ChatGPT-Plankontingent hinaus; keine unnötigen Abhängigkeiten. Die UI soll modern, weich, ruhig und performant sein.
@@ -179,8 +179,10 @@ Die bisherige Local-first-Versionswahl wird abgelöst. Zuerst über autorisierte
 Release-Gate 1.9.6 erfolgreich: beide Plattformen je 163/167 Tests bestanden, vier übersprungen; Publish und alle vier Assets bestätigt. Details: [CHANGELOG.md](CHANGELOG.md), [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47254427379). Praxisabnahme offen.
 
 
-## 1.9.7 – Bridge & Compatibility (Kandidat; Nutzerfreigabe 2026-12-04)
+## 1.9.7 – Bridge & Compatibility (veröffentlicht; Nutzerfreigabe 2026-12-04)
 - Neuere Versionen innerhalb aller belegten Abhängigkeitsgrenzen sind zulässig; feste Datei-/Versions-Pins nach Planfreigabe bleiben unverändert. Konservativer Maven-Teilvergleich für die gemeldeten Jade-, Rhino- und Sophisticated-Core-Formate, numerische Buildsuffixe und einfache Qualifier; unbekannte Syntax bleibt Warnung. Keine SemVer-Gleichsetzung von +forge oder pauschale Akzeptanz neuerer Dateien. Quellen: https://docs.minecraftforge.net/en/latest/gettingstarted/versioning/ und https://maven.apache.org/ref/3.9.7/apidocs/org/apache/maven/artifact/versioning/ComparableVersion.html.
 - Prism-UIA: Schrittbezogene Fehlerdiagnose, zusätzliche eindeutige UIA-Elementtypen und Dialogtitel, längere begrenzte Wartezeiten, Versionsanzeige abwarten. Offizielle Quellen geprüft: https://github.com/PrismLauncher/PrismLauncher/blob/develop/launcher/ui/pages/modplatform/ResourcePage.cpp und https://github.com/PrismLauncher/PrismLauncher/blob/develop/launcher/ui/dialogs/ResourceDownloadDialog.cpp. Qt textEdited/Sortiertrigger bleibt abhängig von UIA-Verfügbarkeit; echte Client-Abnahme offen. Keine Koordinatenklicks, Schlüssel, automatischen Wiederholungen oder Absenkung der Review-Grenzen.
 - Bridge trennt Fehler und Warnungen farblich und textlich in allen Themes. Bei offenem Dialog periodischer Stat-Snapshot nur der Zielinstanz und Prism-Index im Worker; zwei gleiche geänderte Snapshots vor voller Prüfung, erneuter Snapshot danach. Aktualisierung auf UI-Thread, keine automatische Freigabe und kein permanenter Watcher. Auch nach Ablauf des Automatikzeitlimits kann manuelle Installation automatisch nachgeprüft werden. Dateistabilität ist kein Nachweis eines beendeten Prism-Prozesses; Hash- und Herkunftsprüfung bleiben verbindlich.
-- Regressionen ergänzt; CI/Release noch ausstehend.
+- Regressionen ergänzt; CI/Release bestätigt.
+
+Release-Gate 1.9.7 erfolgreich: beide Plattformen je 165/169 Tests bestanden, vier übersprungen; Publish und alle vier Assets bestätigt. Details: [CHANGELOG.md](CHANGELOG.md), [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47256693916). Reale Prism-Abnahme offen.

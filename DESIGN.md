@@ -1,6 +1,6 @@
 # Packsmith – Designsystem
 
-Stand 2026-12-04, stabile Version 1.9.6; Soft Studio als Designbasis. Quelle für exakte Tokens: packsmith/design.py.
+Stand 2026-12-04, stabile Version 1.9.7; Soft Studio als Designbasis. Quelle für exakte Tokens: packsmith/design.py.
 
 ## Gestaltungsprinzip
 Modernes, ruhiges Minecraft-Studio statt klassischer kantiger Windows-Utility. Ivory/Sand als Standard, Sage für Hover/aktive Navigation. Dezente visuelle Ebenen, gut lesbare Schrift, kompakte Bedienelemente, wenig unnötiger Erklärungstext. Funktion und Startstabilität vor dekorativen Effekten.
@@ -114,8 +114,10 @@ Stabil veröffentlicht, exakt getesteter Tag-Commit `1bd472cf9347d9c897b1a57d705
 Release-Gate 1.9.6 erfolgreich: beide Plattformen je 163/167 Tests bestanden, vier übersprungen; Publish und alle vier Assets bestätigt. Details: [CHANGELOG.md](CHANGELOG.md), [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47254427379). Praxisabnahme offen.
 
 
-## 1.9.7 – Bridge & Compatibility (Kandidat; Nutzerfreigabe 2026-12-04)
+## 1.9.7 – Bridge & Compatibility (veröffentlicht; Nutzerfreigabe 2026-12-04)
 - Neuere Versionen innerhalb aller belegten Abhängigkeitsgrenzen sind zulässig; feste Datei-/Versions-Pins nach Planfreigabe bleiben unverändert. Konservativer Maven-Teilvergleich für die gemeldeten Jade-, Rhino- und Sophisticated-Core-Formate, numerische Buildsuffixe und einfache Qualifier; unbekannte Syntax bleibt Warnung. Keine SemVer-Gleichsetzung von +forge oder pauschale Akzeptanz neuerer Dateien. Quellen: https://docs.minecraftforge.net/en/latest/gettingstarted/versioning/ und https://maven.apache.org/ref/3.9.7/apidocs/org/apache/maven/artifact/versioning/ComparableVersion.html.
 - Prism-UIA: Schrittbezogene Fehlerdiagnose, zusätzliche eindeutige UIA-Elementtypen und Dialogtitel, längere begrenzte Wartezeiten, Versionsanzeige abwarten. Offizielle Quellen geprüft: https://github.com/PrismLauncher/PrismLauncher/blob/develop/launcher/ui/pages/modplatform/ResourcePage.cpp und https://github.com/PrismLauncher/PrismLauncher/blob/develop/launcher/ui/dialogs/ResourceDownloadDialog.cpp. Qt textEdited/Sortiertrigger bleibt abhängig von UIA-Verfügbarkeit; echte Client-Abnahme offen. Keine Koordinatenklicks, Schlüssel, automatischen Wiederholungen oder Absenkung der Review-Grenzen.
 - Bridge trennt Fehler und Warnungen farblich und textlich in allen Themes. Bei offenem Dialog periodischer Stat-Snapshot nur der Zielinstanz und Prism-Index im Worker; zwei gleiche geänderte Snapshots vor voller Prüfung, erneuter Snapshot danach. Aktualisierung auf UI-Thread, keine automatische Freigabe und kein permanenter Watcher. Auch nach Ablauf des Automatikzeitlimits kann manuelle Installation automatisch nachgeprüft werden. Dateistabilität ist kein Nachweis eines beendeten Prism-Prozesses; Hash- und Herkunftsprüfung bleiben verbindlich.
-- Regressionen ergänzt; CI/Release noch ausstehend.
+- Regressionen ergänzt; CI/Release bestätigt.
+
+Release-Gate 1.9.7 erfolgreich: beide Plattformen je 165/169 Tests bestanden, vier übersprungen; Publish und alle vier Assets bestätigt. Details: [CHANGELOG.md](CHANGELOG.md), [CI](https://github.com/Tortugagames/Packsmith/actions/runs/47256693916). Reale Prism-Abnahme offen.
