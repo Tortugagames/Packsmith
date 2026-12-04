@@ -42,13 +42,13 @@ class PerformanceTests(unittest.TestCase):
         cache=next((core.APP_DIR/'inventory-cache').glob('*.json'));cache.write_text('broken')
         with patch.object(core,'jar_info',wraps=core.jar_info) as parse:
             self.assertEqual(len(core.inventory(self.root,persistent=True)),1);parse.assert_called_once()
-        self.assertEqual(json.loads(cache.read_text())['schema'],2)
-        # A schema-1 cache must be rebuilt even if the filesystem stamps match.
-        previous=json.loads(cache.read_text());previous['schema']=1
+        self.assertEqual(json.loads(cache.read_text())['schema'],3)
+        # A schema-2 cache must be rebuilt even if the filesystem stamps match.
+        previous=json.loads(cache.read_text());previous['schema']=2
         cache.write_text(json.dumps(previous));core._inventory_cache.clear()
         with patch.object(core,'jar_info',wraps=core.jar_info) as parse:
             self.assertEqual(core.inventory(self.root,persistent=True)[0]['loaders'],['fabric']);parse.assert_called_once()
-        self.assertEqual(json.loads(cache.read_text())['schema'],2)
+        self.assertEqual(json.loads(cache.read_text())['schema'],3)
     def test_inventory_benchmark(self):
         for count in (100,300,600):
             for i in range(len(list((self.root/'mods').glob('*.jar'))),count):self.mod(i)

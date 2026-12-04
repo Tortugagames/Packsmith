@@ -269,6 +269,12 @@ class Workspace:
         for rec in reversed(m['changes']): self._restore_one(folder,rec)
         m['status']='restored'; atomic_write(folder/'manifest.json',json.dumps(m,indent=2).encode())
 
+def required_dependency(dep,loader):
+    """Forge legacy mandatory flag and NeoForge case-insensitive dependency types."""
+    if 'type' in dep:return str(dep['type']).casefold()=='required'
+    if 'mandatory' in dep:return dep['mandatory'] is True
+    return loader=='neoforge'
+
 def jar_info(p):
     """Parse each top-level loader descriptor independently; no class execution."""
     info={'name':p.name.removesuffix('.disabled').removesuffix('.jar'),'file':p.name,'enabled':not p.name.endswith('.disabled'),'ids':[],'version':'','loader':'?','requires':[],'issue':'','loaders':[],'variants':{},'descriptor_errors':{}}
@@ -290,7 +296,7 @@ def jar_info(p):
                         m=json.loads(read(n))['quilt_loader'];v=dict(name=(m.get('metadata') or {}).get('name') or info['name'],ids=[m['id']],version=str(m.get('version','')),requires=[x.get('id') for x in m.get('depends',[]) if isinstance(x,dict) and x.get('id')])
                     elif n.endswith('.toml'):
                         m=tomllib.loads(read(n));mods=m.get('mods',[])
-                        v=dict(name=', '.join(str(x.get('displayName') or x.get('modId','')) for x in mods) or info['name'],ids=[x['modId'] for x in mods],version=', '.join(str(x.get('version','')) for x in mods),requires=[x['modId'] for d in m.get('dependencies',{}).values() for x in d if x.get('mandatory') is True or x.get('type')=='required'])
+                        v=dict(name=', '.join(str(x.get('displayName') or x.get('modId','')) for x in mods) or info['name'],ids=[x['modId'] for x in mods],version=', '.join(str(x.get('version','')) for x in mods),requires=[x['modId'] for d in m.get('dependencies',{}).values() for x in d if required_dependency(x,loader)])
                     else:
                         m=json.loads(read(n));mods=m if isinstance(m,list) else m.get('modList',[])
                         v=dict(name=', '.join(str(x.get('name') or x.get('modid','')) for x in mods) or info['name'],ids=[x.get('modid','') for x in mods],version=', '.join(str(x.get('version','')) for x in mods),requires=[])
@@ -354,7 +360,7 @@ def inventory(root,*,persistent=False,force=False):
         try:
             if cache_path.stat().st_size<=INVENTORY_DISK_LIMIT:
                 obj=read_json(cache_path,{})
-                if isinstance(obj,dict) and obj.get('schema')==2 and isinstance(obj.get('entries'),dict):disk=obj['entries']
+                if isinstance(obj,dict) and obj.get('schema')==3 and isinstance(obj.get('entries'),dict):disk=obj['entries']
         except (OSError,ValueError):pass
     fresh={};result=[]
     for p in sorted((root/'mods').glob('*'),key=lambda p:p.name.lower()):
@@ -385,7 +391,7 @@ def inventory(root,*,persistent=False,force=False):
         result.append(_copy.deepcopy(info))
     if persistent and fresh!=disk:
         try:
-            payload=json.dumps({'schema':2,'entries':fresh},ensure_ascii=False,separators=(',',':')).encode()
+            payload=json.dumps({'schema':3,'entries':fresh},ensure_ascii=False,separators=(',',':')).encode()
             if len(payload)<=INVENTORY_DISK_LIMIT:
                 atomic_write(cache_path,payload)
                 paths=sorted(directory.glob('*.json'),key=lambda p:p.stat().st_mtime_ns,reverse=True)

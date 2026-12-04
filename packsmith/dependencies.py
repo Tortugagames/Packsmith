@@ -2,7 +2,7 @@
 import io,json,re,tomllib,zipfile
 from pathlib import Path
 from dataclasses import dataclass
-from .core import jar_info,target_mod_info,loader_matches,Workspace,log_report,filehash
+from .core import jar_info,target_mod_info,loader_matches,Workspace,log_report,filehash,required_dependency
 
 BUILTINS={'minecraft','java','forge','neoforge','fabricloader','fabric-loader','quilt_loader','quilt-loader'}
 ID=re.compile(r'^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,100}$')
@@ -59,7 +59,7 @@ def metadata(path,loader,mc):
                 for deps in obj.get('dependencies',{}).values():
                     for x in deps:
                         if str(x.get('side','BOTH')).upper()=='SERVER':continue
-                        if x.get('mandatory') is True or x.get('type')=='required' or (loader=='neoforge' and 'mandatory' not in x and 'type' not in x):
+                        if required_dependency(x,loader):
                             req(x.get('modId'),x.get('versionRange','*'),'maven')
             elif 'mcmod.info' in names and depth==0:
                 for mid in info['ids']:add(mid,info['version'])

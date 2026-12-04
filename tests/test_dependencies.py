@@ -28,6 +28,22 @@ class DependencyTests(unittest.TestCase):
             self.assertEqual(list((self.root/'instances').iterdir()),[])
             i=prism.create(self.conn,plan,resolve=lambda mid,p,rules:[entry(mid,blobs[mid])])
         self.assertEqual(i.mods,5)
+    def test_dependency_type_case_and_side(self):
+        from packsmith import core
+        path=self.root/'case.jar'
+        with zipfile.ZipFile(path,'w') as z:
+            desc='[[mods]]\nmodId="demo"\nversion="1"\n'
+            for mid,typ,side in [('guideme','REQUIRED','BOTH'),('lower','required','CLIENT'),('mixed','Required','BOTH'),('optional','OPTIONAL','BOTH'),('serveronly','REQUIRED','SERVER'),('bad','INCOMPATIBLE','BOTH')]:
+                desc+='[[dependencies.demo]]\nmodId="'+mid+'"\ntype="'+typ+'"\nside="'+side+'"\nversionRange="[1,)"\n'
+            z.writestr('META-INF/neoforge.mods.toml',desc)
+        self.assertEqual(set(core.jar_info(path)['requires']),{'guideme','lower','mixed','serveronly'})
+        meta=dependencies.metadata(path,'neoforge','1.21.1')
+        self.assertEqual({mid for mid,_,_,_ in meta.requires},{'guideme','lower','mixed'})
+        missing,_,_=dependencies.assess([meta],'1.21.1','neoforge','21.1.100')
+        self.assertEqual(set(missing),{'guideme','lower','mixed'})
+        self.assertTrue(core.required_dependency({'mandatory':True},'forge'))
+        self.assertFalse(core.required_dependency({'mandatory':False},'forge'))
+        self.assertFalse(core.required_dependency({'mandatory':True,'type':'OPTIONAL'},'neoforge'))
     def test_version_conflict(self):
         a=self.root/'ae2.jar';a.write_bytes(jar('ae2',requires=[('guideme','[21.1.1,)')]))
         b=self.root/'guide.jar';b.write_bytes(jar('guideme','21.0.9'))
@@ -93,6 +109,7 @@ class DependencyTests(unittest.TestCase):
         meta=dependencies.metadata(path,'neoforge','1.21.1')
         self.assertIn('ae2',meta.versions)
         self.assertIn('guideme',{mid for mid,_,_,_ in meta.requires})
+        self.assertIn('guideme',__import__('packsmith.core',fromlist=['jar_info']).jar_info(path)['requires'])
         missing,_,_=dependencies.assess([meta],'1.21.1','neoforge','21.1.100')
         self.assertIn('guideme',missing)
         print('LIVE AE2: SHA-512 verified, missing GuideME detected in real JAR',flush=True)
